@@ -1,0 +1,886 @@
+# Configuration guide: policy and actions
+
+This guide explains how to prepare a backup of a self-hosted service with the
+MuckiSafe host agent. It describes the two configuration files a host operator
+writes, the local **policy** (`policy.yaml`) and the **action** (JSON, DSL v1),
+field by field, and walks through adding a new service from scratch, using
+Nextcloud as the worked example.
+
+Read it together with the shipped examples:
+
+* `examples/policies/linux-host.yaml`: a policy for Bitwarden, Jellyfin,
+  Immich and Paperless-ngx;
+* `examples/actions/*.json`: the matching actions.
+
+The normative references remain `docs/action-dsl-v1.md`,
+`resources/schema/action/v1/action.schema.json` and
+`agent/internal/primitives/sections.go`. If this guide and the code ever
+disagree, the code wins.
+
+---
+
+## 1. The model in one page
+
+MuckiSafe (the Facility plugin) backs up directories on a schedule. Many
+services need preparation before such a backup: a database dump, a stopped
+service, readable file permissions. The agent does this preparation on the
+host, triggered by MuckiSafe, without ever executing a shell script or a
+command sent over the network.
+
+Three pieces work together:
+
+```
+ MuckiSafe administration                 Linux host (root)
+ ─────────────────────────                ─────────────────────────────────
+ Action  (JSON, DSL v1)                   /etc/mucki-agent/policy.yaml
+   "what to do, in which order"             "what each name means on this host"
+   steps reference ALIASES only  ───────►   aliases → paths, containers, argv,
+                                            units, URLs, UIDs
+ Hook
+   Facility repository + phase
+   (pre/post/finally) + agent + action
+```
+
+* The **policy** lives on the host, is owned by root and is the *only* place
+  where concrete host values appear: absolute paths, container names, command
+  lines, systemd units, URLs, UIDs.
+* The **action** lives in the MuckiSafe administration. It is an ordered list
+  of steps. Each step names one of seven fixed **primitives** and refers to
+  policy entries by **alias** (a short name like `immich-db-dumps`). An action
+  can never contain a path, a command or a URL.
+* A **hook** binds an action to a Facility repository, a phase (`pre`, `post`,
+  `finally`) and the agent that runs it.
+
+The split is a security boundary: whoever can edit actions in the
+administration can only combine what the host's root user has allowed in the
+policy, never more.
+
+### What happens during a backup run
+
+1. The Facility scheduler starts a backup of a repository.
+2. If the repository has a `pre` hook, MuckiSafe creates a job for the agent
+   and waits for it.
+3. The agent fetches the job, resolves every alias in the job's action against
+   its policy, and runs the steps **in order**. The first failing step stops
+   the action.
+4. The Facility backup runs (or is aborted, see *Fail backup on error*).
+5. The `post` hook runs after the backup, the `finally` hook always runs at
+   the end, even after a failure. Use `finally` to restart what `pre` stopped.
+
+---
+
+## 2. Where the files live
+
+| File | Owner / mode | Purpose |
+|---|---|---|
+| `/etc/mucki-agent/config.yaml` | `root:root 0600` | server URL, key id, intervals, path to the policy |
+| `/etc/mucki-agent/secret` | `root:root 0600` | one-time secret from provisioning |
+| `/etc/mucki-agent/policy.yaml` | `root:root 0644` or stricter | **the alias policy** |
+| `/var/lib/mucki-agent/state/manifests/` | root | records of files written by `file.write-pipeline` |
+
+Every parent directory of the policy must be owned by root and must not be
+writable by group or others; otherwise the agent refuses to load it.
+
+### Applying a changed policy
+
+| You changed … | Do this |
+|---|---|
+| only aliases that do not add writable locations (checks, commands, containers, endpoints, services, principals) | `sudo systemctl reload mucki-agent` |
+| a `paths` entry or a `destinations` entry (adds or moves a location the agent writes to) | `sudo ./install.sh` from the agent package |
+
+Background: the agent runs in a systemd sandbox in which the whole file system
+is read-only, except its state directory and exactly the paths derived from
+the policy (all path roots, because `filesystem.acl.read` writes ACLs there,
+and all destination directories). `install.sh` regenerates that list as a
+systemd drop-in. If you skip it, steps fail with `read-only file system`.
+
+To see which paths the sandbox makes writable:
+
+```bash
+sudo mucki-agent policy writable-paths --config /etc/mucki-agent/config.yaml
+```
+
+To validate configuration, secret and policy before reloading:
+
+```bash
+sudo mucki-agent config validate --config /etc/mucki-agent/config.yaml
+```
+
+A reload with an invalid policy keeps the previous one; a running job always
+finishes with the policy it started with.
+
+> **Validation does not check cross references.** `config validate` checks
+> syntax, field names and limits of every entry. Whether an alias that an
+> action or another entry refers to actually exists is only checked when a
+> step uses it. Section 7 has a checklist.
+
+---
+
+## 3. The policy file
+
+```yaml
+version: 1          # required, must be the integer 1
+services:     {}    # systemd units          → service.control
+endpoints:    {}    # HTTP(S) probes          → service.wait-http
+containers:   {}    # Docker containers       → used by commands
+commands:     {}    # fixed argv in a container → docker.container.exec, file.write-pipeline
+paths:        {}    # directory roots         → acl.read, checks, destinations
+principals:   {}    # backup user (UID/GID)   → acl.read, checks
+checks:       {}    # readability rules       → filesystem.assert-readable
+destinations: {}    # where dumps are written → file.write-pipeline, file.retention, checks
+```
+
+General rules:
+
+* Exactly one YAML document, at most 1 MiB.
+* Only the sections above are allowed; every section is optional.
+* **Unknown keys are errors**, both sections and fields. A typo never silently
+  turns off a safety rule.
+* **Alias names**: lowercase letters and digits in groups separated by single
+  hyphens, starting with a letter, at most 64 characters
+  (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`). `immich-db-dumps` is valid;
+  `Immich_DB`, `db--dumps` and `2fa-data` are not.
+* Aliases are unique per section. The same name may appear in different
+  sections (e.g. a path and a destination both called `nextcloud-data`), but
+  separate names are easier to read.
+* Timeouts are whole seconds from 1 to 1800.
+
+### 3.1 `paths`: directory roots
+
+A path alias is an absolute directory the agent may work in. Everything the
+agent does below it is opened descriptor-relatively: **symlinks are never
+followed** and nothing can escape the root.
+
+```yaml
+paths:
+  nextcloud-data:
+    root: /srv/nextcloud/data   # absolute, clean (no trailing /, no ..), not "/"
+    recursive: true             # default false
+    maxDepth: 32                # default 32, 1–256
+    maxEntries: 2000000         # default 100000, 1–10000000
+```
+
+| Field | Meaning |
+|---|---|
+| `root` | Absolute host path. Must exist when a step uses it. |
+| `recursive` | `filesystem.acl.read` on this alias also grants read access to everything below the root. Without it, only the root itself is changed. |
+| `maxDepth` | Directory depth limit for recursive walks. Deeper trees fail. |
+| `maxEntries` | Entry limit for recursive walks (ACL granting and recursive checks). Exceeding it fails with `more than N entries`. |
+
+**Sizing `maxEntries`.** The default of 100 000 is small for photo libraries,
+document archives or Nextcloud data. Count before you set it, and leave room
+for growth:
+
+```bash
+sudo find /srv/nextcloud/data | wc -l
+```
+
+**Writability.** Every path root becomes writable for the agent (it may
+write ACLs there). Choose roots no wider than needed.
+
+### 3.2 `principals`: the backup user
+
+The identity that must be able to read the backup sources, normally the user
+MuckiSafe's container runs as (`www-data`, UID/GID 33).
+
+```yaml
+principals:
+  muckisafe-backup:
+    uid: 33
+    gid: 33
+```
+
+UID and GID must be unprivileged (not 0). Usually one principal is enough for
+all services.
+
+### 3.3 `containers`: Docker containers
+
+```yaml
+containers:
+  nextcloud-db:
+    name: nextcloud-db-1        # exact name from `docker ps --format '{{.Names}}'`
+```
+
+`name` must be the exact container name, not an ID and nothing that Docker
+could mistake for an ID prefix (a pure hex string is rejected). Compose
+names containers `<project>-<service>-<n>` unless `container_name:` is set:
+check with `docker ps`.
+
+### 3.4 `commands`: fixed command lines in a container
+
+```yaml
+commands:
+  nextcloud-mariadb-dump:
+    containerAlias: nextcloud-db
+    argv:
+      - mariadb-dump
+      - --defaults-extra-file=/etc/mysql/backup.cnf
+      - --single-transaction
+      - --quick
+      - --databases
+      - nextcloud
+    timeoutSeconds: 1200
+```
+
+The agent runs `docker exec <container> <argv…>` with no TTY, no stdin and a
+fixed environment. Rules:
+
+* `argv` has 1–64 items; the first is the program and must not start with `-`.
+* **No shells or interpreters as the program**: `sh`, `bash`, `dash`, `zsh`,
+  `ash`, `ksh`, `csh`, `tcsh`, `fish`, `busybox`, `env`, `sudo`, `su`, `doas`,
+  `xargs`, `python`, `python3`, `perl`, `ruby`, `node`, `php` are rejected.
+  Pipes, redirections, `$VAR` or `*` are passed literally, because no shell is
+  involved.
+* The command runs as the container's default user (usually root inside the
+  container). V1 has no option to choose another container user.
+* **Never put passwords in `argv`.** They would be visible in the process
+  list. Use authentication that the container already has, for example a
+  socket login, or an options file mounted read-only into the container
+  (`--defaults-extra-file=…` for MariaDB/MySQL, a `.pgpass` for PostgreSQL),
+  see section 6.
+
+A command is used in two ways:
+
+* by `docker.container.exec` as a step with an effect inside the container
+  (e.g. Bitwarden's `/backup-db.sh` writes its own `.BAK` file), where only
+  the exit code matters;
+* by `file.write-pipeline` as a **source** whose standard output becomes a
+  dump file on the host.
+
+### 3.5 `destinations`: where dumps are written
+
+A destination describes where `file.write-pipeline` publishes its output and
+which files `file.retention` may later delete.
+
+```yaml
+destinations:
+  nextcloud-db-dumps:
+    pathAlias: nextcloud-dumps        # a paths alias (the root)
+    directory: "."                    # relative to that root; "." = the root itself
+    prefix: nextcloud-db-dump-        # file name = prefix + job id + suffix
+    suffix: .sql.gz                   # must end in .gz
+    owner: 33                         # numeric uid of the written file
+    group: 33                         # numeric gid
+    mode: "0640"                      # four-digit octal string, at most 0644
+    maximumBytes: 21474836480         # size limit of one compressed file (≤ 1 TiB)
+    maximumKeep: 10                   # upper bound for "keep" in file.retention (1–10000)
+```
+
+* `directory` must already exist on the host. The agent never creates
+  directories.
+* The file name is always `prefix + <job id> + suffix`, e.g.
+  `nextcloud-db-dump-0193f1…c2.sql.gz`. Names never collide and an existing
+  file is never replaced.
+* Each written file is recorded in a root-protected **manifest** named after
+  the destination alias. Retention only ever considers files in this
+  manifest; your own or the service's automatic backups in the same directory
+  are never touched.
+* Writing is atomic: a hidden temporary file is written, fsynced, recorded and
+  renamed. A failed or oversized dump leaves no published file.
+
+**The destination's `pathAlias` matters twice:** it decides where the file
+goes, and every `file.retention` step for this destination must name the
+**same** `pathAlias` (section 4.7).
+
+### 3.6 `checks`: readability rules
+
+A check proves that the backup user can actually read what the backup needs.
+The agent evaluates it with the principal's file system identity, so a
+successful check means MuckiSafe will not hit `permission denied`.
+
+There are two kinds of check: a path check and a destination check.
+
+**Path check** (exactly one of `pathAlias`/`destinationAlias`):
+
+```yaml
+checks:
+  nextcloud-data-readable:
+    pathAlias: nextcloud-data
+    readableBy: muckisafe-backup
+    recursive: true                # walk the whole tree (bounded by maxDepth/maxEntries)
+  nextcloud-config-readable:
+    pathAlias: nextcloud-config
+    readableBy: muckisafe-backup
+    relativePaths:                 # these files/dirs must be readable (dirs: listable + searchable)
+      - config.php
+  bitwarden-current-full-backup:
+    pathAlias: bitwarden-data
+    readableBy: muckisafe-backup
+    match:                         # at least N matching regular files in one directory
+      directory: bwdata/mssql/backups
+      suffix: .BAK
+      minimumCount: 1              # default 1
+      minimumSize: 1               # bytes
+      createdByCurrentRun: true    # only files created since this job started
+```
+
+A path check needs at least one of `recursive`, `relativePaths` (≤ 64
+entries) or `match`; they can be combined. Relative paths must not be
+absolute, must not contain `..`, `.` segments or backslashes; `.` alone means
+the root.
+
+**Destination check**: the dump this job wrote must exist, be unchanged and
+readable:
+
+```yaml
+checks:
+  nextcloud-current-run-output:
+    destinationAlias: nextcloud-db-dumps
+    readableBy: muckisafe-backup
+    minimumSize: 1
+```
+
+It finds the file through the manifest (by job id), not by name pattern, so
+an old dump can never satisfy it.
+
+### 3.7 `services`: systemd units
+
+Only for services that run natively under systemd (not in Docker).
+
+```yaml
+services:
+  jellyfin:
+    unit: jellyfin.service               # exact unit name ending in .service
+    stopTimeoutSeconds: 30
+    startTimeoutSeconds: 120
+    requireEmptyCgroupAfterStop: true    # stop only succeeds when no process is left
+```
+
+`requireEmptyCgroupAfterStop` makes a `stop` fail unless the unit is inactive
+**and** its cgroup has no remaining processes, which guarantees, for example,
+that an SQLite database is closed before the backup reads it.
+
+### 3.8 `endpoints`: HTTP(S) health probes
+
+```yaml
+endpoints:
+  nextcloud-status:
+    url: https://cloud.example.org/status.php
+    expectedStatuses: [200]
+    allowedIpRanges: [203.0.113.10/32]    # where the host name may resolve to
+    timeoutSeconds: 120                    # give up after this long
+    intervalSeconds: 2                     # retry interval (1–60, ≤ timeout)
+    maximumBodyBytes: 65536                # default 65536, max 1048576
+    jsonFields:                            # optional: top-level JSON members of a 2xx body
+      installed: true
+      maintenance: false
+    locations:                             # optional: allowed exact redirect per status
+      302: /login
+```
+
+* `url`: `http` or `https`, no user/password, no `#fragment`. HTTPS
+  certificates are verified against the system CAs; there is no option to
+  skip verification.
+* `allowedIpRanges` (required): the host name is resolved and the agent
+  connects **only** if the address lies in one of these canonical CIDR ranges
+  (`127.0.0.0/8`, `192.168.1.20/32`, `2001:db8::/64`). This pins the probe to
+  your server. For a public domain served by the same host, enter the
+  host's public IP as `/32`; for a local port, use `127.0.0.0/8`.
+* `expectedStatuses`: the statuses that count as ready (1–16). An action
+  may only ask for a subset of these.
+* **Redirects are never followed.** A response with a `Location` header fails
+  unless `locations` pins exactly that same-origin path for that status. This
+  is how Paperless' login redirect is accepted: `302: /accounts/login/?next=/`.
+* `jsonFields`: on a 2xx response the body must be a JSON object whose named
+  top-level members equal the given string, integer or boolean.
+* Until `timeoutSeconds` expires, the probe repeats every `intervalSeconds` as
+  long as the service is not ready yet (connection refused, other status,
+  field mismatch).
+
+---
+
+## 4. The action (DSL v1)
+
+An action is a JSON object with exactly two members:
+
+```json
+{
+  "version": 1,
+  "steps": [ { "primitive": "…", "…": "…" } ]
+}
+```
+
+* `version` is the integer `1`.
+* `steps` holds 1–64 steps, executed in order. **The first failing step stops
+  the action.** If it was the first step, the result code is that step's code
+  (e.g. `pipeline_failed`); if earlier steps already ran, the result is
+  `partial_failure` with the step's code in brackets:
+  `partial_failure – [policy_rejected] step 2 (file.retention) failed: …`.
+* Unknown fields, floating-point numbers (`10.0`) and any value not listed
+  below are rejected. The administration validates on save and stores the
+  canonical form together with its SHA-256; the agent re-validates.
+* Field order inside a step does not matter.
+* V1 has no parameters. Everything variable lives in the policy.
+
+### 4.1 Overview of the seven primitives
+
+| Primitive | Purpose | Step fields | Policy sections used |
+|---|---|---|---|
+| `service.control` | start/stop/restart a systemd unit | `serviceAlias`, `operation` | services |
+| `service.wait-http` | wait until an HTTP endpoint is ready | `endpointAlias`, `expectedStatuses` | endpoints |
+| `docker.container.exec` | run a fixed command in a container | `containerAlias`, `commandAlias`, `arguments` | containers, commands |
+| `file.write-pipeline` | write a command's stdout as a gzip dump | `sourceCommandAlias`, `destinationAlias`, `transforms`, `nameFromRunId` | commands, containers, destinations, paths |
+| `file.retention` | delete old dumps this agent wrote | `pathAlias`, `manifestAlias`, `keep` | destinations, paths |
+| `filesystem.acl.read` | grant the backup user read access | `pathAlias`, `principalAlias`, optional `relativePath` | paths, principals |
+| `filesystem.assert-readable` | prove readability | `checkAlias` | checks, paths/destinations, principals |
+
+### 4.2 `service.control`
+
+```json
+{ "primitive": "service.control", "serviceAlias": "jellyfin", "operation": "stop" }
+```
+
+`operation` is `start`, `stop` or `restart`. The unit must be loaded. After
+the command the agent verifies the state (`active` or `inactive`) and, for
+`stop` with `requireEmptyCgroupAfterStop`, the empty cgroup. Errors:
+`service_stop_failed`, `service_start_failed`.
+
+Whatever a `pre` action stops must be started again by a **`finally`**
+action, not by `post`: `post` does not run when the backup fails.
+
+### 4.3 `service.wait-http`
+
+```json
+{ "primitive": "service.wait-http", "endpointAlias": "paperless-web", "expectedStatuses": [200, 302] }
+```
+
+`expectedStatuses` must be strictly ascending, unique and a subset of the
+endpoint's `expectedStatuses` in the policy. Error: `endpoint_failed`.
+
+### 4.4 `docker.container.exec`
+
+```json
+{ "primitive": "docker.container.exec", "containerAlias": "bitwarden-mssql",
+  "commandAlias": "bitwarden-full-backup", "arguments": {} }
+```
+
+`containerAlias` must be the same container the command is bound to in the
+policy (a cross-check, so an action cannot run a command in another
+container). `arguments` must be the empty object `{}` in V1. A non-zero exit
+code or a timeout fails with `command_failed`.
+
+### 4.5 `file.write-pipeline`
+
+```json
+{ "primitive": "file.write-pipeline", "sourceCommandAlias": "nextcloud-mariadb-dump",
+  "destinationAlias": "nextcloud-db-dumps", "transforms": ["gzip"], "nameFromRunId": true }
+```
+
+`transforms` is always `["gzip"]` and `nameFromRunId` always `true` in V1.
+Fails with `pipeline_failed` if the command exits non-zero, produces no
+output, exceeds `maximumBytes`, or the destination directory is missing or not
+writable. The error contains the command's stderr, which is the fastest way to
+debug credentials or host names.
+
+### 4.6 `filesystem.acl.read`
+
+```json
+{ "primitive": "filesystem.acl.read", "pathAlias": "nextcloud-data", "principalAlias": "muckisafe-backup" }
+{ "primitive": "filesystem.acl.read", "pathAlias": "bitwarden-data", "principalAlias": "muckisafe-backup",
+  "relativePath": "bwdata/env" }
+```
+
+Adds a POSIX ACL entry `user:<uid>:r` (plus `x` for directories and
+executables) to the root, the optional `relativePath` below it and, if the
+path alias is `recursive`, to every directory and regular file below. Existing
+permissions are kept; already sufficient entries are left unchanged.
+
+* Symlinks and special files are skipped and never followed.
+* A regular file with more than one hard link is refused (its ACL would change
+  elsewhere too).
+* The file system must support ACLs (ext4, xfs and btrfs do by default).
+
+Because new files appear between runs (uploads, documents), put this step
+**in every run before** the matching readability check. Error:
+`verification_failed`.
+
+### 4.7 `file.retention`
+
+```json
+{ "primitive": "file.retention", "pathAlias": "nextcloud-dumps",
+  "manifestAlias": "nextcloud-db-dumps", "keep": 10 }
+```
+
+* `manifestAlias` is a **destination alias**.
+* `pathAlias` must be exactly the destination's `pathAlias` from the policy.
+  This is a deliberate double entry: it makes visible in the action which
+  directory is pruned. A mismatch fails with
+  `manifest X belongs to path A, not B`.
+* `keep` (1–10000) may not exceed the destination's `maximumKeep`.
+* Keeps the newest `keep` files of the manifest and deletes older ones. Before
+  deleting anything, every recorded file is verified (regular file, same
+  device/inode, one link). On any mismatch **nothing** is deleted
+  (`retention_rejected`). Files that vanished are simply forgotten.
+
+### 4.8 `filesystem.assert-readable`
+
+```json
+{ "primitive": "filesystem.assert-readable", "checkAlias": "nextcloud-data-readable" }
+```
+
+Runs one policy check as the check's principal. One step checks one alias;
+use several steps for several roots. Error: `verification_failed` (e.g.
+`index/meta.json: permission denied`).
+
+### 4.9 Recommended step order
+
+For a typical service:
+
+```
+pre:     [stop service]                 service.control stop            (only if needed)
+         [dump database]                file.write-pipeline
+         [prune old dumps]              file.retention
+         grant read access              filesystem.acl.read      × each root
+         prove read access              filesystem.assert-readable × each root
+         [prove dump]                   filesystem.assert-readable (destination check)
+post:    [health check]                 service.wait-http
+finally: [start service]                service.control start
+         [wait until ready]             service.wait-http
+```
+
+Grant before you check, and dump before you check the dump.
+
+---
+
+## 5. Actions and hooks in the administration
+
+### 5.1 Action
+
+*Settings → Extensions → Mucki Agent → tab Actions → Create action*
+
+| Field | Meaning |
+|---|---|
+| Label | free text |
+| Technical name | unique id (`a-z`, `0-9`, `-`, `_`, starting with a letter); cannot be changed later |
+| Active | inactive actions cannot be used by hooks |
+| Idempotency class | `safe`: may be retried automatically (up to 3 attempts) after a lost lease. `non_retryable`: never retried; an interruption ends as `unknown`. |
+| Default / maximum timeout | seconds, 45–1800; the maximum bounds the phase budget of hooks |
+| Definition | the JSON from section 4; *Validate definition* checks it without saving |
+
+Choose the idempotency class by what the action does:
+
+* **`non_retryable`** for anything additive, i.e. anything that creates
+  data: dumps (`file.write-pipeline`), `docker.container.exec` producing a
+  backup file, retention. Bitwarden, Immich, Paperless and the Nextcloud
+  example are `non_retryable`.
+* **`safe`** only if running the whole action twice is harmless: stopping or
+  starting a service, waiting for an endpoint, granting ACLs, checks
+  (Jellyfin `pre` and `finally`).
+
+The required capabilities are derived from the primitives used. A hook can
+only target an agent that reports all of them.
+
+### 5.2 Hook
+
+*Settings → Extensions → Mucki Agent → tab Repository hooks → Assign hook*
+
+| Field | Meaning |
+|---|---|
+| Facility repository | the backup repository this hook belongs to |
+| Phase | `pre` (before the backup), `post` (after a successful backup), `finally` (always at the end) |
+| Target agent | the host whose policy defines the aliases |
+| Action | see above |
+| Phase budget | seconds; `pre`/`post` 45–1800 (default 600), `finally` 45–600 (default 180), and at most the action's maximum timeout |
+| Fail backup on error | if the action fails, the backup counts as failed; otherwise the error is only logged |
+| Active | |
+
+There is one hook per repository and phase. A repository that still has
+legacy commands (*pre/post backup command* in the Facility module) cannot get
+agent hooks: set those to *No execution* first.
+
+### 5.3 The Facility side
+
+The agent prepares; the **Facility repository still does the backup**. Make
+sure that:
+
+* every directory the backup should contain is a source of the repository,
+  **including the dump directory** of your destination;
+* MuckiSafe's container can reach those directories (bind mounts in its
+  Compose file);
+* the principal's UID/GID matches the user MuckiSafe reads as (33).
+
+---
+
+## 6. Worked example: adding Nextcloud
+
+The same procedure fits any service. The example assumes a typical Docker
+Compose installation:
+
+```
+/srv/nextcloud/html     → /var/www/html          (app, config/config.php)
+/srv/nextcloud/data     → /var/www/html/data     (user files)
+container nextcloud-app-1, database container nextcloud-db-1 (MariaDB)
+reachable at https://cloud.example.org on this host (public IP 203.0.113.10)
+```
+
+Adjust every value to your host.
+
+### Step 1: decide what a consistent backup needs
+
+| Need | How |
+|---|---|
+| consistent database | dump with `--single-transaction` while Nextcloud runs → `file.write-pipeline` |
+| user files and config readable as UID 33 | `filesystem.acl.read` + `filesystem.assert-readable` |
+| old dumps cleaned up | `file.retention` |
+| Nextcloud still healthy afterwards | `service.wait-http` on `status.php` in `post` |
+
+The database **data directory** (e.g. `/srv/nextcloud/db`) is never a backup
+source while the database runs. Back up the dump instead.
+
+### Step 2: give the dump command credentials without exposing them
+
+Create an options file on the host and mount it read-only into the database
+container:
+
+```bash
+sudo install -d -m 0750 /srv/nextcloud/secrets
+sudo tee /srv/nextcloud/secrets/backup.cnf >/dev/null <<'EOF'
+[client]
+user=nextcloud
+password=<MYSQL_PASSWORD from the Nextcloud .env>
+EOF
+sudo chmod 0600 /srv/nextcloud/secrets/backup.cnf
+```
+
+```yaml
+# docker-compose.yml of Nextcloud, service "db"
+    volumes:
+      - /srv/nextcloud/secrets/backup.cnf:/etc/mysql/backup.cnf:ro
+```
+
+Recreate the container (`docker compose up -d db`) and test the exact argv by
+hand. The output must start with an SQL dump header:
+
+```bash
+sudo docker exec nextcloud-db-1 mariadb-dump --defaults-extra-file=/etc/mysql/backup.cnf \
+  --single-transaction --quick --databases nextcloud | head -5
+```
+
+For PostgreSQL use `pg_dump` with the container's own authentication, like
+the Immich example (`pg_dump --clean --if-exists --dbname=nextcloud --username=nextcloud`).
+
+### Step 3: create the dump directory
+
+```bash
+sudo install -d -o 33 -g 33 -m 0750 /srv/nextcloud/db-dumps
+```
+
+### Step 4: extend the policy
+
+Add to `/etc/mucki-agent/policy.yaml` (merge into the existing sections; each
+section may appear only once):
+
+```yaml
+containers:
+  nextcloud-db:
+    name: nextcloud-db-1
+
+commands:
+  # Online-consistent dump to stdout; the agent compresses it.
+  # Credentials come from the read-only mounted options file, never from argv.
+  nextcloud-mariadb-dump:
+    containerAlias: nextcloud-db
+    argv:
+      - mariadb-dump
+      - --defaults-extra-file=/etc/mysql/backup.cnf
+      - --single-transaction
+      - --quick
+      - --routines
+      - --triggers
+      - --events
+      - --default-character-set=utf8mb4
+      - --databases
+      - nextcloud
+    timeoutSeconds: 1200
+
+paths:
+  nextcloud-dumps:
+    root: /srv/nextcloud/db-dumps
+    recursive: false
+  nextcloud-data:
+    root: /srv/nextcloud/data
+    recursive: true
+    maxEntries: 3000000          # after counting with find | wc -l
+  nextcloud-config:
+    root: /srv/nextcloud/html/config
+    recursive: true
+
+destinations:
+  nextcloud-db-dumps:
+    pathAlias: nextcloud-dumps
+    directory: "."
+    prefix: nextcloud-db-dump-
+    suffix: .sql.gz
+    owner: 33
+    group: 33
+    mode: "0640"
+    maximumBytes: 21474836480
+    maximumKeep: 14
+
+checks:
+  nextcloud-data-readable:
+    pathAlias: nextcloud-data
+    readableBy: muckisafe-backup
+    recursive: true
+  nextcloud-config-readable:
+    pathAlias: nextcloud-config
+    readableBy: muckisafe-backup
+    relativePaths:
+      - config.php
+  nextcloud-current-run-output:
+    destinationAlias: nextcloud-db-dumps
+    readableBy: muckisafe-backup
+    minimumSize: 1
+
+endpoints:
+  nextcloud-status:
+    url: https://cloud.example.org/status.php
+    expectedStatuses: [200]
+    allowedIpRanges: [203.0.113.10/32]
+    timeoutSeconds: 120
+    intervalSeconds: 2
+    jsonFields:
+      installed: true
+      maintenance: false
+```
+
+(`principals.muckisafe-backup` is assumed to exist already.)
+
+Then validate and apply. `install.sh` is needed because new paths and a
+destination were added:
+
+```bash
+sudo mucki-agent config validate --config /etc/mucki-agent/config.yaml
+sudo ./install.sh
+```
+
+### Step 5: create the actions
+
+`nextcloud-pre` (idempotency class `non_retryable`):
+
+```json
+{
+  "version": 1,
+  "steps": [
+    { "primitive": "file.write-pipeline", "sourceCommandAlias": "nextcloud-mariadb-dump",
+      "destinationAlias": "nextcloud-db-dumps", "transforms": ["gzip"], "nameFromRunId": true },
+    { "primitive": "file.retention", "pathAlias": "nextcloud-dumps",
+      "manifestAlias": "nextcloud-db-dumps", "keep": 14 },
+    { "primitive": "filesystem.acl.read", "pathAlias": "nextcloud-data", "principalAlias": "muckisafe-backup" },
+    { "primitive": "filesystem.acl.read", "pathAlias": "nextcloud-config", "principalAlias": "muckisafe-backup" },
+    { "primitive": "filesystem.assert-readable", "checkAlias": "nextcloud-data-readable" },
+    { "primitive": "filesystem.assert-readable", "checkAlias": "nextcloud-config-readable" },
+    { "primitive": "filesystem.assert-readable", "checkAlias": "nextcloud-current-run-output" }
+  ]
+}
+```
+
+`nextcloud-post` (idempotency class `safe`):
+
+```json
+{
+  "version": 1,
+  "steps": [
+    { "primitive": "service.wait-http", "endpointAlias": "nextcloud-status", "expectedStatuses": [200] }
+  ]
+}
+```
+
+### Step 6: wire it up
+
+1. In the Facility repository for Nextcloud, add `/srv/nextcloud/data`,
+   `/srv/nextcloud/html/config` and `/srv/nextcloud/db-dumps` as sources (as
+   seen from MuckiSafe's container) and set legacy pre/post commands to
+   *No execution*.
+2. Assign hook `pre` → `nextcloud-pre`, *Fail backup on error* on.
+3. Assign hook `post` → `nextcloud-post`.
+4. Run one backup manually and check the job result in the administration.
+
+### About maintenance mode
+
+The example does not switch Nextcloud into maintenance mode. `occ` is a PHP
+script that must run as the owner of `config.php` (`www-data`), while V1 runs
+container commands as the container's default user (root), so `occ` refuses.
+`--single-transaction` already gives a consistent database snapshot; files
+written during the backup may be newer than the dump, which Nextcloud can
+reconcile with `occ files:scan`. If you need strict consistency, stop the
+app container instead, which V1 can only do for systemd units, not for
+Compose services.
+
+---
+
+## 7. Checklist for a new service
+
+Policy:
+
+- [ ] Every alias an action uses exists in the right section (`sourceCommandAlias` → commands,
+      `destinationAlias`/`manifestAlias` → destinations, `checkAlias` → checks, …).
+- [ ] Every entry's references exist: `commands.*.containerAlias`, `destinations.*.pathAlias`,
+      `checks.*.pathAlias`/`destinationAlias`, `checks.*.readableBy`.
+- [ ] `containers.*.name` matches `docker ps` exactly.
+- [ ] The command works when run by hand with `docker exec <name> <argv…>`.
+- [ ] Every path root and destination directory exists.
+- [ ] `maxEntries` is above the real entry count of recursive paths.
+- [ ] No password in `argv`.
+- [ ] `config validate` passes, then `install.sh` (paths/destinations changed) or `systemctl reload`.
+
+Action:
+
+- [ ] `file.retention.pathAlias` equals the destination's `pathAlias`.
+- [ ] `keep` ≤ `maximumKeep`.
+- [ ] `filesystem.acl.read` comes before the corresponding `assert-readable`.
+- [ ] `expectedStatuses` is ascending and allowed by the endpoint.
+- [ ] Whatever `pre` stops is started in `finally`.
+- [ ] Idempotency class: `non_retryable` if the action creates data.
+
+Facility:
+
+- [ ] The dump directory and all data roots are backup sources.
+- [ ] Legacy pre/post commands are disabled.
+
+---
+
+## 8. Troubleshooting
+
+Error messages appear in the job result in the administration and in
+`journalctl -u mucki-agent`.
+
+| Message (excerpt) | Cause | Fix |
+|---|---|---|
+| `X "foo" is not defined in the local policy section Y` | alias missing or misspelled | add it to section Y, `systemctl reload` |
+| `… refers to "foo", which is not defined …` | a policy entry references a missing alias | fix the referencing entry |
+| `destination X: no such file or directory` | destination directory missing | `install -d -o 33 -g 33 -m 0750 <dir>` |
+| `create temporary output: read-only file system` | path/destination added without `install.sh` | `sudo ./install.sh` |
+| `source command exited with N stderr: …` | dump command failed; stderr shows why | run the argv by hand with `docker exec` |
+| `Unknown server host 'x'` (mariadb-dump) | an options file or default sets a wrong host | `--host=localhost` or fix the options file |
+| `Access denied … (using password: NO)` | no credentials reached the dump tool | mount an options file, see section 6 step 2 |
+| `the source command produced no output` | command printed nothing to stdout | the command must write the dump to stdout |
+| `the output exceeds N bytes` | dump larger than `maximumBytes` | raise `maximumBytes` |
+| `manifest X belongs to path A, not B` | `file.retention.pathAlias` ≠ destination `pathAlias` | use A in the action |
+| `allows keeping at most N files` | `keep` > `maximumKeep` | lower `keep` or raise `maximumKeep` |
+| `nothing was deleted: …` | a recorded dump was replaced, hard-linked or is no regular file | inspect the file, remove the stray copy by hand |
+| `… : permission denied` in a check | backup user cannot read a file | add/order `filesystem.acl.read` before the check |
+| `more than 100000 entries` | tree larger than `maxEntries` | raise `maxEntries` on the path |
+| `refused to follow a symlink or leave the alias root` | root or a checked path is a symlink | point the alias at the real directory |
+| `refusing to change the ACL of a hard-linked file` | hard links below a recursive root | exclude that tree or remove the hard link |
+| `this run recorded no output in X` | destination check without a preceding write-pipeline in the same action | dump first, then check |
+| `resolves to …, outside the allowed address ranges` | DNS result not in `allowedIpRanges` | add the host's IP/range |
+| `redirects to …; redirects are not followed` | endpoint redirects | probe the final URL or pin it in `locations` |
+| `response field "x" is …, expected …` | `jsonFields` mismatch | check the service's JSON response |
+| `unit … is not loaded` | wrong unit name | `systemctl status <unit>` |
+| `argv must not start a shell or interpreter` | program is on the forbidden list | call the real binary directly |
+
+---
+
+## 9. Limits of V1
+
+* No parameters: one action per concrete setup; variants need separate aliases
+  and actions.
+* Container commands run as the container's default user; there is no user
+  switch and no environment injection.
+* `service.control` controls systemd units only, not Docker containers.
+* Output transforms are limited to gzip; there is no encryption step
+  (MuckiSafe's repository is encrypted).
+* Commands must write the dump to stdout to be used by `file.write-pipeline`;
+  tools that only write files go through `docker.container.exec` plus a
+  `match` check (Bitwarden pattern) and cannot use retention.

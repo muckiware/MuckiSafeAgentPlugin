@@ -12,18 +12,19 @@
 namespace MuckiSafeAgentPlugin;
 
 use Doctrine\DBAL\Connection;
-use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
-use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
-use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
-use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
 use Shopware\Core\Framework\Plugin;
 use Shopware\Core\Framework\Plugin\Context\ActivateContext;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 
+use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
+use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
+use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
+use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
+
 /**
  * Agent control plane for MuckiSafe — provisioning, actions, Facility hooks,
  * backup runs, job queue and agent API. Hard-depends on the MuckiFacilityPlugin
- * >= 0.11.0, see the FacilityDependencyGuard.
+ * (version constraint from composer.json), see the FacilityDependencyGuard.
  */
 class MuckiSafeAgentPlugin extends Plugin
 {
@@ -48,7 +49,7 @@ class MuckiSafeAgentPlugin extends Plugin
 
     /**
      * Activation is only allowed with an installed and active
-     * MuckiFacilityPlugin >= 0.11.0. Shopware's own requirement validation
+     * MuckiFacilityPlugin (composer.json constraint). Shopware's own requirement validation
      * (composer requirement muckiware/facility-plugin ^0.11) rejects
      * activation first; this guard is the second line of defence.
      */

@@ -11,7 +11,6 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Unit\Service\Plugin;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
@@ -24,11 +23,13 @@ use Shopware\Core\Framework\Uuid\Uuid;
 
 use MuckiSafeAgentPlugin\Exception\FacilityDependencyException;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
+use MuckiSafeAgentPlugin\Service\Plugin\FacilityVersionRequirement;
 
 /**
  * Unit contract of the Facility dependency guard. The plugin may only
- * activate with an installed, active MuckiFacilityPlugin at version
- * >= 0.11.0 (the version that ships the neutral BackupFinishedEvent).
+ * activate with an installed, active MuckiFacilityPlugin whose version
+ * matches the composer requirement (fixed here to CONSTRAINT so the tests do
+ * not depend on the current composer.json).
  * Missing, never-installed, inactive or outdated Facility states must each
  * produce a clear, reason-coded FacilityDependencyException, and the guard
  * must report `facility_unavailable` for every one of them so later
@@ -39,10 +40,12 @@ use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
  */
 final class FacilityDependencyGuardTest extends TestCase
 {
+    private const CONSTRAINT = '>=0.11.3 <1.0';
+
     public function testAssertFacilityActivePassesWithFacilityAtMinimumVersion(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.0', active: true, installed: true)
+        $guard = $this->guard($this->pluginRepository(
+            $this->facilityPlugin('v0.11.3', active: true, installed: true)
         ));
 
         $guard->assertFacilityActive();
@@ -52,7 +55,7 @@ final class FacilityDependencyGuardTest extends TestCase
 
     public function testAssertFacilityActivePassesWithNewerFacilityVersion(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository(
+        $guard = $this->guard($this->pluginRepository(
             $this->facilityPlugin('v0.11.5', active: true, installed: true)
         ));
 
@@ -63,7 +66,7 @@ final class FacilityDependencyGuardTest extends TestCase
 
     public function testAssertFacilityActivePassesWithPlainVersionString(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository(
+        $guard = $this->guard($this->pluginRepository(
             $this->facilityPlugin('0.12.0', active: true, installed: true)
         ));
 
@@ -74,7 +77,7 @@ final class FacilityDependencyGuardTest extends TestCase
 
     public function testAssertFacilityActiveRejectsMissingFacility(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository());
+        $guard = $this->guard($this->pluginRepository());
 
         try {
             $guard->assertFacilityActive();
@@ -90,8 +93,8 @@ final class FacilityDependencyGuardTest extends TestCase
 
     public function testAssertFacilityActiveRejectsNeverInstalledFacility(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.0', active: true, installed: false)
+        $guard = $this->guard($this->pluginRepository(
+            $this->facilityPlugin('v0.11.3', active: true, installed: false)
         ));
 
         try {
@@ -106,8 +109,8 @@ final class FacilityDependencyGuardTest extends TestCase
 
     public function testAssertFacilityActiveRejectsInactiveFacility(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.0', active: false, installed: true)
+        $guard = $this->guard($this->pluginRepository(
+            $this->facilityPlugin('v0.11.3', active: false, installed: true)
         ));
 
         try {
@@ -123,41 +126,38 @@ final class FacilityDependencyGuardTest extends TestCase
 
     public function testAssertFacilityActiveRejectsOutdatedFacility(): void
     {
-        $guard = new FacilityDependencyGuard($this->pluginRepository(
+        $guard = $this->guard($this->pluginRepository(
             $this->facilityPlugin('v0.10.1', active: true, installed: true)
         ));
 
         try {
             $guard->assertFacilityActive();
-            self::fail('MuckiFacilityPlugin below v0.11.0 must not pass the guard.');
+            self::fail('MuckiFacilityPlugin below v0.11.3 must not pass the guard.');
         } catch (FacilityDependencyException $exception) {
             self::assertSame(FacilityDependencyException::REASON_INCOMPATIBLE_VERSION, $exception->getReason());
             self::assertStringContainsString('v0.10.1', $exception->getMessage());
-            self::assertStringContainsString(FacilityDependencyGuard::MIN_FACILITY_VERSION, $exception->getMessage());
+            self::assertStringContainsString(self::CONSTRAINT, $exception->getMessage());
         }
 
         self::assertFalse($guard->isFacilityAvailable());
     }
 
-    #[DataProvider('provideVersionSatisfiesCases')]
-    public function testVersionSatisfies(string $installedVersion, bool $expected): void
+    public function testAssertFacilityActiveRejectsFacilityAboveUpperBound(): void
     {
-        self::assertSame($expected, FacilityDependencyGuard::versionSatisfies($installedVersion));
+        $guard = $this->guard($this->pluginRepository(
+            $this->facilityPlugin('v1.0.0', active: true, installed: true)
+        ));
+
+        $this->expectException(FacilityDependencyException::class);
+        $guard->assertFacilityActive();
     }
 
-    /**
-     * @return iterable<string, array{string, bool}>
-     */
-    public static function provideVersionSatisfiesCases(): iterable
+    private function guard(EntityRepository $pluginRepository): FacilityDependencyGuard
     {
-        yield 'minimum version with v prefix' => ['v0.11.0', true];
-        yield 'minimum version plain' => ['0.11.0', true];
-        yield 'patch above minimum' => ['v0.11.5', true];
-        yield 'minor above minimum' => ['0.12.0', true];
-        yield 'major above minimum' => ['v1.0.0', true];
-        yield 'patch below minimum' => ['v0.10.9', false];
-        yield 'minor below minimum' => ['0.10.99', false];
-        yield 'legacy version' => ['v0.7.0', false];
+        return new FacilityDependencyGuard(
+            $pluginRepository,
+            FacilityVersionRequirement::fromConstraint(self::CONSTRAINT)
+        );
     }
 
     private function facilityPlugin(string $version, bool $active, bool $installed): PluginEntity

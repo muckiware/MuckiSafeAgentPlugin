@@ -23,8 +23,9 @@ use MuckiSafeAgentPlugin\Exception\FacilityDependencyException;
  * Guards the hard dependency of this plugin on the MuckiFacilityPlugin.
  *
  * The MuckiSafeAgentPlugin may only be activated when MuckiFacilityPlugin is
- * installed, active and at least version 0.11.0 (the first version shipping
- * the neutral BackupFinishedEvent). Beyond activation, every runtime
+ * installed, active and in a version matching the composer requirement
+ * `muckiware/facility-plugin` of this plugin (see FacilityVersionRequirement,
+ * composer.json is the single source of truth). Beyond activation, every runtime
  * component that creates new jobs (admin, agent API, Facility event
  * subscribers) must consult this guard first: if Facility is unavailable,
  * they fail closed into the state self::STATE_FACILITY_UNAVAILABLE, create
@@ -32,7 +33,7 @@ use MuckiSafeAgentPlugin\Exception\FacilityDependencyException;
  *
  * This guard is deliberately a second line of defence — Shopware's own
  * requirement validation already rejects activation while the composer
- * requirement `muckiware/facility-plugin: ^0.11` is unmet, and composer
+ * requirement `muckiware/facility-plugin` is unmet, and composer
  * itself refuses to remove the facility package while this plugin is
  * installed. The guard exists because composer and the activation lifecycle
  * cannot protect the running system against later state changes.
@@ -44,15 +45,14 @@ final class FacilityDependencyGuard
 
     public const FACILITY_PLUGIN_NAME = 'MuckiFacilityPlugin';
 
-    public const FACILITY_COMPOSER_NAME = 'muckiware/facility-plugin';
-
-    public const MIN_FACILITY_VERSION = '0.11.0';
+    public const FACILITY_COMPOSER_NAME = FacilityVersionRequirement::FACILITY_COMPOSER_NAME;
 
     /**
      * @param EntityRepository<\Shopware\Core\Framework\Plugin\PluginCollection> $pluginRepository
      */
     public function __construct(
-        private readonly EntityRepository $pluginRepository
+        private readonly EntityRepository $pluginRepository,
+        private readonly FacilityVersionRequirement $versionRequirement = new FacilityVersionRequirement()
     ) {
     }
 
@@ -68,12 +68,12 @@ final class FacilityDependencyGuard
                 FacilityDependencyException::REASON_NOT_INSTALLED,
                 sprintf(
                     '%s requires the %s (%s), which is not present in this Shopware installation. '
-                    . 'Install and activate %s ^%s first, then activate %s.',
+                    . 'Install and activate %s (%s) first, then activate %s.',
                     'MuckiSafeAgentPlugin',
                     self::FACILITY_PLUGIN_NAME,
                     self::FACILITY_COMPOSER_NAME,
                     self::FACILITY_COMPOSER_NAME,
-                    self::MIN_FACILITY_VERSION,
+                    $this->versionRequirement->constraint(),
                     'MuckiSafeAgentPlugin'
                 )
             );
@@ -110,15 +110,15 @@ final class FacilityDependencyGuard
 
         $installedVersion = $facility->getVersion();
 
-        if (!self::versionSatisfies($installedVersion)) {
+        if (!$this->versionRequirement->isSatisfiedBy($installedVersion)) {
             throw new FacilityDependencyException(
                 FacilityDependencyException::REASON_INCOMPATIBLE_VERSION,
                 sprintf(
-                    '%s requires the %s in version >= %s (the version shipping the neutral BackupFinishedEvent), '
+                    '%s requires the %s in version %s, '
                     . 'but version %s is installed. Update %s first.',
                     'MuckiSafeAgentPlugin',
                     self::FACILITY_PLUGIN_NAME,
-                    self::MIN_FACILITY_VERSION,
+                    $this->versionRequirement->constraint(),
                     $installedVersion,
                     self::FACILITY_PLUGIN_NAME
                 )
@@ -141,17 +141,6 @@ final class FacilityDependencyGuard
         } catch (FacilityDependencyException) {
             return false;
         }
-    }
-
-    /**
-     * Accepts the raw plugin version as stored by Shopware (the facility
-     * ships its version with a leading "v", e.g. "v0.11.0").
-     */
-    public static function versionSatisfies(string $installedVersion): bool
-    {
-        $normalized = ltrim(trim($installedVersion), 'vV');
-
-        return version_compare($normalized, self::MIN_FACILITY_VERSION, '>=');
     }
 
     private function findFacilityPlugin(): ?PluginEntity
