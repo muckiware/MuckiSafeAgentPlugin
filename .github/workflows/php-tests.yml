@@ -15,12 +15,11 @@ env:
   MODULE_NAME: MuckiSafeAgentPlugin
   MODULE_DIR: custom/plugins/MuckiSafeAgentPlugin
   COMPOSER_NAME: muckiware/mucki-safe-agent-plugin
-  # Required dependency, kept identical to tests/Integration/run-shopware.sh
+  # Required dependency. Its version is not pinned here: composer resolves it
+  # from Packagist through the require entry in this plugin's composer.json
+  # (single source of truth, see FacilityVersionRequirement).
   FACILITY_MODULE_NAME: MuckiFacilityPlugin
-  FACILITY_REPOSITORY: muckiware/MuckiFacilityPlugin
   FACILITY_COMPOSER_NAME: muckiware/facility-plugin
-  FACILITY_REF: v0.11.0
-  FACILITY_CONSTRAINT: ^0.11
   TEST_DATABASE_URL: "mysql://root:root@127.0.0.1:3306/db_test"
 
 jobs:
@@ -98,13 +97,6 @@ jobs:
         with:
           path: ${{ env.MODULE_DIR }}
 
-      - name: "Checkout ${{ env.FACILITY_COMPOSER_NAME }}@${{ env.FACILITY_REF }}"
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ env.FACILITY_REPOSITORY }}
-          ref: ${{ env.FACILITY_REF }}
-          path: custom/plugins/${{ env.FACILITY_MODULE_NAME }}
-
       - name: "Get composer cache directory"
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
@@ -129,10 +121,13 @@ jobs:
           composer install --no-dev
 
       - name: "Install plugins"
-        # Both plugins resolve through the custom/plugins/* path repository of shopware/production
+        # This plugin resolves through the custom/plugins/* path repository of
+        # shopware/production; the facility plugin comes from Packagist in the
+        # newest version matching this plugin's composer.json requirement.
         run: |
-          composer require "${{ env.FACILITY_COMPOSER_NAME }}:${{ env.FACILITY_CONSTRAINT }}" "${{ env.COMPOSER_NAME }}:*" \
+          composer require "${{ env.COMPOSER_NAME }}:*" \
             --no-interaction --no-scripts --no-progress
+          composer show ${{ env.FACILITY_COMPOSER_NAME }} | grep -E '^(name|versions)'
 
       - name: "Install code-Tools"
         run: |
