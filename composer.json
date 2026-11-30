@@ -1,7 +1,7 @@
 {
 	"name" : "muckiware/mucki-safe-agent-plugin",
 	"description" : "MuckiSafe Agent plugin for Shopware 6 - agent control plane for MuckiSafe host actions",
-	"version": "v0.3.0",
+	"version": "v0.3.1",
 	"keywords": [
 		"shopware6",
 		"muckisafe",
@@ -29,7 +29,7 @@
 		"php" : "~8.3.0 || ~8.4.0 || ~8.5.0",
 		"ext-sodium": "*",
 		"shopware/core": "~6.6.10.14 || ~6.7.6",
-		"muckiware/facility-plugin": "^0.11"
+		"muckiware/facility-plugin": ">=0.11.3 <1.0"
 	},
 	"require-dev" : {
 		"ext-pcntl": "*",
