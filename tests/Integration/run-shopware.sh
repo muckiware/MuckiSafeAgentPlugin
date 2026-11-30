@@ -101,10 +101,10 @@ run_inner() {
     fi
     mkdir -p "$shop_dir/custom/plugins"
 
-    # 2) MuckiFacilityPlugin — by default composer resolves it from Packagist
-    #    through this plugin's requirement. A checkout under custom/plugins/
-    #    would shadow Packagist (path repositories are canonical), so it only
-    #    exists when MUWA_TEST_FACILITY_REF explicitly asks for one.
+    # 2) MuckiFacilityPlugin — by default composer resolves the version from
+    #    Packagist through this plugin's requirement (step 5). A stale checkout
+    #    under custom/plugins/ would shadow Packagist (path repositories are
+    #    canonical), so it is only kept when MUWA_TEST_FACILITY_REF asks for it.
     if [ -z "$FACILITY_REF" ]; then
         rm -rf "$facility_dir"
     elif [ ! -d "$facility_dir" ]; then
@@ -153,7 +153,20 @@ run_inner() {
     fi
     composer require "muckiware/mucki-safe-agent-plugin:*" \
         --with-all-dependencies --no-interaction --no-scripts --no-progress
-    composer show muckiware/facility-plugin | grep -E '^(name|versions)'
+
+    # The Shopware TestBootstrapper only finds plugins in custom/plugins/, not
+    # in vendor/: check out exactly the resolved facility tag and let the path
+    # repository take over.
+    if [ ! -d "$facility_dir" ]; then
+        local resolved_ref
+        resolved_ref="$(composer show --locked muckiware/facility-plugin | awk '/^versions/ {print $NF}')"
+        [ -n "$resolved_ref" ] || die "composer did not resolve muckiware/facility-plugin"
+        log "cloning muckiware/MuckiFacilityPlugin@$resolved_ref (resolved by composer)"
+        git clone --depth 1 --branch "$resolved_ref" https://github.com/muckiware/MuckiFacilityPlugin.git "$facility_dir"
+        composer update muckiware/facility-plugin --no-interaction --no-scripts --no-progress
+    fi
+    composer show muckiware/facility-plugin --path | grep -q "custom/plugins/MuckiFacilityPlugin" \
+        || die "muckiware/facility-plugin is not installed from custom/plugins/MuckiFacilityPlugin"
 
     log "composer require --dev phpunit/phpstan/browser-kit"
     composer require --dev phpunit/phpunit:^11.5 phpstan/phpstan symfony/browser-kit \

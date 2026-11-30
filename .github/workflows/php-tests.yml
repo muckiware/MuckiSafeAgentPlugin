@@ -19,6 +19,7 @@ env:
   # from Packagist through the require entry in this plugin's composer.json
   # (single source of truth, see FacilityVersionRequirement).
   FACILITY_MODULE_NAME: MuckiFacilityPlugin
+  FACILITY_REPOSITORY: muckiware/MuckiFacilityPlugin
   FACILITY_COMPOSER_NAME: muckiware/facility-plugin
   TEST_DATABASE_URL: "mysql://root:root@127.0.0.1:3306/db_test"
 
@@ -122,12 +123,19 @@ jobs:
 
       - name: "Install plugins"
         # This plugin resolves through the custom/plugins/* path repository of
-        # shopware/production; the facility plugin comes from Packagist in the
-        # newest version matching this plugin's composer.json requirement.
+        # shopware/production. Composer picks the facility version from
+        # Packagist (newest match of this plugin's composer.json requirement);
+        # that exact tag is then checked out to custom/plugins/, because the
+        # Shopware TestBootstrapper only finds plugins there, not in vendor/.
         run: |
           composer require "${{ env.COMPOSER_NAME }}:*" \
             --no-interaction --no-scripts --no-progress
-          composer show ${{ env.FACILITY_COMPOSER_NAME }} | grep -E '^(name|versions)'
+          FACILITY_REF="$(composer show --locked ${{ env.FACILITY_COMPOSER_NAME }} | awk '/^versions/ {print $NF}')"
+          echo "Resolved ${{ env.FACILITY_COMPOSER_NAME }}: $FACILITY_REF"
+          git clone --depth 1 --branch "$FACILITY_REF" \
+            "https://github.com/${{ env.FACILITY_REPOSITORY }}.git" "custom/plugins/${{ env.FACILITY_MODULE_NAME }}"
+          composer update ${{ env.FACILITY_COMPOSER_NAME }} --no-interaction --no-scripts --no-progress
+          composer show ${{ env.FACILITY_COMPOSER_NAME }} --path | grep -q "custom/plugins/${{ env.FACILITY_MODULE_NAME }}"
 
       - name: "Install code-Tools"
         run: |
