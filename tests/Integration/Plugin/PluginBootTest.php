@@ -22,6 +22,7 @@ use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
 
 use MuckiSafeAgentPlugin\Exception\FacilityDependencyException;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
+use MuckiSafeAgentPlugin\Service\Plugin\FacilityVersionRequirement;
 
 /**
  * Plugin boot contract inside a real, installed Shopware (provisioned by
@@ -29,7 +30,7 @@ use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
  * installed and activated):
  *
  *  - activation of this plugin requires an installed and active
- *    MuckiFacilityPlugin >= 0.11.0 — Shopware's own requirement validation
+ *    MuckiFacilityPlugin matching the composer.json constraint — Shopware's own requirement validation
  *    (composer name `muckiware/facility-plugin`) rejects activation while
  *    Facility is missing or inactive, and the FacilityDependencyGuard
  *    enforces the same contract a second time inside activate();
@@ -62,11 +63,12 @@ final class PluginBootTest extends TestCase
         self::assertNotNull($agent->getInstalledAt());
         self::assertTrue($agent->getActive());
 
+        $requirement = new FacilityVersionRequirement();
         self::assertTrue(
-            FacilityDependencyGuard::versionSatisfies($facility->getVersion()),
+            $requirement->isSatisfiedBy($facility->getVersion()),
             sprintf(
-                'Expected MuckiFacilityPlugin >= %s, found %s.',
-                FacilityDependencyGuard::MIN_FACILITY_VERSION,
+                'Expected MuckiFacilityPlugin %s, found %s.',
+                $requirement->constraint(),
                 $facility->getVersion()
             )
         );

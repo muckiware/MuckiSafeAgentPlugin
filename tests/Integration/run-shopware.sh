@@ -3,9 +3,10 @@
 # MuckiSafeAgentPlugin — Shopware integration test harness.
 #
 # Provisions an isolated, installed Shopware (shopware/production checkout at
-# a supported tag) against MySQL 8.0/8.4, adds MuckiFacilityPlugin (pinned
-# tag) and this plugin checkout under custom/plugins/ (both become composer
-# path packages through shopware/production's repositories entry), runs
+# a supported tag) against MySQL 8.0/8.4, adds this plugin checkout under
+# custom/plugins/ (a composer path package through shopware/production's
+# repositories entry) and lets composer resolve MuckiFacilityPlugin from
+# Packagist through this plugin's composer.json requirement, runs
 # composer install, system:install, plugin:refresh, plugin:install
 # --activate for both plugins and finally PHPUnit from the Shopware root
 # with this plugin's phpunit configuration.
@@ -16,7 +17,11 @@
 #                       (set from outside: pre-provisioned DB / CI service)
 #   MUWA_TEST_WORKSPACE working directory for the checkouts
 #                       (default /tmp/muwa-integration)
-#   MUWA_TEST_FACILITY_REF  MuckiFacilityPlugin tag (default v0.11.0)
+#   MUWA_TEST_FACILITY_REF  optional MuckiFacilityPlugin git ref; when set, it
+#                           is cloned into custom/plugins/ and wins over
+#                           Packagist (e.g. to test an unreleased facility).
+#                           Default: empty → newest Packagist release matching
+#                           the requirement in this plugin's composer.json
 #   MUWA_TEST_PLUGIN_VERSION  version given to the harness copy of this
 #                            plugin (default 0.1.0; the source composer.json
 #                            intentionally ships no version field)
@@ -37,8 +42,6 @@ set -euo pipefail
 readonly DEFAULT_SHOPWARE_TAG="v6.7.16.1"
 readonly DEFAULT_MYSQL_VERSION="8.4"
 readonly DEFAULT_WORKSPACE="/tmp/muwa-integration"
-readonly DEFAULT_FACILITY_REF="v0.11.0"
-readonly FACILITY_CONSTRAINT="^0.11"
 readonly MYSQL_PORT_80="3380"
 readonly MYSQL_PORT_84="3384"
 readonly MYSQL_ROOT_PASSWORD="***"
@@ -49,7 +52,7 @@ die() { printf '\033[1;31m[muwa-harness] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 SHOPWARE_TAG="${MUWA_TEST_SHOPWARE:-$DEFAULT_SHOPWARE_TAG}"
 MYSQL_VERSION="${MUWA_TEST_MYSQL:-$DEFAULT_MYSQL_VERSION}"
 WORKSPACE="${MUWA_TEST_WORKSPACE:-$DEFAULT_WORKSPACE}"
-FACILITY_REF="${MUWA_TEST_FACILITY_REF:-$DEFAULT_FACILITY_REF}"
+FACILITY_REF="${MUWA_TEST_FACILITY_REF:-}"
 INNER=0
 FRESH=0
 
@@ -88,7 +91,7 @@ run_inner() {
     fi
 
     log "workspace: $shop_dir"
-    log "shopware:  $SHOPWARE_TAG, mysql: $MYSQL_VERSION, facility: $FACILITY_REF"
+    log "shopware:  $SHOPWARE_TAG, mysql: $MYSQL_VERSION, facility: ${FACILITY_REF:-packagist}"
 
     # 1) shopware/production checkout (cached across runs)
     if [ ! -f "$shop_dir/composer.json" ]; then
@@ -98,10 +101,13 @@ run_inner() {
     fi
     mkdir -p "$shop_dir/custom/plugins"
 
-    # 2) MuckiFacilityPlugin checkout — custom/plugins/* is a composer path
-    #    repository in shopware/production, so the composer graph resolves
-    #    the facility from this checkout and its dependencies from Packagist.
-    if [ ! -d "$facility_dir" ]; then
+    # 2) MuckiFacilityPlugin — by default composer resolves the version from
+    #    Packagist through this plugin's requirement (step 5). A stale checkout
+    #    under custom/plugins/ would shadow Packagist (path repositories are
+    #    canonical), so it is only kept when MUWA_TEST_FACILITY_REF asks for it.
+    if [ -z "$FACILITY_REF" ]; then
+        rm -rf "$facility_dir"
+    elif [ ! -d "$facility_dir" ]; then
         log "cloning muckiware/MuckiFacilityPlugin@$FACILITY_REF"
         git clone --depth 1 --branch "$FACILITY_REF" https://github.com/muckiware/MuckiFacilityPlugin.git "$facility_dir"
     elif ! grep -q "\"version\": \"$FACILITY_REF\"" "$facility_dir/composer.json" 2>/dev/null; then
@@ -138,11 +144,29 @@ run_inner() {
     fi
 
     # 5) plugins + dev tooling through the composer graph
-    log "composer require muckiware/facility-plugin + muckiware/mucki-safe-agent-plugin"
-    composer require \
-        "muckiware/facility-plugin:$FACILITY_CONSTRAINT" \
-        "muckiware/mucki-safe-agent-plugin:*" \
-        --no-interaction --no-scripts --no-progress
+    # The facility plugin follows as dependency of this plugin; -W lets
+    #    composer move a previously locked facility version in a cached workspace.
+    log "composer require muckiware/mucki-safe-agent-plugin (facility via its requirement)"
+    # Older harness runs required the facility directly with a pinned constraint.
+    if grep -q '"muckiware/facility-plugin"' composer.json; then
+        composer remove muckiware/facility-plugin --no-update --no-interaction
+    fi
+    composer require "muckiware/mucki-safe-agent-plugin:*" \
+        --with-all-dependencies --no-interaction --no-scripts --no-progress
+
+    # The Shopware TestBootstrapper only finds plugins in custom/plugins/, not
+    # in vendor/: check out exactly the resolved facility tag and let the path
+    # repository take over.
+    if [ ! -d "$facility_dir" ]; then
+        local resolved_ref
+        resolved_ref="$(composer show --locked muckiware/facility-plugin | awk '/^versions/ {print $NF}')"
+        [ -n "$resolved_ref" ] || die "composer did not resolve muckiware/facility-plugin"
+        log "cloning muckiware/MuckiFacilityPlugin@$resolved_ref (resolved by composer)"
+        git clone --depth 1 --branch "$resolved_ref" https://github.com/muckiware/MuckiFacilityPlugin.git "$facility_dir"
+        composer update muckiware/facility-plugin --no-interaction --no-scripts --no-progress
+    fi
+    composer show muckiware/facility-plugin --path | grep -q "custom/plugins/MuckiFacilityPlugin" \
+        || die "muckiware/facility-plugin is not installed from custom/plugins/MuckiFacilityPlugin"
 
     log "composer require --dev phpunit/phpstan/browser-kit"
     composer require --dev phpunit/phpunit:^11.5 phpstan/phpstan symfony/browser-kit \

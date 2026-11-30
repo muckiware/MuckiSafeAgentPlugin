@@ -12,6 +12,7 @@ functionality lives here. The PHP plugin and the Go agent (`agent/`) share
 this repository but are built and released separately; Shopware installations
 never need a Go toolchain.
 
+* Configuring a service (policy and actions, with a worked example): `docs/configuration-guide.md`
 * Design document: `docs/design.md`
 * Normative implementation contract: `docs/implementation-plan.md`
 * Staged production rollout and controlled rollback: `docs/rollout-runbook.md`
