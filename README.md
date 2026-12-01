@@ -46,6 +46,19 @@ if (!$guard->isFacilityAvailable()) {
 }
 ```
 
+## Administration main menu
+
+Besides Settings -> Extensions -> Mucki Agent, the plugin adds its own main
+menu block **Mucki Agent** with an overview page (`muwa.agent.menu.overview`)
+that explains every tab, plus direct links to Agents, Actions, Repository
+hooks, Runs & jobs and Rollback. All entries require `muwa_agent.viewer`.
+
+The block is switched on and off globally in the plugin configuration
+(`MuckiSafeAgentPlugin.config.showMainMenu`, default on). The admin module
+`muwa-agent-menu` is of type `core`, because the module factory rejects
+top-level navigation entries of `plugin` modules; an `sw-admin-menu`
+override hides the block when the switch is off.
+
 ## Requirements
 
 * PHP ~8.3.0 || ~8.4.0 || ~8.5.0 with `ext-sodium`

@@ -4,6 +4,83 @@
       "mainMenuLabel": "Mucki Agent",
       "description": "Manage host agents for MuckiSafe backups"
     },
+    "navigation": {
+      "overview": "Overview"
+    },
+    "overview": {
+      "openLink": "Open",
+      "intro": {
+        "title": "What does the Mucki Agent do?",
+        "text": "Many services need preparation before a backup: a database dump, a stopped service or readable file permissions. The Mucki Agent does this directly on the Linux host, triggered by Facility backups. It never executes a shell script or a command sent over the network. Three pieces work together:",
+        "model": {
+          "policy": "Policy (on the host, owned by root): defines what each alias means on this host, i.e. concrete paths, containers, commands, systemd units and URLs.",
+          "action": "Action (here in the administration): an ordered list of steps built from seven fixed primitives that refer to policy entries by alias only. An action never contains a path, a command or a URL.",
+          "hook": "Repository hook: binds an action to a Facility repository, a phase (pre, post, finally) and the agent that runs it."
+        },
+        "workflowTitle": "Typical workflow",
+        "workflow": {
+          "provision": "Provision an agent in the \"Agents\" tab and store key ID and secret safely.",
+          "install": "Install the agent on the host and put key ID and secret into the agent configuration. As soon as it reports in, its status changes to \"Active\".",
+          "policy": "Extend the policy on the host with the aliases for the service to back up (paths, containers, commands, services, ...).",
+          "action": "Create an action in the \"Actions\" tab that describes the required steps in the right order, and validate the definition.",
+          "hook": "Assign the action to a Facility repository, a phase and the agent in the \"Repository hooks\" tab.",
+          "monitor": "After the next backup, check in the \"Runs & jobs\" tab that all jobs succeeded."
+        }
+      },
+      "hosts": {
+        "text": "An agent is a service on a Linux host that authenticates against Shopware with key ID and secret, fetches jobs and runs the actions locally.",
+        "items": {
+          "provision": "\"Provision agent\" creates a new agent and generates key ID and secret.",
+          "secret": "The secret is shown exactly once. It belongs into the file configured as server.secretFile on the host.",
+          "status": "The list shows status, version, last seen and the capabilities the agent reports. \"Waiting for first contact\" means the agent has never reported in.",
+          "rotate": "Secrets can be rotated (the old one is invalid immediately) and agents revoked permanently. This needs the \"Provisioner\" role."
+        }
+      },
+      "actions": {
+        "text": "An action describes what should happen on the host and in which order, for example stop a service, dump a database, check readability.",
+        "items": {
+          "what": "Every action has a technical name and a label and can be enabled or disabled individually.",
+          "definition": "The definition is JSON following action DSL v1. It is validated strictly on the server; required capabilities and a SHA-256 hash are derived from it.",
+          "idempotency": "The idempotency class defines whether a job may be retried automatically after an abort (safe) or never (non_retryable).",
+          "timeout": "Default and maximum timeout limit how long a hook with this action may run."
+        }
+      },
+      "hooks": {
+        "text": "A repository hook makes a Facility backup create a job for the agent automatically.",
+        "items": {
+          "what": "A hook binds a Facility repository and a phase to an agent and an action. There is exactly one hook per repository and phase.",
+          "phases": "pre runs before the backup, post after it, finally always at the end, even after a failure. Use finally to restart what pre stopped.",
+          "failOnError": "With \"Fail backup on error\" the backup counts as failed when the action fails. Otherwise the error is only logged.",
+          "legacy": "If the Facility repository still runs its own commands (legacy hooks), set them to \"No execution\" first."
+        }
+      },
+      "runs": {
+        "text": "Every Facility backup with agent hooks creates a run; every hook in it creates a job for the agent.",
+        "items": {
+          "runs": "The list shows start, status, duration and the primary error of every run.",
+          "jobs": "\"Show jobs\" lists status, attempt and result of each job per phase.",
+          "output": "The error output (stdout/stderr) of failed jobs is only visible with the \"Executor\" role."
+        }
+      },
+      "rollback": {
+        "text": "The controlled rollback switches agent execution off globally, for example when problems show up after a rollout. It is reversible.",
+        "items": {
+          "what": "While the rollback is active, Facility backups run without agent hooks, no new runs or jobs are created and agents no longer claim jobs.",
+          "drain": "Starting it aborts open jobs. The page shows when no jobs are open any more and the hooks can be removed safely.",
+          "stop": "\"Stop rollback\" switches execution back on. Starting and stopping requires the \"Rollback\" role."
+        }
+      },
+      "notes": {
+        "title": "Important notes",
+        "items": {
+          "facility": "The Mucki Agent requires an active MuckiFacilityPlugin. If it is inactive, no jobs are created.",
+          "worker": "Backups run in the background. A message worker must be running and the agent on the host must be reachable.",
+          "acl": "The tabs are protected by the \"Mucki Agent\" permission. Provisioning, error output and rollback are additional permissions.",
+          "docs": "Policy, action DSL and a worked example are described in docs/configuration-guide.md of the plugin; rollout and rollback in docs/rollout-runbook.md.",
+          "menu": "This main menu block can be switched on and off in the plugin configuration. The module always stays reachable via Settings -> Extensions."
+        }
+      }
+    },
     "tabs": {
       "hosts": "Agents",
       "actions": "Actions",

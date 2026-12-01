@@ -4,6 +4,83 @@
       "mainMenuLabel": "Mucki Agent",
       "description": "Host-Agenten für MuckiSafe-Backups verwalten"
     },
+    "navigation": {
+      "overview": "Übersicht"
+    },
+    "overview": {
+      "openLink": "Öffnen",
+      "intro": {
+        "title": "Was macht der Mucki Agent?",
+        "text": "Viele Dienste brauchen vor einem Backup eine Vorbereitung: einen Datenbank-Dump, einen gestoppten Dienst oder lesbare Dateirechte. Das übernimmt der Mucki Agent direkt auf dem Linux-Host, ausgelöst durch Facility-Backups. Der Agent führt dabei nie ein Shell-Skript oder ein über das Netz gesendetes Kommando aus. Drei Bausteine arbeiten zusammen:",
+        "model": {
+          "policy": "Policy (auf dem Host, gehört root): legt fest, was jeder Alias auf diesem Host bedeutet, also konkrete Pfade, Container, Kommandos, systemd-Units und URLs.",
+          "action": "Action (hier in der Administration): eine geordnete Liste von Schritten aus sieben festen Bausteinen, die Policy-Einträge nur per Alias referenzieren. Eine Action enthält nie einen Pfad, ein Kommando oder eine URL.",
+          "hook": "Repository-Hook: verbindet eine Action mit einem Facility-Repository, einer Phase (pre, post, finally) und dem Agenten, der sie ausführt."
+        },
+        "workflowTitle": "Typischer Ablauf",
+        "workflow": {
+          "provision": "Im Tab „Agenten“ einen Agenten provisionieren und Key-ID und Secret sicher notieren.",
+          "install": "Agent auf dem Host installieren und Key-ID sowie Secret in der Agent-Konfiguration hinterlegen. Sobald er sich meldet, wechselt sein Status auf „Aktiv“.",
+          "policy": "Auf dem Host die Policy um die Aliase für den zu sichernden Dienst erweitern (Pfade, Container, Kommandos, Dienste usw.).",
+          "action": "Im Tab „Actions“ eine Action anlegen, die die nötigen Schritte in der richtigen Reihenfolge beschreibt, und die Definition prüfen lassen.",
+          "hook": "Im Tab „Repository-Hooks“ die Action einem Facility-Repository, einer Phase und dem Agenten zuordnen.",
+          "monitor": "Nach dem nächsten Backup im Tab „Runs & Jobs“ prüfen, ob alle Jobs erfolgreich waren."
+        }
+      },
+      "hosts": {
+        "text": "Ein Agent ist ein Dienst auf einem Linux-Host, der sich mit Key-ID und Secret bei Shopware anmeldet, Jobs abholt und die Actions lokal ausführt.",
+        "items": {
+          "provision": "Mit „Agent provisionieren“ einen neuen Agenten anlegen. Dabei werden Key-ID und Secret erzeugt.",
+          "secret": "Das Secret wird nur ein einziges Mal angezeigt. Es gehört in die unter server.secretFile konfigurierte Datei auf dem Host.",
+          "status": "Die Liste zeigt Status, Version, letzte Sichtung und die Capabilities, die der Agent meldet. „Wartet auf erste Verbindung“ heißt: der Agent hat sich noch nie gemeldet.",
+          "rotate": "Secrets lassen sich rotieren (das alte wird sofort ungültig) und Agenten dauerhaft widerrufen. Dafür ist die Rolle „Provisioner“ nötig."
+        }
+      },
+      "actions": {
+        "text": "Eine Action beschreibt, was auf dem Host passieren soll und in welcher Reihenfolge, zum Beispiel Dienst stoppen, Datenbank dumpen, Lesbarkeit prüfen.",
+        "items": {
+          "what": "Jede Action hat einen technischen Namen, eine Bezeichnung und kann einzeln aktiviert oder deaktiviert werden.",
+          "definition": "Die Definition ist JSON nach Action-DSL v1. Sie wird serverseitig streng geprüft; benötigte Capabilities und ein SHA-256-Hash werden daraus abgeleitet.",
+          "idempotency": "Die Idempotenzklasse legt fest, ob ein Job nach einem Abbruch automatisch wiederholt werden darf (safe) oder nie (non_retryable).",
+          "timeout": "Standard- und maximales Timeout begrenzen, wie lange ein Hook mit dieser Action laufen darf."
+        }
+      },
+      "hooks": {
+        "text": "Ein Repository-Hook sorgt dafür, dass bei einem Facility-Backup automatisch ein Job für den Agenten erzeugt wird.",
+        "items": {
+          "what": "Ein Hook verbindet ein Facility-Repository und eine Phase mit einem Agenten und einer Action. Pro Repository und Phase gibt es genau einen Hook.",
+          "phases": "pre läuft vor dem Backup, post danach, finally immer am Ende, auch nach einem Fehler. finally eignet sich, um wieder zu starten, was pre gestoppt hat.",
+          "failOnError": "Mit „Backup bei Fehler abbrechen“ gilt das Backup als fehlgeschlagen, wenn die Action fehlschlägt. Sonst wird der Fehler nur protokolliert.",
+          "legacy": "Führt das Facility-Repository noch eigene Kommandos aus (Legacy-Hooks), müssen diese erst auf „Keine Ausführung“ gestellt werden."
+        }
+      },
+      "runs": {
+        "text": "Jedes Facility-Backup mit Agent-Hooks erzeugt einen Run; jeder Hook darin einen Job für den Agenten.",
+        "items": {
+          "runs": "Die Liste zeigt Start, Status, Dauer und den Primärfehler jedes Runs.",
+          "jobs": "Über „Jobs anzeigen“ sieht man pro Phase Status, Versuch und Ergebnis der einzelnen Jobs.",
+          "output": "Die Fehlerausgabe (stdout/stderr) fehlgeschlagener Jobs ist nur mit der Rolle „Executor“ sichtbar."
+        }
+      },
+      "rollback": {
+        "text": "Der kontrollierte Rollback schaltet die Agent-Ausführung global ab, zum Beispiel bei Problemen nach einem Rollout. Er ist umkehrbar.",
+        "items": {
+          "what": "Ist der Rollback aktiv, laufen Facility-Backups ohne Agent-Hooks weiter, es entstehen keine neuen Runs oder Jobs und Agenten übernehmen keine Jobs mehr.",
+          "drain": "Beim Start werden offene Jobs abgebrochen. Die Seite zeigt, wann keine Jobs mehr offen sind und die Hooks gefahrlos entfernt werden können.",
+          "stop": "„Rollback beenden“ schaltet die Ausführung wieder ein. Starten und Beenden erfordern die Rolle „Rollback“."
+        }
+      },
+      "notes": {
+        "title": "Wichtige Hinweise",
+        "items": {
+          "facility": "Der Mucki Agent setzt ein aktives MuckiFacilityPlugin voraus. Ist es nicht aktiv, werden keine Jobs erzeugt.",
+          "worker": "Backups laufen im Hintergrund. Dafür muss ein Message-Worker laufen, und der Agent auf dem Host muss erreichbar sein.",
+          "acl": "Die Tabs sind über die Berechtigung „Mucki Agent“ geschützt. Provisionieren, Fehlerausgaben und Rollback sind zusätzliche Berechtigungen.",
+          "docs": "Policy, Action-DSL und ein durchgerechnetes Beispiel beschreibt docs/configuration-guide.md im Plugin; Rollout und Rollback docs/rollout-runbook.md.",
+          "menu": "Dieser Hauptmenü-Block lässt sich in der Plugin-Konfiguration ein- und ausschalten. Das Modul bleibt immer über Einstellungen -> Erweiterungen erreichbar."
+        }
+      }
+    },
     "tabs": {
       "hosts": "Agenten",
       "actions": "Actions",

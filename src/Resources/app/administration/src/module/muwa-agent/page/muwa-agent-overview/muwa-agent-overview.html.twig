@@ -1,0 +1,76 @@
+{% block muwa_agent_overview %}
+    <sw-page class="muwa-agent-overview">
+        {% block muwa_agent_overview_smart_bar_header %}
+            <template #smart-bar-header>
+                <h2>{{ $t('muwa-agent.general.mainMenuLabel') }}</h2>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_overview_content %}
+            <template #content>
+                <sw-card-view>
+                    {% block muwa_agent_overview_card_intro %}
+                        <sw-card
+                            position-identifier="muwa-agent-overview-intro"
+                            :title="$t('muwa-agent.overview.intro.title')"
+                        >
+                            <p>{{ $t('muwa-agent.overview.intro.text') }}</p>
+                            <ul>
+                                <li>{{ $t('muwa-agent.overview.intro.model.policy') }}</li>
+                                <li>{{ $t('muwa-agent.overview.intro.model.action') }}</li>
+                                <li>{{ $t('muwa-agent.overview.intro.model.hook') }}</li>
+                            </ul>
+                            <h4>{{ $t('muwa-agent.overview.intro.workflowTitle') }}</h4>
+                            <ol>
+                                <li
+                                    v-for="step in workflowSteps"
+                                    :key="step"
+                                >
+                                    {{ $t('muwa-agent.overview.intro.workflow.' + step) }}
+                                </li>
+                            </ol>
+                        </sw-card>
+                    {% endblock %}
+
+                    {% block muwa_agent_overview_card_sections %}
+                        <sw-card
+                            v-for="section in sections"
+                            :key="section.key"
+                            :position-identifier="'muwa-agent-overview-' + section.key"
+                            :title="$t('muwa-agent.tabs.' + section.key)"
+                        >
+                            <p>{{ $t('muwa-agent.overview.' + section.key + '.text') }}</p>
+                            <ul>
+                                <li
+                                    v-for="item in section.items"
+                                    :key="item"
+                                >
+                                    {{ $t('muwa-agent.overview.' + section.key + '.items.' + item) }}
+                                </li>
+                            </ul>
+                            <router-link :to="section.route">
+                                {{ $t('muwa-agent.overview.openLink') }}
+                            </router-link>
+                        </sw-card>
+                    {% endblock %}
+
+                    {% block muwa_agent_overview_card_notes %}
+                        <sw-card
+                            position-identifier="muwa-agent-overview-notes"
+                            :title="$t('muwa-agent.overview.notes.title')"
+                        >
+                            <ul>
+                                <li
+                                    v-for="note in notes"
+                                    :key="note"
+                                >
+                                    {{ $t('muwa-agent.overview.notes.items.' + note) }}
+                                </li>
+                            </ul>
+                        </sw-card>
+                    {% endblock %}
+                </sw-card-view>
+            </template>
+        {% endblock %}
+    </sw-page>
+{% endblock %}
