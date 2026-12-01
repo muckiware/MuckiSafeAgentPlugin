@@ -2,7 +2,8 @@
 
 This guide explains how to prepare a backup of a self-hosted service with the
 MuckiSafe host agent. It describes the two configuration files a host operator
-writes, the local **policy** (`policy.yaml`) and the **action** (JSON, DSL v1),
+writes, the local **policy** (`policy.yaml`, optionally split into one file
+per project below `policies/`) and the **action** (JSON, DSL v1),
 field by field, and walks through adding a new service from scratch, using
 Nextcloud as the worked example.
 
@@ -10,6 +11,8 @@ Read it together with the shipped examples:
 
 * `examples/policies/linux-host.yaml`: a policy for Bitwarden, Jellyfin,
   Immich and Paperless-ngx;
+* `examples/policies/nextcloud.yaml`: a project file for the policy
+  directory (the Nextcloud example of section 6);
 * `examples/actions/*.json`: the matching actions.
 
 The normative references remain `docs/action-dsl-v1.md`,
@@ -33,6 +36,7 @@ Three pieces work together:
  MuckiSafe administration                 Linux host (root)
  ─────────────────────────                ─────────────────────────────────
  Action  (JSON, DSL v1)                   /etc/mucki-agent/policy.yaml
+                                          + /etc/mucki-agent/policies/*.yaml
    "what to do, in which order"             "what each name means on this host"
    steps reference ALIASES only  ───────►   aliases → paths, containers, argv,
                                             units, URLs, UIDs
@@ -75,11 +79,15 @@ policy, never more.
 |---|---|---|
 | `/etc/mucki-agent/config.yaml` | `root:root 0600` | server URL, key id, intervals, path to the policy |
 | `/etc/mucki-agent/secret` | `root:root 0600` | one-time secret from provisioning |
-| `/etc/mucki-agent/policy.yaml` | `root:root 0644` or stricter | **the alias policy** |
+| `/etc/mucki-agent/policy.yaml` | `root:root 0644` or stricter | **the alias policy** (central file, required) |
+| `/etc/mucki-agent/policies/*.yaml`, `*.yml` | directory `root:root 0755`, files `root:root 0644` or stricter | optional further policy files, e.g. one per project (section 3.0) |
 | `/var/lib/mucki-agent/state/manifests/` | root | records of files written by `file.write-pipeline` |
 
-Every parent directory of the policy must be owned by root and must not be
-writable by group or others; otherwise the agent refuses to load it.
+Every parent directory of the policy, and the policy directory itself, must
+be owned by root and must not be writable by group or others; otherwise the
+agent refuses to load it. The directory is set with `agent.policyDirectory`
+in `config.yaml` (default `/etc/mucki-agent/policies`, `""` disables it).
+`install.sh` creates it.
 
 ### Applying a changed policy
 
@@ -144,6 +152,37 @@ General rules:
   sections (e.g. a path and a destination both called `nextcloud-data`), but
   separate names are easier to read.
 * Timeouts are whole seconds from 1 to 1800.
+
+### 3.0 Splitting the policy into several files
+
+Instead of one long `policy.yaml`, every project can get its own file in the
+policy directory, for example:
+
+```
+/etc/mucki-agent/policy.yaml               # shared entries (principals, …) or just `version: 1`
+/etc/mucki-agent/policies/immich.yaml      # paths, containers, commands, … of Immich
+/etc/mucki-agent/policies/nextcloud.yaml   # everything Nextcloud needs
+```
+
+Rules:
+
+* The agent reads `policy.yaml` and then every `*.yaml` and `*.yml` file of
+  the directory in lexical order and merges them into one policy.
+* **Every file is a complete policy** with `version: 1` and the rules above
+  (one document, at most 1 MiB, only known sections and fields).
+* The **same section may appear in several files**; its aliases are merged.
+* An **alias may be defined only once across all files** (per section). A
+  second definition is an error naming both files; nothing overrides
+  anything.
+* Aliases may refer to aliases of other files (e.g. a destination in
+  `nextcloud.yaml` uses the principal `muckisafe-backup` from `policy.yaml`).
+* Files starting with `.` and files with other extensions (`.bak`, `.md`,
+  `.disabled`, …) are ignored. To switch off a project, rename its file to
+  e.g. `nextcloud.yaml.disabled` and reload. A symlink or a subdirectory
+  named `*.yaml` is an error.
+* At most 256 files. A missing directory counts as empty.
+* If **any** file is invalid, the whole policy is rejected: the agent does
+  not start, and a reload keeps the previous policy.
 
 ### 3.1 `paths`: directory roots
 
@@ -667,10 +706,14 @@ sudo install -d -o 33 -g 33 -m 0750 /srv/nextcloud/db-dumps
 
 ### Step 4: extend the policy
 
-Add to `/etc/mucki-agent/policy.yaml` (merge into the existing sections; each
-section may appear only once):
+Create `/etc/mucki-agent/policies/nextcloud.yaml` (`root:root 0644`) with
+the following content (also shipped as `examples/policies/nextcloud.yaml`). Alternatively merge the sections into
+`/etc/mucki-agent/policy.yaml`, where each section may appear only once per
+file.
 
 ```yaml
+version: 1
+
 containers:
   nextcloud-db:
     name: nextcloud-db-1
@@ -849,6 +892,8 @@ Error messages appear in the job result in the administration and in
 |---|---|---|
 | `X "foo" is not defined in the local policy section Y` | alias missing or misspelled | add it to section Y, `systemctl reload` |
 | `… refers to "foo", which is not defined …` | a policy entry references a missing alias | fix the referencing entry |
+| `section "x", alias "y" is already defined in …` | the same alias in two policy files | rename one of them or remove the duplicate |
+| `policy directory: …: writable by group or others` | policy directory has a too open mode | `chmod 0755 /etc/mucki-agent/policies` |
 | `destination X: no such file or directory` | destination directory missing | `install -d -o 33 -g 33 -m 0750 <dir>` |
 | `create temporary output: read-only file system` | path/destination added without `install.sh` | `sudo ./install.sh` |
 | `source command exited with N stderr: …` | dump command failed; stderr shows why | run the argv by hand with `docker exec` |

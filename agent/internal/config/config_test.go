@@ -56,6 +56,7 @@ func TestMinimalHTTPSConfigGetsDefaults(t *testing.T) {
 		WakeupDirectory:   "/var/lib/mucki-agent/wakeup",
 		StateDirectory:    "/var/lib/mucki-agent/state",
 		PolicyFile:        "/etc/mucki-agent/policy.yaml",
+		PolicyDirectory:   "/etc/mucki-agent/policies",
 	}
 	if cfg.Agent != want {
 		t.Fatalf("agent defaults %+v, want %+v", cfg.Agent, want)
@@ -135,6 +136,16 @@ func TestThereIsNoTLSSkipOptionAndUnknownKeysFail(t *testing.T) {
 	}
 }
 
+func TestPolicyDirectoryCanBeDisabled(t *testing.T) {
+	cfg, err := Load(writeConfig(t, minimal("https://backup.example.org", "agent:\n  policyDirectory: \"\"\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Agent.PolicyDirectory != "" {
+		t.Fatalf("policyDirectory %q, want disabled", cfg.Agent.PolicyDirectory)
+	}
+}
+
 func TestAgentValuesAreBounded(t *testing.T) {
 	for _, extra := range []string{
 		"agent:\n  maxConcurrency: 2\n",
@@ -144,6 +155,8 @@ func TestAgentValuesAreBounded(t *testing.T) {
 		"agent:\n  wakeupDirectory: relative/wakeup\n",
 		"agent:\n  stateDirectory: /var/lib/../state\n",
 		"agent:\n  policyFile: policy.yaml\n",
+		"agent:\n  policyDirectory: policies\n",
+		"agent:\n  policyDirectory: /etc/mucki-agent/policies/\n",
 		"server:\n  requestTimeout: 0s\n",
 	} {
 		body := minimal("https://backup.example.org", "")

@@ -1,0 +1,87 @@
+# Project policy for Nextcloud (V1), an example of one file per project in
+# the policy directory. Install as /etc/mucki-agent/policies/nextcloud.yaml,
+# owned by root:root with mode 0644 or stricter; the directory must be
+# root-owned and not writable by group or others.
+#
+# The agent merges every *.yaml/*.yml file of the policy directory with the
+# central policy.yaml (see linux-host.yaml). Every file needs `version: 1`;
+# sections may repeat across files, but each alias may be defined only once
+# in total. Aliases may refer to other files: the checks below use the
+# principal `muckisafe-backup` from linux-host.yaml.
+#
+# To disable the project, rename the file (e.g. nextcloud.yaml.disabled) and
+# reload the agent. Rerun install.sh after adding paths or destinations.
+# Walkthrough: docs/configuration-guide.md, section 6.
+version: 1
+
+containers:
+  nextcloud-db:
+    name: nextcloud-db-1
+
+commands:
+  # Online-consistent dump to stdout; the agent compresses it.
+  # Credentials come from the read-only mounted options file, never from argv.
+  nextcloud-mariadb-dump:
+    containerAlias: nextcloud-db
+    argv:
+      - mariadb-dump
+      - --defaults-extra-file=/etc/mysql/backup.cnf
+      - --single-transaction
+      - --quick
+      - --routines
+      - --triggers
+      - --events
+      - --default-character-set=utf8mb4
+      - --databases
+      - nextcloud
+    timeoutSeconds: 1200
+
+paths:
+  nextcloud-dumps:
+    root: /srv/nextcloud/db-dumps
+    recursive: false
+  nextcloud-data:
+    root: /srv/nextcloud/data
+    recursive: true
+    maxEntries: 3000000
+  nextcloud-config:
+    root: /srv/nextcloud/html/config
+    recursive: true
+
+destinations:
+  nextcloud-db-dumps:
+    pathAlias: nextcloud-dumps
+    directory: "."
+    prefix: nextcloud-db-dump-
+    suffix: .sql.gz
+    owner: 33
+    group: 33
+    mode: "0640"
+    maximumBytes: 21474836480
+    maximumKeep: 14
+
+checks:
+  nextcloud-data-readable:
+    pathAlias: nextcloud-data
+    readableBy: muckisafe-backup
+    recursive: true
+  nextcloud-config-readable:
+    pathAlias: nextcloud-config
+    readableBy: muckisafe-backup
+    relativePaths:
+      - config.php
+  nextcloud-current-run-output:
+    destinationAlias: nextcloud-db-dumps
+    readableBy: muckisafe-backup
+    minimumSize: 1
+
+endpoints:
+  nextcloud-status:
+    url: https://cloud.example.org/status.php
+    expectedStatuses: [200]
+    allowedIpRanges: [203.0.113.10/32]
+    timeoutSeconds: 120
+    intervalSeconds: 2
+    jsonFields:
+      installed: true
+      maintenance: false

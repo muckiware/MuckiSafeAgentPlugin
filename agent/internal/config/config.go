@@ -55,6 +55,7 @@ type Agent struct {
 	WakeupDirectory   string        `yaml:"wakeupDirectory"`
 	StateDirectory    string        `yaml:"stateDirectory"`
 	PolicyFile        string        `yaml:"policyFile"`
+	PolicyDirectory   string        `yaml:"policyDirectory"`
 }
 
 func defaults() Config {
@@ -68,6 +69,7 @@ func defaults() Config {
 			WakeupDirectory:   "/var/lib/mucki-agent/wakeup",
 			StateDirectory:    "/var/lib/mucki-agent/state",
 			PolicyFile:        "/etc/mucki-agent/policy.yaml",
+			PolicyDirectory:   "/etc/mucki-agent/policies",
 		},
 	}
 }
@@ -135,6 +137,8 @@ func (c Config) validate() error {
 		return errors.New("agent.stateDirectory must be a clean absolute path")
 	case !cleanAbsolute(a.PolicyFile):
 		return errors.New("agent.policyFile must be a clean absolute path")
+	case a.PolicyDirectory != "" && !cleanAbsolute(a.PolicyDirectory):
+		return errors.New("agent.policyDirectory must be empty or a clean absolute path")
 	}
 	return nil
 }

@@ -90,7 +90,7 @@ check_runs_natively() {
     work=$(mktemp -d)
     head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$work/secret"
     printf 'version: 1\n' > "$work/policy.yaml"
-    printf 'server:\n  url: https://backup.example.org\n  keyId: 0123456789abcdef0123456789abcdef\n  secretFile: %s/secret\nagent:\n  policyFile: %s/policy.yaml\n' "$work" "$work" > "$work/config.yaml"
+    printf 'server:\n  url: https://backup.example.org\n  keyId: 0123456789abcdef0123456789abcdef\n  secretFile: %s/secret\nagent:\n  policyFile: %s/policy.yaml\n  policyDirectory: %s/policies\n' "$work" "$work" "$work" > "$work/config.yaml"
     chmod 0600 "$work/secret" "$work/config.yaml"
     output=$("$binary" config validate --config "$work/config.yaml" 2>&1) || fail "$arch: config validate failed: $output"
     rm -rf "$work"

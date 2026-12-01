@@ -94,7 +94,7 @@ func validate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "config validate:", err)
 		return 1
 	}
-	if _, err := policy.Load(cfg.Agent.PolicyFile, primitives.PolicyDecoders()); err != nil {
+	if _, err := policy.LoadSources(policySources(cfg), primitives.PolicyDecoders()); err != nil {
 		fmt.Fprintln(stderr, "config validate:", err)
 		return 1
 	}
@@ -130,7 +130,7 @@ func loadWritablePaths(configPath string, systemd bool) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	loaded, err := policy.Load(cfg.Agent.PolicyFile, primitives.PolicyDecoders())
+	loaded, err := policy.LoadSources(policySources(cfg), primitives.PolicyDecoders())
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +144,10 @@ func loadWritablePaths(configPath string, systemd bool) ([]string, error) {
 		}
 	}
 	return paths, nil
+}
+
+func policySources(cfg config.Config) policy.Sources {
+	return policy.Sources{File: cfg.Agent.PolicyFile, Directory: cfg.Agent.PolicyDirectory}
 }
 
 // readWritePathsLine quotes path for a unit file: "-" tolerates a missing

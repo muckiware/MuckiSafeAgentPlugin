@@ -79,7 +79,7 @@ func store(t *testing.T, body string) (*policy.Store, string) {
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := policy.NewStore(path, serviceDecoders)
+	s, err := policy.NewStore(policy.Sources{File: path}, serviceDecoders)
 	if err != nil {
 		t.Fatal(err)
 	}

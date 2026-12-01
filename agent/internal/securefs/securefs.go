@@ -1,5 +1,5 @@
-// Package securefs opens root-trusted agent files (config, secret, policy,
-// journal state, executables) without following symlinks anywhere in the
+// Package securefs opens root-trusted agent files (config, secret, policy
+// file and directory, journal state, executables) without following symlinks anywhere in the
 // path and verifies every descriptor with fstat before use.
 //
 // The path is walked component by component from "/" with
@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -35,8 +36,107 @@ func ReadFile(path string, maxPerm fs.FileMode, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	defer unix.Close(parent)
+	return readFileAt(parent, name, path, maxPerm, limit)
+}
+
+// ErrDirectoryNotFound reports that the directory passed to ReadDirectory
+// (or one of its parents) does not exist.
+var ErrDirectoryNotFound = errors.New("directory does not exist")
+
+// File is the verified content of one directory entry.
+type File struct {
+	Path    string
+	Content []byte
+}
+
+// DirectoryLimits bounds what ReadDirectory accepts.
+type DirectoryLimits struct {
+	MaxFiles    int
+	MaxPerm     fs.FileMode
+	MaxFileSize int64
+}
+
+// ReadDirectory reads every entry of a trusted directory (owned by root or
+// the agent user, not writable by group or others, reached through a
+// symlink-free path) whose name accept returns true for, in lexical order.
+// Every accepted entry must pass the same checks as ReadFile; a symlink or a
+// subdirectory among them is an error, not skipped. Entries are opened
+// relative to the verified directory descriptor.
+func ReadDirectory(path string, accept func(name string) bool, limits DirectoryLimits) ([]File, error) {
+	dirfd, err := openTrustedDirectory(path)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(dirfd)
+	names, err := listNames(dirfd, path)
+	if err != nil {
+		return nil, err
+	}
+	selected := make([]string, 0, len(names))
+	for _, name := range names {
+		if accept(name) {
+			selected = append(selected, name)
+		}
+	}
+	if len(selected) > limits.MaxFiles {
+		return nil, fmt.Errorf("%s: more than %d files", path, limits.MaxFiles)
+	}
+	slices.Sort(selected)
+	files := make([]File, 0, len(selected))
+	for _, name := range selected {
+		filePath := path + "/" + name
+		raw, err := readFileAt(dirfd, name, filePath, limits.MaxPerm, limits.MaxFileSize)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, File{Path: filePath, Content: raw})
+	}
+	return files, nil
+}
+
+func openTrustedDirectory(path string) (int, error) {
+	parent, name, err := openParent(path)
+	if errors.Is(err, unix.ENOENT) {
+		return -1, fmt.Errorf("%s: %w", path, ErrDirectoryNotFound)
+	}
+	if err != nil {
+		return -1, err
+	}
+	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	unix.Close(parent)
+	if errors.Is(err, unix.ENOENT) {
+		return -1, fmt.Errorf("%s: %w", path, ErrDirectoryNotFound)
+	}
+	if err != nil {
+		return -1, fmt.Errorf("%s: open without following symlinks: %w", path, err)
+	}
+	if err := checkAncestor(fd); err != nil {
+		unix.Close(fd)
+		return -1, fmt.Errorf("%s: %w", path, err)
+	}
+	return fd, nil
+}
+
+// listNames reads the entry names through a duplicate of the verified
+// descriptor, so closing the listing keeps dirfd usable.
+func listNames(dirfd int, path string) ([]string, error) {
+	dup, err := unix.Dup(dirfd)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	unix.CloseOnExec(dup)
+	listing := os.NewFile(uintptr(dup), path)
+	defer listing.Close()
+	names, err := listing.Readdirnames(-1)
+	if err != nil {
+		return nil, fmt.Errorf("%s: list entries: %w", path, err)
+	}
+	return names, nil
+}
+
+func readFileAt(dirfd int, name, path string, maxPerm fs.FileMode, limit int64) ([]byte, error) {
+	fd, err := unix.Openat(dirfd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, fmt.Errorf("%s: open without following symlinks: %w", path, err)
 	}

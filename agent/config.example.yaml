@@ -21,3 +21,10 @@ agent:
   # Root-owned local alias policy (mode 0644 or stricter); the only source of
   # host paths, units, containers, commands and URLs.
   policyFile: /etc/mucki-agent/policy.yaml
+  # Optional directory with additional policy files (*.yaml, *.yml; e.g. one
+  # per project), merged with policyFile. Same ownership and mode rules; the
+  # directory must not be writable by group or others. Each file needs
+  # `version: 1`; an alias may be defined only once across all files. Hidden
+  # and other files are ignored; a missing directory counts as empty, and an
+  # empty string disables it.
+  policyDirectory: /etc/mucki-agent/policies
