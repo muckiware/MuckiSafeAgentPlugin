@@ -1,58 +1,66 @@
 {% block muwa_agent_run_list %}
     <div class="muwa-agent-run-list">
         {% block muwa_agent_run_list_grid %}
-            <sw-entity-listing
+            <sw-card
                 v-if="runs && runs.total > 0"
-                :is-loading="isLoading"
-                :items="runs"
-                :repository="runRepository"
-                :columns="columns"
-                :show-actions="true"
-                :show-selection="false"
-                :show-settings="false"
-                :allow-inline-edit="false"
-                identifier="muwa-agent-run-list"
+                class="muwa-agent-list-card"
+                position-identifier="muwaAgentRunList"
             >
-                <template #column-startedAt="{ item }">
-                    <a
-                        href="#"
-                        @click.prevent="selectedRun = item"
+                <template #grid>
+                    <sw-entity-listing
+                        :full-page="false"
+                        :is-loading="isLoading"
+                        :items="runs"
+                        :repository="runRepository"
+                        :columns="columns"
+                        :show-actions="true"
+                        :show-selection="false"
+                        :show-settings="false"
+                        :allow-inline-edit="false"
+                        identifier="muwa-agent-run-list"
                     >
-                        {{ formatDate(item.startedAt) }}
-                    </a>
-                </template>
+                        <template #column-startedAt="{ item }">
+                            <a
+                                href="#"
+                                @click.prevent="selectedRun = item"
+                            >
+                                {{ formatDate(item.startedAt) }}
+                            </a>
+                        </template>
 
-                <template #column-facilityRepositoryId="{ item }">
-                    {{ repositoryName(item) }}
-                </template>
+                        <template #column-facilityRepositoryId="{ item }">
+                            {{ repositoryName(item) }}
+                        </template>
 
-                <template #column-status="{ item }">
-                    <sw-label
-                        :variant="statusVariant(item.status)"
-                        appearance="pill"
-                        size="small"
-                    >
-                        {{ $t(`muwa-agent.run.statuses.${item.status}`) }}
-                    </sw-label>
-                </template>
+                        <template #column-status="{ item }">
+                            <sw-label
+                                :variant="statusVariant(item.status)"
+                                appearance="pill"
+                                size="small"
+                            >
+                                {{ $t(`muwa-agent.run.statuses.${item.status}`) }}
+                            </sw-label>
+                        </template>
 
-                <template #column-duration="{ item }">
-                    {{ formatDuration(item.startedAt, item.finishedAt) }}
-                </template>
+                        <template #column-duration="{ item }">
+                            {{ formatDuration(item.startedAt, item.finishedAt) }}
+                        </template>
 
-                <template #column-primaryErrorCode="{ item }">
-                    <span v-if="item.primaryErrorCode">
-                        {{ item.primaryErrorCode }}<template v-if="item.primaryErrorSummary">: {{ item.primaryErrorSummary }}</template>
-                    </span>
-                    <span v-else>–</span>
-                </template>
+                        <template #column-primaryErrorCode="{ item }">
+                            <span v-if="item.primaryErrorCode">
+                                {{ item.primaryErrorCode }}<template v-if="item.primaryErrorSummary">: {{ item.primaryErrorSummary }}</template>
+                            </span>
+                            <span v-else>–</span>
+                        </template>
 
-                <template #actions="{ item }">
-                    <sw-context-menu-item @click="selectedRun = item">
-                        {{ $t('muwa-agent.run.showJobs') }}
-                    </sw-context-menu-item>
+                        <template #actions="{ item }">
+                            <sw-context-menu-item @click="selectedRun = item">
+                                {{ $t('muwa-agent.run.showJobs') }}
+                            </sw-context-menu-item>
+                        </template>
+                    </sw-entity-listing>
                 </template>
-            </sw-entity-listing>
+            </sw-card>
 
             <sw-empty-state
                 v-else-if="runs && !isLoading"

@@ -3,6 +3,7 @@ package primitives
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,5 +201,48 @@ func TestUnsafePolicyEntriesAreRejected(t *testing.T) {
 				t.Fatal("expected rejection")
 			}
 		})
+	}
+}
+
+// TestExamplePoliciesLoadAsCentralFileAndPolicyDirectory installs the shipped
+// examples the way an operator would: linux-host.yaml as the central policy
+// and every other example as a file of the policy directory.
+func TestExamplePoliciesLoadAsCentralFileAndPolicyDirectory(t *testing.T) {
+	examples, err := filepath.Glob("../../../examples/policies/*.yaml")
+	if err != nil || len(examples) < 2 {
+		t.Fatalf("examples %v, %v", examples, err)
+	}
+	dir := tempDir(t)
+	sources := policy.Sources{File: filepath.Join(dir, "policy.yaml"), Directory: filepath.Join(dir, "policies")}
+	if err := os.Mkdir(sources.Directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, example := range examples {
+		raw, err := os.ReadFile(example)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(sources.Directory, filepath.Base(example))
+		if filepath.Base(example) == "linux-host.yaml" {
+			target = sources.File
+		}
+		if err := os.WriteFile(target, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := policy.LoadSources(sources, PolicyDecoders())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := p.Entry(sectionChecks, "nextcloud-data-readable")
+	if !ok {
+		t.Fatal("project file not merged")
+	}
+	if _, ok := p.Entry(sectionPrincipals, entry.(checkEntry).ReadableBy); !ok {
+		t.Fatal("the project file must refer to the principal of the central policy")
+	}
+	paths, err := WritablePaths(p)
+	if err != nil || !slices.Contains(paths, "/srv/nextcloud/db-dumps") {
+		t.Fatalf("writable paths %v, %v", paths, err)
 	}
 }

@@ -1,4 +1,6 @@
 import './acl';
+import './extension/sw-admin-menu';
+import './menu';
 import MuwaAgentApiService from './service/muwa-agent-api.service';
 
 import deDE from './snippet/de-DE.json';

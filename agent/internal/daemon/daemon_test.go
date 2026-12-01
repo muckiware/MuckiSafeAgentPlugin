@@ -64,7 +64,8 @@ func newHost(t *testing.T, serverURL string) host {
 	}
 	write(t, h.config, "server:\n  url: "+serverURL+"\n  allowInsecureHttp: true\n  keyId: "+keyID+"\n  secretFile: "+filepath.Join(dir, "secret")+"\n"+
 		"agent:\n  pollInterval: 1s\n  heartbeatInterval: 1s\n  leaseDuration: 4s\n"+
-		"  wakeupDirectory: "+filepath.Join(dir, "wakeup")+"\n  stateDirectory: "+h.state+"\n  policyFile: "+h.policy+"\n", 0o600)
+		"  wakeupDirectory: "+filepath.Join(dir, "wakeup")+"\n  stateDirectory: "+h.state+"\n  policyFile: "+h.policy+"\n"+
+		"  policyDirectory: "+filepath.Join(dir, "policies")+"\n", 0o600)
 	return h
 }
 

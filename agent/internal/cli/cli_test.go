@@ -33,7 +33,7 @@ func setup(t *testing.T, server string, secretContent string) string {
 		t.Fatal(err)
 	}
 	body := "server:\n" + server + "  keyId: 0123456789abcdef0123456789abcdef\n  secretFile: " + secretFile + "\n" +
-		"agent:\n  policyFile: " + policyFile + "\n"
+		"agent:\n  policyFile: " + policyFile + "\n  policyDirectory: " + filepath.Join(dir, "policies") + "\n"
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -161,6 +161,24 @@ func writePolicy(t *testing.T, config, body string) {
 func TestPolicyWritablePathsPrintsThePathRootsAndDestinations(t *testing.T) {
 	path := setup(t, "  url: https://backup.example.org\n", secret)
 	writePolicy(t, path, destinationPolicy)
+
+	code, stdout, stderr := run("policy", "writable-paths", "--config", path)
+
+	want := "/opt/immich/library\n/srv/back\"up %h\\dir\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+func TestPolicyWritablePathsIncludesThePolicyDirectory(t *testing.T) {
+	path := setup(t, "  url: https://backup.example.org\n", secret)
+	directory := filepath.Join(filepath.Dir(path), "policies")
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "immich.yaml"), []byte(destinationPolicy), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	code, stdout, stderr := run("policy", "writable-paths", "--config", path)
 

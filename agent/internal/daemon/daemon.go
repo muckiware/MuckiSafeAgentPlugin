@@ -127,7 +127,8 @@ func setup(opts Options, logger *slog.Logger) (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	policies, err := policy.NewStore(cfg.Agent.PolicyFile, primitives.PolicyDecoders())
+	policies, err := policy.NewStore(policy.Sources{File: cfg.Agent.PolicyFile, Directory: cfg.Agent.PolicyDirectory},
+		primitives.PolicyDecoders())
 	if err != nil {
 		return nil, err
 	}

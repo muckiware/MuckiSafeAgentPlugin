@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- Own main menu block "Mucki Agent" in the administration with an overview page
+  (`muwa.agent.menu.overview`) that explains every tab, plus direct links to Agents, Actions,
+  Repository hooks, Runs & jobs and Rollback. All entries require the `muwa_agent.viewer`
+  privilege. The module stays reachable via Settings > Extensions as before.
+- New plugin configuration `MuckiSafeAgentPlugin.config.showMainMenu` (default on) to switch the
+  main menu block on and off globally. The block is a separate admin module `muwa-agent-menu` of
+  type `core`, because the module factory rejects top-level navigation entries of `plugin`
+  modules; an `sw-admin-menu` override hides it when the switch is off.
+- Agent: the policy can be split into several files. Besides the central
+  `/etc/mucki-agent/policy.yaml` the agent reads every `*.yaml` and `*.yml` file of the policy
+  directory (new setting `agent.policyDirectory` in `config.yaml`, default
+  `/etc/mucki-agent/policies`, `""` disables it) in lexical order and merges them into one policy,
+  e.g. one file per project.
+  - Every file is a complete policy with `version: 1`; a section may appear in several files, but
+    an alias may be defined only once across all files (a duplicate is an error naming both
+    files). Aliases may refer to aliases of other files.
+  - Hidden files and files with other extensions are ignored (e.g. `nextcloud.yaml.disabled`
+    switches a project off); a symlink or a subdirectory named `*.yaml` is an error. At most 256
+    files; a missing directory counts as empty.
+  - The directory must be owned by root and must not be writable by group or others; the files
+    follow the same ownership and mode rules as `policy.yaml`. If any file is invalid, the whole
+    policy is rejected: the agent does not start, and a reload keeps the previous policy.
+  - `config validate` and `policy writable-paths` (and so the systemd drop-in written by
+    `install.sh`) take the directory into account; `install.sh` creates it (`root:root 0755`).
+  - New example `examples/policies/nextcloud.yaml`; `docs/configuration-guide.md` describes the
+    policy directory (section 3.0) and uses it in the Nextcloud walkthrough.
+
+### Changed
+
+- The tabs, the toolbar with the action button and the cards of the "Mucki Agent" module (including
+  the Rollback tab) use the full width of the content area instead of the default card width of
+  960px.
+
+### Fixed
+
+- The tables in the tabs Agents, Actions, Repository hooks and Runs & jobs of the "Mucki Agent"
+  module no longer run past the administration layout, so the browser no longer shows a horizontal
+  scrollbar. Each table now sits in a card (`sw-card`, grid slot, `:full-page="false"`) and uses the
+  full width of the content area. Cell texts and column headers wrap at word boundaries, rows grow
+  with their content and the cell padding is slightly reduced, so the tables fit on smaller
+  screens as well.

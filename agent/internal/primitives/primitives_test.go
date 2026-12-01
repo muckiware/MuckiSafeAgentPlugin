@@ -245,7 +245,7 @@ func (h *harness) store() *policy.Store {
 	if err := os.WriteFile(path, []byte(h.policy), 0o644); err != nil {
 		h.t.Fatal(err)
 	}
-	store, err := policy.NewStore(path, PolicyDecoders())
+	store, err := policy.NewStore(policy.Sources{File: path}, PolicyDecoders())
 	if err != nil {
 		h.t.Fatalf("policy: %v", err)
 	}

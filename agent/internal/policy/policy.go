@@ -1,11 +1,15 @@
 // Package policy loads the local alias policy: the only source of host
 // paths, systemd units, container names, command argv and URLs.
 //
-// The file is read exclusively from a securefs-verified descriptor (root
-// owned, no group/other write, symlink-free path) and decoded strictly into
-// an immutable snapshot. The envelope is `version: 1` plus alias sections;
-// every section needs a registered decoder (primitives register theirs), so
-// unknown sections, unknown entry keys and invalid alias names fail closed.
+// The policy consists of the central policy file plus every *.yaml/*.yml
+// file of an optional policy directory (for example one file per project).
+// Each file is read exclusively from a securefs-verified descriptor (root
+// owned, no group/other write, symlink-free path) and decoded strictly. Every
+// file is a complete envelope: `version: 1` plus alias sections; every
+// section needs a registered decoder (primitives register theirs), so unknown
+// sections, unknown entry keys and invalid alias names fail closed. The files
+// are merged into one immutable snapshot: a section may appear in several
+// files, but an alias may be defined only once across all of them.
 // A reload repeats the whole procedure and replaces the snapshot only on
 // success; running jobs keep the snapshot they started with.
 package policy
@@ -17,6 +21,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
@@ -27,6 +32,8 @@ import (
 const (
 	version       = 1
 	maxPolicySize = 1 << 20
+	// maxPolicyFiles bounds the files read from the policy directory.
+	maxPolicyFiles = 256
 	// maxPermissions: root may write, everybody may read; nothing more.
 	maxPermissions = 0o644
 )
@@ -63,17 +70,94 @@ func (p *Policy) Aliases(section string) []string {
 	return aliases
 }
 
-// Load reads and validates the policy file.
+// Sources names where the policy is read from. File is required; Directory
+// is optional (empty disables it, a missing directory counts as empty).
+type Sources struct {
+	File      string
+	Directory string
+}
+
+// Load reads and validates a single policy file.
 func Load(path string, decoders Decoders) (*Policy, error) {
-	raw, err := securefs.ReadFile(path, maxPermissions, maxPolicySize)
+	return LoadSources(Sources{File: path}, decoders)
+}
+
+// LoadSources reads the policy file and every policy file of the directory
+// and merges them; any invalid file or alias conflict rejects the whole set.
+func LoadSources(sources Sources, decoders Decoders) (*Policy, error) {
+	raw, err := securefs.ReadFile(sources.File, maxPermissions, maxPolicySize)
 	if err != nil {
 		return nil, fmt.Errorf("policy: %w", err)
 	}
-	policy, err := parse(raw, decoders)
-	if err != nil {
-		return nil, fmt.Errorf("policy %s: %w", path, err)
+	files := []securefs.File{{Path: sources.File, Content: raw}}
+	if sources.Directory != "" {
+		more, err := readDirectory(sources.Directory)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, more...)
 	}
-	return policy, nil
+	merged := newMerger()
+	for _, file := range files {
+		policy, err := parse(file.Content, decoders)
+		if err != nil {
+			return nil, fmt.Errorf("policy %s: %w", file.Path, err)
+		}
+		if err := merged.add(file.Path, policy); err != nil {
+			return nil, err
+		}
+	}
+	return merged.policy, nil
+}
+
+func readDirectory(path string) ([]securefs.File, error) {
+	files, err := securefs.ReadDirectory(path, isPolicyFileName, securefs.DirectoryLimits{
+		MaxFiles: maxPolicyFiles, MaxPerm: maxPermissions, MaxFileSize: maxPolicySize,
+	})
+	if errors.Is(err, securefs.ErrDirectoryNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("policy directory: %w", err)
+	}
+	return files, nil
+}
+
+// isPolicyFileName selects *.yaml and *.yml; hidden files (editor swap
+// files, package manager leftovers) are ignored.
+func isPolicyFileName(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return false
+	}
+	return strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml")
+}
+
+// merger combines per-file policies and remembers which file defined an
+// alias, so a conflict names both files.
+type merger struct {
+	policy  *Policy
+	origins map[string]map[string]string
+}
+
+func newMerger() *merger {
+	return &merger{policy: &Policy{sections: map[string]map[string]any{}}, origins: map[string]map[string]string{}}
+}
+
+func (m *merger) add(path string, policy *Policy) error {
+	for section, entries := range policy.sections {
+		if m.policy.sections[section] == nil {
+			m.policy.sections[section] = map[string]any{}
+			m.origins[section] = map[string]string{}
+		}
+		for alias, entry := range entries {
+			if first, duplicate := m.origins[section][alias]; duplicate {
+				return fmt.Errorf("policy %s: section %q, alias %q is already defined in %s", path, section, alias, first)
+			}
+			m.policy.sections[section][alias] = entry
+			m.origins[section][alias] = path
+		}
+	}
+	return nil
 }
 
 func parse(raw []byte, decoders Decoders) (*Policy, error) {
@@ -158,15 +242,15 @@ func DecodeStrict(node *yaml.Node, out any) error {
 
 // Store holds the current snapshot and reloads it atomically.
 type Store struct {
-	path     string
+	sources  Sources
 	decoders Decoders
 	current  atomic.Pointer[Policy]
 }
 
 // NewStore loads the initial policy; without a valid policy the agent must
 // not start.
-func NewStore(path string, decoders Decoders) (*Store, error) {
-	store := &Store{path: path, decoders: decoders}
+func NewStore(sources Sources, decoders Decoders) (*Store, error) {
+	store := &Store{sources: sources, decoders: decoders}
 	if err := store.Reload(); err != nil {
 		return nil, err
 	}
@@ -175,7 +259,7 @@ func NewStore(path string, decoders Decoders) (*Store, error) {
 
 // Reload replaces the snapshot only if the complete verified load succeeds.
 func (s *Store) Reload() error {
-	policy, err := Load(s.path, s.decoders)
+	policy, err := LoadSources(s.sources, s.decoders)
 	if err != nil {
 		return err
 	}

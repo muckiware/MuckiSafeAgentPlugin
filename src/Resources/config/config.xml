@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/shopware/shopware/trunk/src/Core/System/SystemConfig/Schema/config.xsd">
+    <card>
+        <title>Administration</title>
+        <title lang="de-DE">Administration</title>
+        <input-field type="bool">
+            <name>showMainMenu</name>
+            <label>Show "Mucki Agent" in the main menu</label>
+            <label lang="de-DE">„Mucki Agent“ im Hauptmenü anzeigen</label>
+            <helpText>Adds a main menu block with an overview page and direct links to agents, actions, repository hooks, runs and rollback. Off: the module stays reachable via Settings -> Extensions. Takes effect as soon as you leave this page.</helpText>
+            <helpText lang="de-DE">Blendet einen eigenen Hauptmenü-Block mit Übersichtsseite und Direktlinks zu Agenten, Actions, Repository-Hooks, Runs und Rollback ein. Aus: das Modul bleibt über Einstellungen -> Erweiterungen erreichbar. Wirkt, sobald du diese Seite verlässt.</helpText>
+            <defaultValue>true</defaultValue>
+        </input-field>
+    </card>
+</config>
