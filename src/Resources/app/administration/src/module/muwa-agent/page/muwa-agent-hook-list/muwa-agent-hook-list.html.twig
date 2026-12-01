@@ -18,70 +18,78 @@
         {% endblock %}
 
         {% block muwa_agent_hook_list_grid %}
-            <sw-entity-listing
+            <sw-card
                 v-if="hooks && hooks.total > 0"
-                :is-loading="isLoading"
-                :items="hooks"
-                :repository="hookRepository"
-                :columns="columns"
-                :show-actions="true"
-                :show-selection="false"
-                :show-settings="false"
-                :allow-inline-edit="false"
-                identifier="muwa-agent-hook-list"
+                class="muwa-agent-list-card"
+                position-identifier="muwaAgentHookList"
             >
-                <template #column-facilityRepositoryId="{ item }">
-                    {{ nameOf('repositories', item.facilityRepositoryId) }}
-                </template>
+                <template #grid>
+                    <sw-entity-listing
+                        :full-page="false"
+                        :is-loading="isLoading"
+                        :items="hooks"
+                        :repository="hookRepository"
+                        :columns="columns"
+                        :show-actions="true"
+                        :show-selection="false"
+                        :show-settings="false"
+                        :allow-inline-edit="false"
+                        identifier="muwa-agent-hook-list"
+                    >
+                        <template #column-facilityRepositoryId="{ item }">
+                            {{ nameOf('repositories', item.facilityRepositoryId) }}
+                        </template>
 
-                <template #column-phase="{ item }">
-                    {{ $t(`muwa-agent.hook.phases.${item.phase}`) }}
-                </template>
+                        <template #column-phase="{ item }">
+                            {{ $t(`muwa-agent.hook.phases.${item.phase}`) }}
+                        </template>
 
-                <template #column-agentHostId="{ item }">
-                    {{ nameOf('hosts', item.agentHostId) }}
-                </template>
+                        <template #column-agentHostId="{ item }">
+                            {{ nameOf('hosts', item.agentHostId) }}
+                        </template>
 
-                <template #column-agentActionId="{ item }">
-                    {{ nameOf('actions', item.agentActionId, 'label') }}
-                </template>
+                        <template #column-agentActionId="{ item }">
+                            {{ nameOf('actions', item.agentActionId, 'label') }}
+                        </template>
 
-                <template #column-timeoutSeconds="{ item }">
-                    {{ $t('muwa-agent.action.seconds', { seconds: item.timeoutSeconds }) }}
-                </template>
+                        <template #column-timeoutSeconds="{ item }">
+                            {{ $t('muwa-agent.action.seconds', { seconds: item.timeoutSeconds }) }}
+                        </template>
 
-                <template #column-failOnError="{ item }">
-                    <sw-icon
-                        :name="item.failOnError ? 'regular-checkmark-xs' : 'regular-times-s'"
-                        size="16px"
-                    />
-                </template>
+                        <template #column-failOnError="{ item }">
+                            <sw-icon
+                                :name="item.failOnError ? 'regular-checkmark-xs' : 'regular-times-s'"
+                                size="16px"
+                            />
+                        </template>
 
-                <template #column-enabled="{ item }">
-                    <sw-icon
-                        :name="item.enabled ? 'regular-checkmark-xs' : 'regular-times-s'"
-                        size="16px"
-                    />
-                </template>
+                        <template #column-enabled="{ item }">
+                            <sw-icon
+                                :name="item.enabled ? 'regular-checkmark-xs' : 'regular-times-s'"
+                                size="16px"
+                            />
+                        </template>
 
-                {% block muwa_agent_hook_list_grid_actions %}
-                    <template #actions="{ item }">
-                        <sw-context-menu-item
-                            :disabled="!canEdit"
-                            @click="onEdit(item)"
-                        >
-                            {{ $t('global.default.edit') }}
-                        </sw-context-menu-item>
-                        <sw-context-menu-item
-                            variant="danger"
-                            :disabled="!canEdit"
-                            @click="hookToDelete = item"
-                        >
-                            {{ $t('global.default.delete') }}
-                        </sw-context-menu-item>
-                    </template>
-                {% endblock %}
-            </sw-entity-listing>
+                        {% block muwa_agent_hook_list_grid_actions %}
+                            <template #actions="{ item }">
+                                <sw-context-menu-item
+                                    :disabled="!canEdit"
+                                    @click="onEdit(item)"
+                                >
+                                    {{ $t('global.default.edit') }}
+                                </sw-context-menu-item>
+                                <sw-context-menu-item
+                                    variant="danger"
+                                    :disabled="!canEdit"
+                                    @click="hookToDelete = item"
+                                >
+                                    {{ $t('global.default.delete') }}
+                                </sw-context-menu-item>
+                            </template>
+                        {% endblock %}
+                    </sw-entity-listing>
+                </template>
+            </sw-card>
 
             <sw-empty-state
                 v-else-if="hooks && !isLoading"

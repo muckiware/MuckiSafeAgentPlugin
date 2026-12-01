@@ -3,3 +3,31 @@
     justify-content: flex-end;
     margin-bottom: 20px;
 }
+
+// Tabs and cards use the full content width instead of the default 960px
+// card width. The doubled class outranks the core (scoped) max-width rules.
+.muwa-agent-index.muwa-agent-index {
+    .sw-tabs,
+    .mt-card {
+        max-width: none;
+    }
+}
+
+// sw-data-grid keeps cell text on one line in fixed-height rows, which pushes
+// long labels and capability lists past the card. Let cells wrap at word
+// boundaries, grow with their content and use slightly tighter padding so
+// the grid fits the card width. The doubled class outranks the core
+// `.sw-data-grid.is--compact` rules.
+.muwa-agent-list-card .sw-data-grid.sw-data-grid {
+    .sw-data-grid__cell-content {
+        height: auto;
+        min-height: 42px;
+        padding-right: 12px;
+        padding-left: 12px;
+        white-space: normal;
+    }
+
+    .sw-data-grid__cell--header .sw-data-grid__cell-value {
+        white-space: normal;
+    }
+}

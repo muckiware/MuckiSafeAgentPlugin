@@ -18,47 +18,55 @@
         {% endblock %}
 
         {% block muwa_agent_action_list_grid %}
-            <sw-entity-listing
+            <sw-card
                 v-if="actions && actions.total > 0"
-                :is-loading="isLoading"
-                :items="actions"
-                :repository="repository"
-                :columns="columns"
-                :show-actions="true"
-                :show-selection="false"
-                :show-settings="true"
-                :allow-inline-edit="false"
-                :allow-delete="false"
-                detail-route="muwa.agent.actionDetail"
-                identifier="muwa-agent-action-list"
+                class="muwa-agent-list-card"
+                position-identifier="muwaAgentActionList"
             >
-                <template #column-enabled="{ item }">
-                    <sw-icon
-                        v-if="item.enabled"
-                        name="regular-checkmark-xs"
-                        size="16px"
-                        class="is--active"
-                    />
-                    <sw-icon
-                        v-else
-                        name="regular-times-s"
-                        size="16px"
-                        class="is--inactive"
-                    />
-                </template>
+                <template #grid>
+                    <sw-entity-listing
+                        :full-page="false"
+                        :is-loading="isLoading"
+                        :items="actions"
+                        :repository="repository"
+                        :columns="columns"
+                        :show-actions="true"
+                        :show-selection="false"
+                        :show-settings="true"
+                        :allow-inline-edit="false"
+                        :allow-delete="false"
+                        detail-route="muwa.agent.actionDetail"
+                        identifier="muwa-agent-action-list"
+                    >
+                        <template #column-enabled="{ item }">
+                            <sw-icon
+                                v-if="item.enabled"
+                                name="regular-checkmark-xs"
+                                size="16px"
+                                class="is--active"
+                            />
+                            <sw-icon
+                                v-else
+                                name="regular-times-s"
+                                size="16px"
+                                class="is--inactive"
+                            />
+                        </template>
 
-                <template #column-idempotencyClass="{ item }">
-                    {{ $t(`muwa-agent.action.idempotencyClasses.${item.idempotencyClass}`) }}
-                </template>
+                        <template #column-idempotencyClass="{ item }">
+                            {{ $t(`muwa-agent.action.idempotencyClasses.${item.idempotencyClass}`) }}
+                        </template>
 
-                <template #column-maxTimeoutSeconds="{ item }">
-                    {{ $t('muwa-agent.action.seconds', { seconds: item.maxTimeoutSeconds }) }}
-                </template>
+                        <template #column-maxTimeoutSeconds="{ item }">
+                            {{ $t('muwa-agent.action.seconds', { seconds: item.maxTimeoutSeconds }) }}
+                        </template>
 
-                <template #column-requiredCapabilities="{ item }">
-                    {{ formatCapabilities(item) }}
+                        <template #column-requiredCapabilities="{ item }">
+                            {{ formatCapabilities(item) }}
+                        </template>
+                    </sw-entity-listing>
                 </template>
-            </sw-entity-listing>
+            </sw-card>
 
             <sw-empty-state
                 v-else-if="actions && !isLoading"

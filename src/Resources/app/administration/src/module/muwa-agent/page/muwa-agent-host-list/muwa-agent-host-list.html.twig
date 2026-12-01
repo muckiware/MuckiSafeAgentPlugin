@@ -18,56 +18,64 @@
         {% endblock %}
 
         {% block muwa_agent_host_list_grid %}
-            <sw-entity-listing
+            <sw-card
                 v-if="hosts && hosts.total > 0"
-                :is-loading="isLoading"
-                :items="hosts"
-                :repository="repository"
-                :columns="columns"
-                :show-actions="true"
-                :show-selection="false"
-                :show-settings="true"
-                :allow-inline-edit="false"
-                :allow-edit="false"
-                :allow-delete="false"
-                identifier="muwa-agent-host-list"
+                class="muwa-agent-list-card"
+                position-identifier="muwaAgentHostList"
             >
-                <template #column-status="{ item }">
-                    <sw-label
-                        :variant="statusVariant(item)"
-                        appearance="pill"
-                        size="small"
+                <template #grid>
+                    <sw-entity-listing
+                        :full-page="false"
+                        :is-loading="isLoading"
+                        :items="hosts"
+                        :repository="repository"
+                        :columns="columns"
+                        :show-actions="true"
+                        :show-selection="false"
+                        :show-settings="true"
+                        :allow-inline-edit="false"
+                        :allow-edit="false"
+                        :allow-delete="false"
+                        identifier="muwa-agent-host-list"
                     >
-                        {{ $t(`muwa-agent.host.status.${hostStatus(item)}`) }}
-                    </sw-label>
-                </template>
+                        <template #column-status="{ item }">
+                            <sw-label
+                                :variant="statusVariant(item)"
+                                appearance="pill"
+                                size="small"
+                            >
+                                {{ $t(`muwa-agent.host.status.${hostStatus(item)}`) }}
+                            </sw-label>
+                        </template>
 
-                <template #column-lastSeenAt="{ item }">
-                    {{ item.lastSeenAt ? dateFilter(item.lastSeenAt, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : $t('muwa-agent.host.neverSeen') }}
-                </template>
+                        <template #column-lastSeenAt="{ item }">
+                            {{ item.lastSeenAt ? dateFilter(item.lastSeenAt, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : $t('muwa-agent.host.neverSeen') }}
+                        </template>
 
-                <template #column-capabilities="{ item }">
-                    {{ formatCapabilities(item) }}
-                </template>
+                        <template #column-capabilities="{ item }">
+                            {{ formatCapabilities(item) }}
+                        </template>
 
-                {% block muwa_agent_host_list_grid_actions %}
-                    <template #actions="{ item }">
-                        <sw-context-menu-item
-                            :disabled="!canProvision || !!item.revokedAt"
-                            @click="onRequestConfirmation('rotate', item)"
-                        >
-                            {{ $t('muwa-agent.host.rotateAction') }}
-                        </sw-context-menu-item>
-                        <sw-context-menu-item
-                            variant="danger"
-                            :disabled="!canProvision || !!item.revokedAt"
-                            @click="onRequestConfirmation('revoke', item)"
-                        >
-                            {{ $t('muwa-agent.host.revokeAction') }}
-                        </sw-context-menu-item>
-                    </template>
-                {% endblock %}
-            </sw-entity-listing>
+                        {% block muwa_agent_host_list_grid_actions %}
+                            <template #actions="{ item }">
+                                <sw-context-menu-item
+                                    :disabled="!canProvision || !!item.revokedAt"
+                                    @click="onRequestConfirmation('rotate', item)"
+                                >
+                                    {{ $t('muwa-agent.host.rotateAction') }}
+                                </sw-context-menu-item>
+                                <sw-context-menu-item
+                                    variant="danger"
+                                    :disabled="!canProvision || !!item.revokedAt"
+                                    @click="onRequestConfirmation('revoke', item)"
+                                >
+                                    {{ $t('muwa-agent.host.revokeAction') }}
+                                </sw-context-menu-item>
+                            </template>
+                        {% endblock %}
+                    </sw-entity-listing>
+                </template>
+            </sw-card>
 
             <sw-empty-state
                 v-else-if="hosts && !isLoading"

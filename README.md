@@ -16,6 +16,7 @@ never need a Go toolchain.
 * Design document: `docs/design.md`
 * Normative implementation contract: `docs/implementation-plan.md`
 * Staged production rollout and controlled rollback: `docs/rollout-runbook.md`
+* Changes per version: [CHANGELOG.md](CHANGELOG.md)
 
 ## Facility dependency
 
@@ -58,6 +59,38 @@ The block is switched on and off globally in the plugin configuration
 `muwa-agent-menu` is of type `core`, because the module factory rejects
 top-level navigation entries of `plugin` modules; an `sw-admin-menu`
 override hides the block when the switch is off.
+
+The lists in the tabs Agents, Actions, Repository hooks and Runs & jobs sit
+in cards that use the full width of the content area; long cell texts wrap
+instead of widening the page.
+
+## Host agent policy
+
+The Go agent only resolves aliases defined in its local, root-owned policy.
+Besides the central `/etc/mucki-agent/policy.yaml` it reads every `*.yaml`
+and `*.yml` file of the policy directory and merges them into one policy,
+so each project can get its own file:
+
+```
+/etc/mucki-agent/policy.yaml               # shared entries or just `version: 1`
+/etc/mucki-agent/policies/immich.yaml      # everything Immich needs
+/etc/mucki-agent/policies/nextcloud.yaml   # everything Nextcloud needs
+```
+
+* The directory is set with `agent.policyDirectory` in `config.yaml`
+  (default `/etc/mucki-agent/policies`, `""` disables it); `install.sh`
+  creates it as `root:root 0755`.
+* Every file is a complete policy with `version: 1`. A section may appear in
+  several files, but an alias may be defined only once across all files.
+* Hidden files and other extensions are ignored, so renaming a file to
+  `nextcloud.yaml.disabled` switches that project off.
+* If any file is invalid, the whole policy is rejected: the agent does not
+  start, and a reload keeps the previous policy.
+* Rerun `install.sh` after adding paths or destinations, so the systemd
+  drop-in with the writable paths is regenerated from all policy files.
+
+Details, ownership and mode rules: `docs/configuration-guide.md`
+(section 3.0); example project file: `examples/policies/nextcloud.yaml`.
 
 ## Requirements
 
