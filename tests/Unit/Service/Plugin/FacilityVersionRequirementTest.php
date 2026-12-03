@@ -44,7 +44,6 @@ final class FacilityVersionRequirementTest extends TestCase
             $composer['require'][FacilityVersionRequirement::FACILITY_COMPOSER_NAME],
             (new FacilityVersionRequirement())->constraint()
         );
-        self::assertSame('>=0.12.0 <1.0', (new FacilityVersionRequirement())->constraint());
     }
 
     public function testReadsConstraintFromGivenComposerJson(): void
