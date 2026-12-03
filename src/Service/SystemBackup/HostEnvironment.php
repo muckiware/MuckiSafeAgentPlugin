@@ -106,7 +106,12 @@ class HostEnvironment
     {
         return (string) preg_replace_callback(
             '/\\\\([0-7]{3})/',
-            static fn (array $m): string => chr((int) octdec($m[1])),
+            static function (array $m): string {
+                $code = (int) octdec($m[1]);
+
+                // mountinfo escapes single bytes; anything above 0377 is not an escape, keep it verbatim
+                return $code > 0xFF ? $m[0] : chr($code & 0xFF);
+            },
             $field
         );
     }
