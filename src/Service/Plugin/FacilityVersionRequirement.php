@@ -46,7 +46,7 @@ final class FacilityVersionRequirement
     }
 
     /**
-     * The composer constraint, e.g. ">=0.11.3 <1.0".
+     * The composer constraint, e.g. ">=0.12.0 <1.0".
      *
      * @throws \RuntimeException when composer.json is unreadable or lacks the requirement
      */
@@ -57,7 +57,7 @@ final class FacilityVersionRequirement
 
     /**
      * Accepts the raw plugin version as stored by Shopware, with or without
-     * a leading "v" (e.g. "v0.11.3"). Unparsable versions never satisfy.
+     * a leading "v" (e.g. "v0.12.0"). Unparsable versions never satisfy.
      */
     public function isSatisfiedBy(string $installedVersion): bool
     {

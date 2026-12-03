@@ -62,6 +62,15 @@
           "output": "The error output (stdout/stderr) of failed jobs is only visible with the \"Executor\" role."
         }
       },
+      "systemBackup": {
+        "text": "Backs up /etc, /var and further host directories through Facility repositories.",
+        "items": {
+          "what": "One Facility repository per directory with a preset source under /host, excludes and schedule.",
+          "modes": "Set up by creating new, taking over an existing restic repository or linking a Facility repository.",
+          "switch": "The switch remembers the state of each backup and restores it when switched on.",
+          "restore": "Restoring runs on the host as root, see docs/host-system-backup/README.md."
+        }
+      },
       "rollback": {
         "text": "The controlled rollback switches agent execution off globally, for example when problems show up after a rollout. It is reversible.",
         "items": {
@@ -86,6 +95,7 @@
       "actions": "Actions",
       "hooks": "Repository hooks",
       "runs": "Runs & jobs",
+      "systemBackup": "System backup",
       "rollback": "Rollback"
     },
     "host": {
@@ -290,6 +300,75 @@
       "stopConfirmText": "Agent execution is switched on again. From the next backup on, configured agent hooks create jobs again and agents execute them. Cancelled jobs are not repeated.",
       "stopConfirmButton": "Stop rollback",
       "stopSuccess": "The rollback was stopped."
+    },
+    "systemBackup": {
+      "title": "System backup",
+      "description": "Backs up /etc, /var and further directories of the host this instance runs on. The backups are regular Facility repositories with preset sources, excludes and schedules.",
+      "toggleLabel": "System backup active",
+      "switchHint": "Switching off remembers the state of each backup (active or inactive); switching on restores exactly that state. Changes made in Facility while the system backup is switched off are overwritten by the remembered state.",
+      "hostNotMountedTitle": "/host not mounted",
+      "hostNotMountedText": "/host is not mounted in this container. The system backup cannot be switched on; existing Facility backups stay untouched.",
+      "repositoryMountTitle": "Repository directory not mounted",
+      "repositoryMountText": "The directory of the backup repositories is not visible as its own mount in the container. Check the compose configuration so that the repository does not live under /host.",
+      "statusHost": "Host directories (/host)",
+      "statusMounted": "mounted",
+      "statusNotMounted": "not mounted",
+      "statusCapability": "Read access (CAP_DAC_READ_SEARCH)",
+      "statusNoNewPrivileges": "no-new-privileges active",
+      "statusRepositoryMount": "Repository mount present",
+      "probeButton": "Check read access",
+      "probeReadable": "Read access available",
+      "probeNotReadable": "Read access missing",
+      "setTitle": "Backup of {path}",
+      "modeNew": "Create new",
+      "modeTakeover": "Take over existing restic repository",
+      "modeLink": "Link to Facility repository",
+      "hostPathLabel": "Host path",
+      "hostPathPlaceholder": "e.g. {example}",
+      "repositoryPathLabel": "Repository path",
+      "passwordLabel": "Password",
+      "passwordRepeatLabel": "Repeat password",
+      "restorePathLabel": "Restore path",
+      "linkRepositoryLabel": "Facility repository",
+      "setupButton": "Set up",
+      "setupSuccess": "The backup was set up.",
+      "repositoryLabel": "Facility repository",
+      "lastBackupLabel": "Last statistics",
+      "repositoryMissingTitle": "Repository missing",
+      "repositoryMissingText": "The Facility repository of this backup no longer exists. Release the backup and set it up again.",
+      "incompleteTitle": "Presets incomplete",
+      "incompleteText": "The Facility repository lacks its source under /host. \"Reapply presets\" sets them again.",
+      "reapplyButton": "Reapply presets",
+      "reapplySuccess": "The presets were applied again.",
+      "releaseButton": "Release",
+      "releaseTitle": "Release backup",
+      "releaseText": "The backup of {path} is removed from the system backup. The Facility repository and its snapshots remain.",
+      "releaseConfirm": "Release",
+      "releaseSuccess": "The backup was released.",
+      "addCustom": "Add another host path",
+      "restoreTitle": "Restore",
+      "restoreHint": "System files are restored as root on the host, not through the administration. The container only has read access to /host.",
+      "restoreDocs": "For the procedure see",
+      "errors": {
+        "MUWA_AGENT_SYSTEM_BACKUP_INVALID_INPUT": "The input is invalid: {detail}",
+        "MUWA_AGENT_SYSTEM_BACKUP_INVALID_INPUT_NO_DETAIL": "The input is invalid.",
+        "MUWA_AGENT_SYSTEM_BACKUP_DUPLICATE_HOST_PATH": "A backup for this host path already exists.",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_UNDER_HOST": "The repository path must not be located under /host.",
+        "MUWA_AGENT_SYSTEM_BACKUP_PASSWORD_MISMATCH": "The passwords do not match.",
+        "MUWA_AGENT_SYSTEM_BACKUP_LINK_NOT_FOUND": "The selected Facility repository does not exist.",
+        "MUWA_AGENT_SYSTEM_BACKUP_HOST_NOT_MOUNTED": "/host is not mounted in this container.",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED": "The Facility repository could not be created: {detail}",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED_NO_DETAIL": "The Facility repository could not be created.",
+        "MUWA_AGENT_SYSTEM_BACKUP_INCOMPLETE": "The presets of the Facility repository are incomplete.",
+        "MUWA_AGENT_SYSTEM_BACKUP_NOT_FOUND": "The backup does not exist (anymore).",
+        "MUWA_AGENT_SYSTEM_BACKUP_NOT_PROVISIONED": "This backup was only linked; presets are only set for \"Create new\" and \"Take over\".",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_MISSING": "The Facility repository of this backup no longer exists.",
+        "MUWA_AGENT_SYSTEM_BACKUP_OPERATION_FAILED": "The action failed. Details are in the log.",
+        "facility_unavailable": "The MuckiFacilityPlugin is not active.",
+        "MUWA_MISSING_PRIVILEGE": "You lack permissions for Facility repositories.",
+        "takeover": "Taking over the repository failed: {detail}",
+        "generic": "The action failed: {detail}"
+      }
     }
   },
   "sw-privileges": {
@@ -303,7 +382,8 @@
         "label": "Mucki Agent",
         "provisioner": "Provision agents, rotate secrets and revoke agents",
         "executor": "Read error output (stdout/stderr) of failed jobs",
-        "rollback": "Start and stop the controlled rollback (switch agent execution off globally, cancel open jobs)"
+        "rollback": "Start and stop the controlled rollback (switch agent execution off globally, cancel open jobs)",
+        "system_backup": "Set up, switch and release the system backup (including creating and changing Facility repositories)"
       }
     }
   }

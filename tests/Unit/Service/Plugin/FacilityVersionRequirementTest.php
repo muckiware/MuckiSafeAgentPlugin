@@ -44,6 +44,7 @@ final class FacilityVersionRequirementTest extends TestCase
             $composer['require'][FacilityVersionRequirement::FACILITY_COMPOSER_NAME],
             (new FacilityVersionRequirement())->constraint()
         );
+        self::assertSame('>=0.12.0 <1.0', (new FacilityVersionRequirement())->constraint());
     }
 
     public function testReadsConstraintFromGivenComposerJson(): void
@@ -76,7 +77,7 @@ final class FacilityVersionRequirementTest extends TestCase
     #[DataProvider('provideIsSatisfiedByCases')]
     public function testIsSatisfiedBy(string $installedVersion, bool $expected): void
     {
-        $requirement = FacilityVersionRequirement::fromConstraint('>=0.11.3 <1.0');
+        $requirement = FacilityVersionRequirement::fromConstraint('>=0.12.0 <1.0');
 
         self::assertSame($expected, $requirement->isSatisfiedBy($installedVersion));
     }
@@ -86,11 +87,12 @@ final class FacilityVersionRequirementTest extends TestCase
      */
     public static function provideIsSatisfiedByCases(): iterable
     {
-        yield 'minimum version with v prefix' => ['v0.11.3', true];
-        yield 'minimum version plain' => ['0.11.3', true];
-        yield 'patch above minimum' => ['v0.11.5', true];
-        yield 'minor above minimum' => ['0.12.0', true];
-        yield 'patch below minimum' => ['v0.11.2', false];
+        yield 'minimum version with v prefix' => ['v0.12.0', true];
+        yield 'minimum version plain' => ['0.12.0', true];
+        yield 'patch above minimum' => ['v0.12.5', true];
+        yield 'minor above minimum' => ['0.13.0', true];
+        yield 'patch below minimum' => ['v0.11.9', false];
+        yield 'previous minimum' => ['0.11.3', false];
         yield 'minor below minimum' => ['0.10.99', false];
         yield 'legacy version' => ['v0.7.0', false];
         yield 'upper bound excluded' => ['v1.0.0', false];

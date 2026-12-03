@@ -8,7 +8,7 @@ export const MAIN_MENU_ID = 'muwa-agent-menu';
 const COLOR = '#c04d01';
 const PRIVILEGE = 'muwa_agent.viewer';
 
-export const MAIN_MENU_TABS = ['hosts', 'actions', 'hooks', 'runs', 'rollback'];
+export const MAIN_MENU_TABS = ['hosts', 'actions', 'hooks', 'runs', 'systemBackup', 'rollback'];
 
 export function isMainMenuEntry(entry) {
     return entry?.id === MAIN_MENU_ID || entry?.parent === MAIN_MENU_ID;
