@@ -19,6 +19,7 @@ use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
 use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
 use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
+use MuckiSafeAgentPlugin\Migration\Migration1796298149CreateSystemBackup;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
 
 /**
@@ -40,7 +41,11 @@ class MuckiSafeAgentPlugin extends Plugin
 
         $tables = array_merge(
             Migration1795132800CreateAgentSchema::TABLES,
-            [Migration1795305600CreateSecretState::TABLE_NAME, Migration1795478400CreateRollbackState::TABLE_NAME]
+            [
+                Migration1795305600CreateSecretState::TABLE_NAME,
+                Migration1795478400CreateRollbackState::TABLE_NAME,
+                Migration1796298149CreateSystemBackup::TABLE_NAME,
+            ]
         );
         foreach ($tables as $table) {
             $connection->executeStatement('DROP TABLE IF EXISTS `' . $table . '`');

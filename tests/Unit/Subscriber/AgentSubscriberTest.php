@@ -22,7 +22,17 @@ use MuckiSafeAgentPlugin\Service\Auth\ResponseVerdict;
 use MuckiSafeAgentPlugin\Service\Auth\SignatureEnvelope;
 use MuckiSafeAgentPlugin\Subscriber\AgentAuthenticationSubscriber;
 use MuckiSafeAgentPlugin\Subscriber\AgentResponseSigningSubscriber;
+use MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupDefinition;
+use MuckiSafeAgentPlugin\Subscriber\AgentEntityWriteGuardSubscriber;
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\Framework\Api\Context\AdminApiSource;
+use Shopware\Core\Framework\Context;
+use Shopware\Core\Framework\DataAbstractionLayer\DefinitionInstanceRegistry;
+use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\InsertCommand;
+use Shopware\Core\Framework\DataAbstractionLayer\Write\EntityExistence;
+use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PreWriteValidationEvent;
+use Shopware\Core\Framework\DataAbstractionLayer\Write\WriteContext;
+use Symfony\Component\DependencyInjection\Container;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
@@ -95,6 +105,42 @@ final class AgentSubscriberTest extends TestCase
         };
 
         return new AgentAuthenticationSubscriber(new NullLogger(), $authenticator);
+    }
+
+    public function testWriteGuardRejectsAdminApiWriteOnSystemBackup(): void
+    {
+        $event = $this->preWriteEvent(new Context(new AdminApiSource(null)));
+
+        (new AgentEntityWriteGuardSubscriber())->onPreWriteValidation($event);
+
+        self::assertNotEmpty($event->getExceptions()->getExceptions());
+    }
+
+    public function testWriteGuardAllowsSystemScopeWriteOnSystemBackup(): void
+    {
+        $context = new Context(new AdminApiSource(null));
+
+        $event = $context->scope(Context::SYSTEM_SCOPE, fn (Context $scoped): PreWriteValidationEvent => $this->preWriteEvent($scoped));
+        $context->scope(Context::SYSTEM_SCOPE, static function () use ($event): void {
+            (new AgentEntityWriteGuardSubscriber())->onPreWriteValidation($event);
+        });
+
+        self::assertEmpty($event->getExceptions()->getExceptions());
+    }
+
+    private function preWriteEvent(Context $context): PreWriteValidationEvent
+    {
+        $definition = new SystemBackupDefinition();
+        $definition->compile(new DefinitionInstanceRegistry(new Container(), [], []));
+        $command = new InsertCommand(
+            $definition,
+            ['set_key' => 'etc'],
+            ['id' => random_bytes(16)],
+            new EntityExistence($definition->getEntityName(), [], false, false, false, []),
+            '/0'
+        );
+
+        return new PreWriteValidationEvent(WriteContext::createFromContext($context), [$command]);
     }
 
     public function testSubscribedPrioritiesMatchThePlan(): void

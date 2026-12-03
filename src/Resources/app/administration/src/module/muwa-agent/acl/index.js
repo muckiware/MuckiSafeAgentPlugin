@@ -57,6 +57,18 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_agent.viewer',
             ],
         },
+        // Sets up, switches and releases the host system backup. The Facility
+        // privileges are bundled because the controller checks them on the repository.
+        system_backup: {
+            privileges: [
+                'muwa_agent.system_backup',
+                'muwa_backup_repository:create',
+                'muwa_backup_repository:update',
+            ],
+            dependencies: [
+                'muwa_agent.viewer',
+            ],
+        },
         // Starts and stops the controlled rollback (global switch plus job drain).
         rollback: {
             privileges: [

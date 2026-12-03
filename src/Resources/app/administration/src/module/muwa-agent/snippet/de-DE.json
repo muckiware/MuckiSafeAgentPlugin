@@ -62,6 +62,15 @@
           "output": "Die Fehlerausgabe (stdout/stderr) fehlgeschlagener Jobs ist nur mit der Rolle „Executor“ sichtbar."
         }
       },
+      "systemBackup": {
+        "text": "Sichert /etc, /var und weitere Verzeichnisse des Hosts über Facility-Repositories.",
+        "items": {
+          "what": "Je Verzeichnis ein Facility-Repository mit voreingestellter Quelle unter /host, Ausschlüssen und Zeitplan.",
+          "modes": "Einrichten: neu anlegen, ein vorhandenes restic-Repository übernehmen oder ein Facility-Repository verknüpfen.",
+          "switch": "Der Schalter merkt sich den Zustand jeder Sicherung und stellt ihn beim Einschalten wieder her.",
+          "restore": "Wiederherstellen läuft auf dem Host als root, siehe docs/host-system-backup/README.md."
+        }
+      },
       "rollback": {
         "text": "Der kontrollierte Rollback schaltet die Agent-Ausführung global ab, zum Beispiel bei Problemen nach einem Rollout. Er ist umkehrbar.",
         "items": {
@@ -86,6 +95,7 @@
       "actions": "Actions",
       "hooks": "Repository-Hooks",
       "runs": "Runs & Jobs",
+      "systemBackup": "Systemsicherung",
       "rollback": "Rollback"
     },
     "host": {
@@ -290,6 +300,75 @@
       "stopConfirmText": "Die Agent-Ausführung wird wieder eingeschaltet. Ab dem nächsten Backup werden konfigurierte Agent-Hooks erneut als Jobs erzeugt und von den Agenten ausgeführt. Abgebrochene Jobs werden nicht wiederholt.",
       "stopConfirmButton": "Rollback beenden",
       "stopSuccess": "Der Rollback wurde beendet."
+    },
+    "systemBackup": {
+      "title": "Systemsicherung",
+      "description": "Sichert /etc, /var und weitere Verzeichnisse des Hosts, auf dem diese Instanz läuft. Die Sicherungen sind normale Facility-Repositories mit voreingestellten Quellen, Ausschlüssen und Zeitplänen.",
+      "toggleLabel": "Systemsicherung aktiv",
+      "switchHint": "Beim Ausschalten merkt sich das Plugin den Zustand jeder Sicherung (aktiv oder inaktiv); beim Einschalten wird genau dieser Zustand wiederhergestellt. Änderungen, die in Facility bei ausgeschalteter Systemsicherung vorgenommen wurden, werden vom gemerkten Zustand überschrieben.",
+      "hostNotMountedTitle": "/host nicht eingehängt",
+      "hostNotMountedText": "In diesem Container ist /host nicht eingehängt. Die Systemsicherung kann nicht eingeschaltet werden, bestehende Facility-Backups bleiben unberührt.",
+      "repositoryMountTitle": "Repository-Verzeichnis nicht eingehängt",
+      "repositoryMountText": "Das Verzeichnis der Backup-Repositories ist im Container nicht als eigener Mount sichtbar. Prüfen Sie die Compose-Konfiguration, damit das Repository nicht unter /host liegt.",
+      "statusHost": "Host-Verzeichnisse (/host)",
+      "statusMounted": "eingehängt",
+      "statusNotMounted": "nicht eingehängt",
+      "statusCapability": "Leserechte (CAP_DAC_READ_SEARCH)",
+      "statusNoNewPrivileges": "no-new-privileges aktiv",
+      "statusRepositoryMount": "Repository-Mount vorhanden",
+      "probeButton": "Leserechte prüfen",
+      "probeReadable": "Leserechte vorhanden",
+      "probeNotReadable": "Leserechte fehlen",
+      "setTitle": "Sicherung von {path}",
+      "modeNew": "Neu anlegen",
+      "modeTakeover": "Vorhandenes restic-Repository übernehmen",
+      "modeLink": "Mit Facility-Repository verknüpfen",
+      "hostPathLabel": "Host-Pfad",
+      "hostPathPlaceholder": "z. B. {example}",
+      "repositoryPathLabel": "Repository-Pfad",
+      "passwordLabel": "Passwort",
+      "passwordRepeatLabel": "Passwort wiederholen",
+      "restorePathLabel": "Restore-Pfad",
+      "linkRepositoryLabel": "Facility-Repository",
+      "setupButton": "Einrichten",
+      "setupSuccess": "Die Sicherung wurde eingerichtet.",
+      "repositoryLabel": "Facility-Repository",
+      "lastBackupLabel": "Letzte Statistik",
+      "repositoryMissingTitle": "Repository fehlt",
+      "repositoryMissingText": "Das Facility-Repository dieser Sicherung existiert nicht mehr. Lösen Sie die Sicherung und richten Sie sie neu ein.",
+      "incompleteTitle": "Vorgaben unvollständig",
+      "incompleteText": "Dem Facility-Repository fehlt die Quelle unter /host. Mit „Vorgaben erneut anwenden“ werden die Vorgaben wieder gesetzt.",
+      "reapplyButton": "Vorgaben erneut anwenden",
+      "reapplySuccess": "Die Vorgaben wurden erneut angewendet.",
+      "releaseButton": "Lösen",
+      "releaseTitle": "Sicherung lösen",
+      "releaseText": "Die Sicherung von {path} wird aus der Systemsicherung entfernt. Das Facility-Repository und seine Snapshots bleiben bestehen.",
+      "releaseConfirm": "Lösen",
+      "releaseSuccess": "Die Sicherung wurde gelöst.",
+      "addCustom": "Weiteren Host-Pfad hinzufügen",
+      "restoreTitle": "Wiederherstellen",
+      "restoreHint": "Systemdateien werden auf dem Host als root zurückgespielt, nicht über die Administration. Der Container hat nur lesenden Zugriff auf /host.",
+      "restoreDocs": "Ablauf siehe",
+      "errors": {
+        "MUWA_AGENT_SYSTEM_BACKUP_INVALID_INPUT": "Die Eingabe ist ungültig: {detail}",
+        "MUWA_AGENT_SYSTEM_BACKUP_INVALID_INPUT_NO_DETAIL": "Die Eingabe ist ungültig.",
+        "MUWA_AGENT_SYSTEM_BACKUP_DUPLICATE_HOST_PATH": "Für diesen Host-Pfad existiert bereits eine Sicherung.",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_UNDER_HOST": "Der Repository-Pfad darf nicht unter /host liegen.",
+        "MUWA_AGENT_SYSTEM_BACKUP_PASSWORD_MISMATCH": "Die Passwörter stimmen nicht überein.",
+        "MUWA_AGENT_SYSTEM_BACKUP_LINK_NOT_FOUND": "Das gewählte Facility-Repository existiert nicht.",
+        "MUWA_AGENT_SYSTEM_BACKUP_HOST_NOT_MOUNTED": "/host ist in diesem Container nicht eingehängt.",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED": "Das Facility-Repository konnte nicht angelegt werden: {detail}",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED_NO_DETAIL": "Das Facility-Repository konnte nicht angelegt werden.",
+        "MUWA_AGENT_SYSTEM_BACKUP_INCOMPLETE": "Die Vorgaben des Facility-Repositories sind unvollständig.",
+        "MUWA_AGENT_SYSTEM_BACKUP_NOT_FOUND": "Die Sicherung existiert nicht (mehr).",
+        "MUWA_AGENT_SYSTEM_BACKUP_NOT_PROVISIONED": "Diese Sicherung wurde nur verknüpft; Vorgaben werden nur bei „Neu anlegen“ und „Übernehmen“ gesetzt.",
+        "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_MISSING": "Das Facility-Repository dieser Sicherung existiert nicht mehr.",
+        "MUWA_AGENT_SYSTEM_BACKUP_OPERATION_FAILED": "Die Aktion ist fehlgeschlagen. Details stehen im Log.",
+        "facility_unavailable": "Das MuckiFacilityPlugin ist nicht aktiv.",
+        "MUWA_MISSING_PRIVILEGE": "Dafür fehlen Ihnen Berechtigungen für Facility-Repositories.",
+        "takeover": "Die Übernahme des Repositories ist fehlgeschlagen: {detail}",
+        "generic": "Die Aktion ist fehlgeschlagen: {detail}"
+      }
     }
   },
   "sw-privileges": {
@@ -303,7 +382,8 @@
         "label": "Mucki Agent",
         "provisioner": "Agenten provisionieren, Secrets rotieren und Agenten widerrufen",
         "executor": "Fehlerausgaben (stdout/stderr) fehlgeschlagener Jobs lesen",
-        "rollback": "Kontrollierten Rollback starten und beenden (Agent-Ausführung global abschalten, offene Jobs abbrechen)"
+        "rollback": "Kontrollierten Rollback starten und beenden (Agent-Ausführung global abschalten, offene Jobs abbrechen)",
+        "system_backup": "Systemsicherung einrichten, ein- und ausschalten und Sicherungen lösen (inkl. Facility-Repositories anlegen und ändern)"
       }
     }
   }

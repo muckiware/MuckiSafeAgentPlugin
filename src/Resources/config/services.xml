@@ -9,6 +9,11 @@
     </parameters>
 
     <services>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment" public="true"/>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupDefaults" public="true">
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment"/>
+        </service>
+
         <service id="MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard" public="true">
             <argument type="service" id="plugin.repository"/>
         </service>
@@ -60,6 +65,39 @@
         </service>
         <service id="MuckiSafeAgentPlugin\Subscriber\AgentEntityWriteGuardSubscriber">
             <tag name="kernel.event_subscriber"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Subscriber\SystemBackupHostSourceGuardSubscriber">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Subscriber\SystemBackupRepositoryDeletedSubscriber">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
+        <!-- Facility services: missing (Facility inactive) must not break the container; the
+             provisioner then fails on first use only (same approach as LegacyHookConflictGuard). -->
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner" public="true">
+            <argument type="service" id="MuckiFacilityPlugin\Services\Content\BackupRepository" on-invalid="null"/>
+            <argument type="service" id="MuckiFacilityPlugin\Services\RepositoryTakeover" on-invalid="null"/>
+            <argument type="service" id="MuckiFacilityPlugin\Schedule\ScheduleConfiguration" on-invalid="null"/>
+            <argument type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
+            <argument type="service" id="muwa_agent_system_backup.repository"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupDefaults"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupToggle" public="true">
+            <argument type="service" id="Shopware\Core\System\SystemConfig\SystemConfigService"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment"/>
+            <argument type="service" id="muwa_agent_system_backup.repository"/>
+            <argument type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
+            <argument type="service" id="muwa_backup_schedule.repository" on-invalid="null"/>
+            <argument type="service" id="MuckiFacilityPlugin\Schedule\ScheduleConfiguration" on-invalid="null"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupStatus" public="true">
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe" public="true">
+            <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface" on-invalid="null"/>
+            <argument>/host/etc</argument>
         </service>
         <service id="MuckiSafeAgentPlugin\Subscriber\AgentResponseSigningSubscriber">
             <argument type="service" id="Psr\Log\LoggerInterface"/>
@@ -202,6 +240,21 @@
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <tag name="controller.service_arguments"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\SystemBackupController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupStatus"/>
+            <!-- Facility-dependent services are only resolved after the Facility guard passed. -->
+            <argument type="service_locator">
+                <argument key="provisioner" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner"/>
+                <argument key="toggle" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupToggle"/>
+                <argument key="probe" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe"/>
+                <argument key="systemBackups" type="service" id="muwa_agent_system_backup.repository"/>
+                <argument key="repositories" type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
+                <argument key="stats" type="service" id="muwa_backup_repository_stats.repository" on-invalid="null"/>
+            </argument>
+            <tag name="controller.service_arguments"/>
+        </service>
         <service id="MuckiSafeAgentPlugin\Controller\Admin\RepositoryHookController" public="true">
             <argument type="service" id="Psr\Log\LoggerInterface"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Hook\RepositoryHookConfigurator"/>
@@ -260,6 +313,9 @@
         </service>
         <service id="MuckiSafeAgentPlugin\Core\Content\AgentRepositoryHook\AgentRepositoryHookDefinition">
             <tag name="shopware.entity.definition" entity="muwa_agent_repository_hook"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupDefinition">
+            <tag name="shopware.entity.definition" entity="muwa_agent_system_backup"/>
         </service>
         <service id="MuckiSafeAgentPlugin\Core\Content\AgentBackupRun\AgentBackupRunDefinition">
             <tag name="shopware.entity.definition" entity="muwa_agent_backup_run"/>

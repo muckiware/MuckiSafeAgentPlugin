@@ -22,7 +22,7 @@ never need a Go toolchain.
 
 | Requirement | Enforced by |
 |---|---|
-| Plugin activation requires an installed, **active** `MuckiFacilityPlugin` >= `0.11.0` (the version shipping the neutral `BackupFinishedEvent`) | Shopware requirement validation on the composer requirement `muckiware/facility-plugin: ^0.11` **plus** the `FacilityDependencyGuard` inside `MuckiSafeAgentPlugin::activate()` |
+| Plugin activation requires an installed, **active** `MuckiFacilityPlugin` >= `0.12.0` (the version shipping the neutral `BackupFinishedEvent` and backup exclude patterns) | Shopware requirement validation on the composer requirement `muckiware/facility-plugin: >=0.12.0 <1.0` **plus** the `FacilityDependencyGuard` inside `MuckiSafeAgentPlugin::activate()` |
 | Facility must not be removed while this plugin is installed | Composer dependency graph (`composer remove muckiware/facility-plugin` fails) |
 | Facility must be deactivated/uninstalled **after** this plugin | Shopware refuses deactivation/uninstallation of Facility while this plugin is active (`FRAMEWORK__PLUGIN_HAS_DEPENDANTS`) |
 
@@ -92,11 +92,117 @@ so each project can get its own file:
 Details, ownership and mode rules: `docs/configuration-guide.md`
 (section 3.0); example project file: `examples/policies/nextcloud.yaml`.
 
+## Host system backup
+
+The tab **Mucki Agent > Systemsicherung** backs up the host's `/etc` and `/var` (and further
+host paths) with MuckiSafe: it creates or adopts the matching Facility backup repositories and
+schedules. The operator-side setup (compose, capability) is described in the MuckiSafe guide;
+see also `docs/host-system-backup/README.md`, which links the guide.
+
+### Requirements
+
+* MuckiSafe compose with the host mount at `/host` (read-only) and `cap_add: DAC_READ_SEARCH`
+  for the restic binary. Without the mount the tab reports "not mounted" and refuses to switch on.
+* `muckiware/facility-plugin` >= 0.12.0.
+* A `tmpfs` over `/host/run` (part of the MuckiSafe compose) masks the host's Docker/containerd
+  sockets.
+* Docker Engine >= 25 recommended: it makes read-only binds recursive automatically
+  (kernel >= 5.12); older engines leave sub-mounts writable as far as file permissions allow.
+
+### The tab and its three modes
+
+For each source (`/etc`, `/var`, further paths) the tab offers:
+
+* **New** - creates a Facility repository (name `Host <path>`, backup path `/host<path>`,
+  type `noneDatabase`, retention 7/4/6/0, schedule in UTC) with the given repository path,
+  password and restore path.
+* **Takeover** - adopts an existing restic repository (password is verified; on failure nothing
+  is stored and the Facility error is shown).
+* **Link** - links an existing Facility repository without changing it.
+
+Further host paths must not be `/proc`, `/sys`, `/dev`, `/run` or below. For `/var` and further
+paths, the host sources of the repository and restore mounts are excluded when they lie at or
+below the backed-up path.
+
+Presets (excludes, retention, schedule) are written **only** on setup, takeover and
+"reapply defaults"; later changes made in Facility are never overwritten by the plugin.
+The statistics of the last run and a probe of the host mount are shown per set.
+
+### Privilege
+
+Viewing the tab and its state (`GET /api/_action/muwa/agent/system-backup`) needs
+`muwa_agent.viewer`. All actions (setup, switch, probe, reapply, release) need
+`muwa_agent.system_backup`, which bundles `muwa_backup_repository:create` and `:update` and
+depends on `muwa_agent.viewer`.
+
+### `/host` source guard
+
+Only system backups may have backup paths that reach `/host`. This includes `/host` itself and
+everything below it, `/` (an ancestor of `/host`) and relative paths (fail-closed; `/hostfoo`
+is allowed). Any other Facility backup (UI or API) containing such a path is rejected with
+`MUWA_AGENT_HOST_SOURCE_FORBIDDEN`. New repositories need the plugin's provisioning context;
+an existing repository may keep `/host` backup paths only while it is linked as a system backup.
+
+The repository path, restore path and database dump path of **every** Facility repository (system
+backups included) must not reach `/host` either: absolute paths at or below `/host` (and `/`) and
+relative paths containing `..` are rejected with the same code (property paths
+`/repositoryPath`, `/restorePath`, `/dbDumpPath`). Relative paths without `..` stay allowed
+(Facility resolves them against the project directory).
+
+This keeps `muwa_backup_repository:create`/`:update` from reaching host secrets. The guard only
+works while this plugin is active: if the plugin is deactivated, remove the `/host` mount, the
+`/host/run` tmpfs and `cap_add` from `app` and `scheduler` (e.g. with a compose override).
+
+### Security
+
+* Treat root in the container (entrypoint, SSH access) as root on the host. `/host/run` is
+  masked to keep the Docker/containerd sockets out of reach, but root with `DAC_READ_SEARCH`
+  still has broad read access to the host. Restrict SSH access accordingly.
+* Facility restore (`muwa_backup_repository:restore`) and download on system backup
+  repositories reveal host files. Restored files belong to UID 33 and land under the restore
+  path; keep `RESTORE_REPOS_PATH` private.
+* `muwa_backup_repository:execute_commands` (batch hooks run as `www-data`) also means reading
+  the host via restic.
+* Grant these privileges to trusted admins only.
+
+### Switch
+
+The switch (`MuckiSafeAgentPlugin.config.systemBackupEnabled`, default off) turns all linked
+system backups on or off at once.
+
+* Switching off remembers, per backup, whether it was active and its schedule state, then
+  deactivates it. Switching on restores exactly that state.
+* Backups the switch never turned off are left alone (e.g. one deliberately deactivated in
+  Facility stays off).
+* Changes made in Facility while the switch is off are overwritten by the remembered state on
+  switching on.
+* A backup set up (or whose defaults are re-applied) while the switch is off is stored with remembered
+  state "on", so switching on activates it.
+* A Facility repository deleted meanwhile shows as "repository missing"; switching on does not
+  abort.
+
+### Data model
+
+Table `muwa_agent_system_backup` links a source to a Facility repository. There is **no foreign
+key** to Facility (plugin contract); when a Facility repository is deleted via the DAL, the link
+is cleared by a subscriber.
+
+### Restore
+
+System files are restored as root on the host (restic restore to an intermediate directory,
+then copy back selectively). Procedure: [MuckiSafe guide, section "Wiederherstellen"](https://github.com/muckiware/MuckiSafe/blob/main/docs/host-system-backup/README.md).
+
+### Known limitation
+
+The exclude for the backup repository directory is derived from `/proc/self/mountinfo`. If host
+`/var` is on its own partition, the repository is not found. Then add the exclude manually in
+Facility, or keep `BACKUP_REPOS_PATH` outside `/var`.
+
 ## Requirements
 
 * PHP ~8.3.0 || ~8.4.0 || ~8.5.0 with `ext-sodium`
 * Shopware `~6.6.10.14 || ~6.7.6`
-* `muckiware/facility-plugin` `^0.11`
+* `muckiware/facility-plugin` `>=0.12.0 <1.0`
 
 ## Tests
 
@@ -123,7 +229,7 @@ tests/Integration/run-shopware.sh --shopware v6.7.16.1 --mysql 8.4
 
 It starts MySQL 8.0/8.4, checks out `shopware/production` at the supported
 tag, places `MuckiFacilityPlugin` (tag from `MUWA_TEST_FACILITY_REF`,
-default `v0.11.0`) and this plugin checkout under `custom/plugins/`, runs
+default `v0.12.0`) and this plugin checkout under `custom/plugins/`, runs
 `composer install`, `system:install`, `plugin:refresh`,
 `plugin:install --activate` for both plugins and finally PHPUnit from the
 Shopware root with this plugin's configuration.
@@ -144,7 +250,7 @@ Shopware root with this plugin's configuration.
 |---|---|---|
 | `TEST_DATABASE_URL` | `mysql://user:***@host:port/database` for the integration kernel and `system:install` | generated by the harness |
 | `MUWA_TEST_WORKSPACE` | working directory for the harness checkouts | `/tmp/muwa-integration` |
-| `MUWA_TEST_FACILITY_REF` | `MuckiFacilityPlugin` tag used by the harness | `v0.11.0` |
+| `MUWA_TEST_FACILITY_REF` | `MuckiFacilityPlugin` tag used by the harness; must satisfy the Facility constraint (`>=0.12.0`) | `v0.12.0` |
 | `MUWA_TEST_KEEP_MYSQL` | `1` = keep the MySQL container running between runs | unset |
 
 `--fresh` discards the cached Shopware workspace and rebuilds it from

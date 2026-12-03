@@ -12,4 +12,17 @@
             <defaultValue>true</defaultValue>
         </input-field>
     </card>
+    <card>
+        <title>System backup</title>
+        <title lang="de-DE">Systemsicherung</title>
+        <input-field type="bool">
+            <name>systemBackupEnabled</name>
+            <label>Enable system backup</label>
+            <label lang="de-DE">Systemsicherung aktivieren</label>
+            <helpText>The system backup is switched in the tab "Mucki Agent -> System backup". Do not change this value here.</helpText>
+            <helpText lang="de-DE">Die Systemsicherung wird im Tab „Mucki Agent → Systemsicherung“ geschaltet. Ändere diesen Wert nicht hier.</helpText>
+            <disabled>true</disabled>
+            <defaultValue>false</defaultValue>
+        </input-field>
+    </card>
 </config>

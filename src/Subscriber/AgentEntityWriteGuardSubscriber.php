@@ -18,6 +18,7 @@ use MuckiSafeAgentPlugin\Core\Content\AgentHost\AgentHostDefinition;
 use MuckiSafeAgentPlugin\Core\Content\AgentJob\AgentJobDefinition;
 use MuckiSafeAgentPlugin\Core\Content\AgentNonce\AgentNonceDefinition;
 use MuckiSafeAgentPlugin\Core\Content\AgentRepositoryHook\AgentRepositoryHookDefinition;
+use MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupDefinition;
 use Shopware\Core\Framework\Api\Context\AdminApiSource;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PreWriteValidationEvent;
@@ -44,6 +45,7 @@ final class AgentEntityWriteGuardSubscriber implements EventSubscriberInterface
         AgentJobDefinition::ENTITY_NAME,
         AgentNonceDefinition::ENTITY_NAME,
         AgentRepositoryHookDefinition::ENTITY_NAME,
+        SystemBackupDefinition::ENTITY_NAME,
     ];
 
     /**
