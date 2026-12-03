@@ -49,6 +49,10 @@ final class SystemBackupProvisioner
         SystemBackupSetupRequest::MODE_LINK,
     ];
 
+    /**
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection> $backupRepositoryRepository
+     * @param EntityRepository<\MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupCollection> $systemBackupRepository
+     */
     public function __construct(
         private readonly BackupRepository $facilityRepositories,
         private readonly RepositoryTakeover $repositoryTakeover,

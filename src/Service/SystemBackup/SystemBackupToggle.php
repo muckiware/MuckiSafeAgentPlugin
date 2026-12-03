@@ -32,6 +32,11 @@ final class SystemBackupToggle
 {
     public const CONFIG_KEY = 'MuckiSafeAgentPlugin.config.systemBackupEnabled';
 
+    /**
+     * @param EntityRepository<\MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupCollection> $systemBackupRepository
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection> $backupRepositoryRepository
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleCollection> $backupScheduleRepository
+     */
     public function __construct(
         private readonly SystemConfigService $systemConfig,
         private readonly HostEnvironment $environment,
@@ -142,6 +147,7 @@ final class SystemBackupToggle
     }
 
     /**
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection>|EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupSchedule\BackupScheduleCollection> $repository
      * @param list<string> $ids
      *
      * @return array<string, object>

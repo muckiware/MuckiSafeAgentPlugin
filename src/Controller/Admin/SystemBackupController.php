@@ -246,6 +246,10 @@ final class SystemBackupController
     /**
      * Stored rows only, sorted etc, var, then custom by host path.
      *
+     * @param EntityRepository<\MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupCollection> $systemBackups
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection> $repositories
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsCollection> $stats
+     *
      * @return list<array<string, mixed>>
      */
     private function sets(EntityRepository $systemBackups, EntityRepository $repositories, EntityRepository $stats, Context $context): array
@@ -299,6 +303,7 @@ final class SystemBackupController
     }
 
     /**
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\BackupRepositoryCollection> $repository
      * @param list<string> $ids
      *
      * @return array<string, BackupRepositoryEntity>
@@ -325,6 +330,7 @@ final class SystemBackupController
      * Source: Facility's muwa_backup_repository_stats row (refreshed after each
      * backup run); its updatedAt, else createdAt. Null when no stats exist.
      *
+     * @param EntityRepository<\MuckiFacilityPlugin\Core\Content\BackupRepository\Stats\BackupRepositoryStatsCollection> $stats
      * @param list<string> $ids
      *
      * @return array<string, string>
