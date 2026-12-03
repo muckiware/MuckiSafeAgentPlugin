@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-03
+
+### Added
+
+- Host system backup: admin tab "Mucki Agent > Systemsicherung" with the modes new, takeover and
+  link, API `/api/_action/muwa/agent/system-backup` (state, setup, toggle, probe, reapply,
+  release), table `muwa_agent_system_backup` (no foreign key to Facility), privilege
+  `muwa_agent.system_backup`, plugin configuration `systemBackupEnabled` (default off).
+- Guard: Facility backups with paths reaching `/host` are rejected unless they are system backups
+  (`MUWA_AGENT_HOST_SOURCE_FORBIDDEN`).
+- Switch that remembers each backup's active and schedule state and restores it; probe of the
+  host mount.
+
+### Changed
+
+- Requires `muckiware/facility-plugin` `>=0.12.0 <1.0`.
+- The integration test harness defaults to Facility `v0.12.0`.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

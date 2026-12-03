@@ -89,6 +89,124 @@ agent refuses to load it. The directory is set with `agent.policyDirectory`
 in `config.yaml` (default `/etc/mucki-agent/policies`, `""` disables it).
 `install.sh` creates it.
 
+### File permissions in detail
+
+The agent runs as root and executes commands on behalf of the control plane,
+so it only trusts files that nobody but root can change. It reads config,
+secret and policy through a descriptor walk from `/` that never follows a
+symlink, and checks **every directory on the way**, not only the last one.
+
+**Rules for every directory on the path** (`/`, `/etc`, `/etc/mucki-agent`,
+`/etc/mucki-agent/policies`, `/var`, `/var/lib`, `/var/lib/mucki-agent`, …):
+
+- a real directory, not a symlink;
+- owned by root (or the user running the agent);
+- not writable by group or others (`mode & 0022 == 0`). The only exception
+  is a root-owned sticky directory such as `/tmp` (`1777`).
+
+**Rules for config, secret and policy files:**
+
+- a regular file, not a symlink, not a directory;
+- owned by the user running the agent (root);
+- group root (or the agent's group);
+- mode not more permissive than the maximum in the table below;
+- link count 1 (no hard links). An editor or a backup tool that leaves a
+  hard-linked copy breaks this;
+- in `policies/`, only `*.yaml` and `*.yml` files are read. A symlink or a
+  subdirectory with such a name is an error, not skipped.
+
+**Rules for the state directory** (`/var/lib/mucki-agent/state` and its
+subdirectories such as `manifests/`): owned by the agent user, mode exactly
+`0700` (no access at all for group or others).
+
+Expected state as created by `install.sh`:
+
+| Path | Owner | Mode | Maximum the agent accepts |
+|---|---|---|---|
+| `/`, `/etc`, `/var`, `/var/lib` | `root:root` | `0755` | no group/other write |
+| `/etc/mucki-agent/` | `root:root` | `0755` | no group/other write |
+| `/etc/mucki-agent/config.yaml` | `root:root` | `0600` | `0600` |
+| `/etc/mucki-agent/secret` | `root:root` | `0600` | `0600` (`0400` is fine) |
+| `/etc/mucki-agent/policy.yaml` | `root:root` | `0644` | `0644` |
+| `/etc/mucki-agent/policies/` | `root:root` | `0755` | no group/other write |
+| `/etc/mucki-agent/policies/*.yaml` | `root:root` | `0644` | `0644` |
+| `/var/lib/mucki-agent/` | `root:root` | `0755` | no group/other write |
+| `/var/lib/mucki-agent/state/` | `root:root` | `0700` | `0700` |
+| `/var/lib/mucki-agent/wakeup/` | `root:33` | `0770` | (wakeup contract with the MuckiSafe containers, GID 33 = `www-data`) |
+| `/usr/local/bin/mucki-agent` | `root:root` | `0755` | no group/other write |
+
+#### What happens when a permission is wrong
+
+| Situation | Effect |
+|---|---|
+| config, secret, policy or a directory on their path too open at **start** | the agent exits with code `78`; systemd does **not** restart it (`RestartPreventExitStatus=78`) |
+| policy file or policy directory too open at **reload** (`systemctl reload`) | the reload is rejected and the previous policy stays active, the journal shows the error |
+| state directory not `0700` | the job journal or a manifest cannot be opened, the affected step fails |
+
+A stopped agent does not show up as an error of its own in the
+administration. Hook jobs stay queued until their phase deadline and then
+end as `timed_out`. In *Runs & jobs* this appears as
+**`pre_hook_failed – Agent pre hook ended with status timed_out`** (or the
+`post`/`finally` counterpart). If you see that, first check whether the
+agent runs at all:
+
+```bash
+systemctl status mucki-agent          # "status=78" means: unsafe or invalid installation
+journalctl -u mucki-agent -n 100 --no-pager
+```
+
+If the agent runs and has claimed the job, the hook command itself took
+longer than its deadline; this is not a permission problem.
+
+#### Checking and repairing the permissions
+
+Show owner, group, mode and link count of everything involved:
+
+```bash
+stat -c '%U:%G %a links=%h %F %n' \
+  / /etc /var /var/lib \
+  /etc/mucki-agent /etc/mucki-agent/* /etc/mucki-agent/policies/* \
+  /var/lib/mucki-agent /var/lib/mucki-agent/state /var/lib/mucki-agent/wakeup \
+  /usr/local/bin/mucki-agent
+```
+
+Restore the expected state:
+
+```bash
+sudo chown root:root /etc && sudo chmod 0755 /etc
+sudo chown -R root:root /etc/mucki-agent
+sudo chmod 0755 /etc/mucki-agent /etc/mucki-agent/policies
+sudo chmod 0600 /etc/mucki-agent/config.yaml /etc/mucki-agent/secret
+sudo chmod 0644 /etc/mucki-agent/policy.yaml
+sudo find /etc/mucki-agent/policies -maxdepth 1 -type f \
+  \( -name '*.yaml' -o -name '*.yml' \) -exec chmod 0644 {} +
+sudo chown root:root /var/lib/mucki-agent && sudo chmod 0755 /var/lib/mucki-agent
+sudo chown -R root:root /var/lib/mucki-agent/state
+sudo find /var/lib/mucki-agent/state -type d -exec chmod 0700 {} +
+
+sudo mucki-agent config validate --config /etc/mucki-agent/config.yaml
+sudo systemctl restart mucki-agent
+```
+
+Alternatively rerun `sudo ./install.sh` from the agent package: it resets
+all directories, the binary, the unit and the drop-in. It does **not**
+touch an existing `config.yaml` and never creates or fixes the `secret`, so
+the `chmod 0600` for both is still needed.
+
+If a hard link is reported (`link count is not 1`), find and remove the
+second name; `chmod` does not help:
+
+```bash
+sudo find / -xdev -samefile /etc/mucki-agent/config.yaml
+```
+
+> **Wrong permissions on `/etc` itself.** If `/etc` was changed recursively
+> by mistake (for example `chmod -R` or `chown -R`), the agent is only one
+> of the victims. Check at least `/etc/shadow` (`0640 root:shadow`),
+> `/etc/sudoers` and `/etc/sudoers.d/*` (`0440 root:root`) and
+> `/etc/ssh/ssh_host_*_key` (`0600 root:root`) before logging out of the
+> current root session.
+
 ### Applying a changed policy
 
 | You changed … | Do this |
@@ -894,6 +1012,13 @@ Error messages appear in the job result in the administration and in
 | `… refers to "foo", which is not defined …` | a policy entry references a missing alias | fix the referencing entry |
 | `section "x", alias "y" is already defined in …` | the same alias in two policy files | rename one of them or remove the duplicate |
 | `policy directory: …: writable by group or others` | policy directory has a too open mode | `chmod 0755 /etc/mucki-agent/policies` |
+| `pre_hook_failed – Agent pre hook ended with status timed_out` | agent not running (often exit `78` after a permission error) or hook slower than its deadline | `systemctl status mucki-agent`, see section 2 "File permissions in detail" |
+| `…: directory /etc: writable by group or others` (or `owned by a foreign user`) | a parent directory on the path is too open | `chown root:root` + `chmod 0755` on that directory |
+| `permissions 0644 exceed 0600` | config or secret readable by others | `chmod 0600 /etc/mucki-agent/config.yaml /etc/mucki-agent/secret` |
+| `must be owned by the user running the agent` / `must belong to group root` | config, secret or policy not `root:root` | `chown root:root <file>` |
+| `link count is not 1` | file has a second hard link | `find / -xdev -samefile <file>`, remove the other name |
+| `open … without following symlinks` | file or a directory on its path is a symlink | replace the symlink with the real file/directory |
+| `accessible by group or others (use mode 0700)` | state directory too open | `chmod 0700` on `/var/lib/mucki-agent/state` and its subdirectories |
 | `destination X: no such file or directory` | destination directory missing | `install -d -o 33 -g 33 -m 0750 <dir>` |
 | `create temporary output: read-only file system` | path/destination added without `install.sh` | `sudo ./install.sh` |
 | `source command exited with N stderr: …` | dump command failed; stderr shows why | run the argv by hand with `docker exec` |

@@ -1,0 +1,118 @@
+{% block muwa_agent_system_backup %}
+    <div class="muwa-agent-system-backup">
+        {% block muwa_agent_system_backup_card_status %}
+            <sw-card
+                position-identifier="muwa-agent-system-backup-status"
+                :title="$t('muwa-agent.systemBackup.title')"
+                :is-loading="isLoading"
+            >
+                <p>{{ $t('muwa-agent.systemBackup.description') }}</p>
+
+                <sw-alert
+                    v-if="state && !hostMounted"
+                    variant="warning"
+                    :title="$t('muwa-agent.systemBackup.hostNotMountedTitle')"
+                >
+                    {{ $t('muwa-agent.systemBackup.hostNotMountedText') }}
+                </sw-alert>
+
+                <sw-alert
+                    v-if="state && hostMounted && !status.repositoryMount"
+                    variant="warning"
+                    :title="$t('muwa-agent.systemBackup.repositoryMountTitle')"
+                >
+                    {{ $t('muwa-agent.systemBackup.repositoryMountText') }}
+                </sw-alert>
+
+                <sw-switch-field
+                    :value="enabled"
+                    :label="$t('muwa-agent.systemBackup.toggleLabel')"
+                    :disabled="!canManage || isToggling || !state || (!enabled && !hostMounted)"
+                    @update:value="onToggle"
+                />
+                <p class="muwa-agent-system-backup__hint">{{ $t('muwa-agent.systemBackup.switchHint') }}</p>
+
+                <ul
+                    v-if="state"
+                    class="muwa-agent-system-backup__status"
+                >
+                    <li>
+                        {{ $t('muwa-agent.systemBackup.statusHost') }}:
+                        {{ hostMounted ? $t('muwa-agent.systemBackup.statusMounted') : $t('muwa-agent.systemBackup.statusNotMounted') }}
+                    </li>
+                    <li>
+                        {{ $t('muwa-agent.systemBackup.statusCapability') }}:
+                        {{ status.capability ? $t('global.default.yes') : $t('global.default.no') }}
+                    </li>
+                    <li>
+                        {{ $t('muwa-agent.systemBackup.statusNoNewPrivileges') }}:
+                        {{ status.noNewPrivileges ? $t('global.default.yes') : $t('global.default.no') }}
+                    </li>
+                    <li>
+                        {{ $t('muwa-agent.systemBackup.statusRepositoryMount') }}:
+                        {{ status.repositoryMount ? $t('global.default.yes') : $t('global.default.no') }}
+                    </li>
+                </ul>
+
+                <sw-button
+                    size="small"
+                    :disabled="!canManage || isProbing"
+                    :is-loading="isProbing"
+                    @click="onProbe"
+                >
+                    {{ $t('muwa-agent.systemBackup.probeButton') }}
+                </sw-button>
+
+                <sw-alert
+                    v-if="probeResult"
+                    class="muwa-agent-system-backup__probe"
+                    :variant="probeResult.readable ? 'success' : 'warning'"
+                    :title="probeResult.readable ? $t('muwa-agent.systemBackup.probeReadable') : $t('muwa-agent.systemBackup.probeNotReadable')"
+                >
+                    {{ probeResult.message }}
+                </sw-alert>
+            </sw-card>
+        {% endblock %}
+
+        {% block muwa_agent_system_backup_sets %}
+            <muwa-agent-system-backup-set
+                v-for="card in setCards"
+                :key="card.key"
+                :set-key="card.setKey"
+                :host-path="card.hostPath"
+                :set="card.set"
+                :suggestion="card.suggestion"
+                :custom-pattern="state ? state.customPattern : null"
+                :facility-repositories="availableRepositories"
+                :can-manage="canManage"
+                @changed="onSetChanged"
+                @cancel="addingCustom = false"
+            />
+        {% endblock %}
+
+        {% block muwa_agent_system_backup_add %}
+            <div class="muwa-agent-system-backup__add">
+                <sw-button
+                    size="small"
+                    :disabled="!canManage || addingCustom || !state"
+                    @click="addingCustom = true"
+                >
+                    {{ $t('muwa-agent.systemBackup.addCustom') }}
+                </sw-button>
+            </div>
+        {% endblock %}
+
+        {% block muwa_agent_system_backup_restore %}
+            <sw-card
+                position-identifier="muwa-agent-system-backup-restore"
+                :title="$t('muwa-agent.systemBackup.restoreTitle')"
+            >
+                <p>{{ $t('muwa-agent.systemBackup.restoreHint') }}</p>
+                <p class="muwa-agent-system-backup__docs">
+                    {{ $t('muwa-agent.systemBackup.restoreDocs') }}
+                    <a href="https://github.com/muckiware/MuckiSafe/blob/main/docs/host-system-backup/README.md" target="_blank" rel="noopener">docs/host-system-backup/README.md</a>
+                </p>
+            </sw-card>
+        {% endblock %}
+    </div>
+{% endblock %}

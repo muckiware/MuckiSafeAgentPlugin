@@ -40,12 +40,12 @@ use MuckiSafeAgentPlugin\Service\Plugin\FacilityVersionRequirement;
  */
 final class FacilityDependencyGuardTest extends TestCase
 {
-    private const CONSTRAINT = '>=0.11.3 <1.0';
+    private const CONSTRAINT = '>=0.12.0 <1.0';
 
     public function testAssertFacilityActivePassesWithFacilityAtMinimumVersion(): void
     {
         $guard = $this->guard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.3', active: true, installed: true)
+            $this->facilityPlugin('v0.12.0', active: true, installed: true)
         ));
 
         $guard->assertFacilityActive();
@@ -56,7 +56,7 @@ final class FacilityDependencyGuardTest extends TestCase
     public function testAssertFacilityActivePassesWithNewerFacilityVersion(): void
     {
         $guard = $this->guard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.5', active: true, installed: true)
+            $this->facilityPlugin('v0.12.5', active: true, installed: true)
         ));
 
         $guard->assertFacilityActive();
@@ -94,7 +94,7 @@ final class FacilityDependencyGuardTest extends TestCase
     public function testAssertFacilityActiveRejectsNeverInstalledFacility(): void
     {
         $guard = $this->guard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.3', active: true, installed: false)
+            $this->facilityPlugin('v0.12.0', active: true, installed: false)
         ));
 
         try {
@@ -110,7 +110,7 @@ final class FacilityDependencyGuardTest extends TestCase
     public function testAssertFacilityActiveRejectsInactiveFacility(): void
     {
         $guard = $this->guard($this->pluginRepository(
-            $this->facilityPlugin('v0.11.3', active: false, installed: true)
+            $this->facilityPlugin('v0.12.0', active: false, installed: true)
         ));
 
         try {
@@ -132,7 +132,7 @@ final class FacilityDependencyGuardTest extends TestCase
 
         try {
             $guard->assertFacilityActive();
-            self::fail('MuckiFacilityPlugin below v0.11.3 must not pass the guard.');
+            self::fail('MuckiFacilityPlugin below v0.12.0 must not pass the guard.');
         } catch (FacilityDependencyException $exception) {
             self::assertSame(FacilityDependencyException::REASON_INCOMPATIBLE_VERSION, $exception->getReason());
             self::assertStringContainsString('v0.10.1', $exception->getMessage());

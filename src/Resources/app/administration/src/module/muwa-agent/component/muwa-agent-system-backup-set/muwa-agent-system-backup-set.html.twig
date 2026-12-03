@@ -1,0 +1,160 @@
+{% block muwa_agent_system_backup_set %}
+    <sw-card
+        class="muwa-agent-system-backup-set"
+        :position-identifier="'muwa-agent-system-backup-set-' + setKey"
+        :title="title"
+    >
+        {% block muwa_agent_system_backup_set_established %}
+            <template v-if="set">
+                <sw-alert
+                    v-if="set.repositoryMissing"
+                    variant="warning"
+                    :title="$t('muwa-agent.systemBackup.repositoryMissingTitle')"
+                >
+                    {{ $t('muwa-agent.systemBackup.repositoryMissingText') }}
+                </sw-alert>
+
+                <sw-alert
+                    v-if="set.incomplete"
+                    variant="warning"
+                    :title="$t('muwa-agent.systemBackup.incompleteTitle')"
+                >
+                    {{ $t('muwa-agent.systemBackup.incompleteText') }}
+                </sw-alert>
+
+                <dl class="muwa-agent-system-backup-set__facts">
+                    <dt>{{ $t('muwa-agent.systemBackup.hostPathLabel') }}</dt>
+                    <dd>{{ set.hostPath }}</dd>
+                    <dt>{{ $t('muwa-agent.systemBackup.repositoryLabel') }}</dt>
+                    <dd v-if="repositoryRoute && !set.repositoryMissing">
+                        <router-link :to="repositoryRoute">{{ set.repositoryName }}</router-link>
+                    </dd>
+                    <dd v-else>–</dd>
+                    <dt>{{ $t('muwa-agent.systemBackup.lastBackupLabel') }}</dt>
+                    <dd>{{ lastBackupText }}</dd>
+                </dl>
+
+                <div class="muwa-agent-system-backup-set__actions">
+                    <sw-button
+                        v-if="set?.incomplete"
+                        size="small"
+                        :disabled="!canManage || isWorking"
+                        :is-loading="isWorking"
+                        @click="onReapply"
+                    >
+                        {{ $t('muwa-agent.systemBackup.reapplyButton') }}
+                    </sw-button>
+                    <sw-button
+                        size="small"
+                        variant="danger"
+                        :disabled="!canManage || isWorking"
+                        @click="showReleaseModal = true"
+                    >
+                        {{ $t('muwa-agent.systemBackup.releaseButton') }}
+                    </sw-button>
+                </div>
+
+                <sw-modal
+                    v-if="showReleaseModal"
+                    :title="$t('muwa-agent.systemBackup.releaseTitle')"
+                    variant="small"
+                    @modal-close="showReleaseModal = false"
+                >
+                    <p>{{ $t('muwa-agent.systemBackup.releaseText', { path: set.hostPath }) }}</p>
+
+                    <template #modal-footer>
+                        <sw-button
+                            size="small"
+                            :disabled="isWorking"
+                            @click="showReleaseModal = false"
+                        >
+                            {{ $t('global.default.cancel') }}
+                        </sw-button>
+                        <sw-button
+                            size="small"
+                            variant="danger"
+                            :is-loading="isWorking"
+                            @click="onRelease"
+                        >
+                            {{ $t('muwa-agent.systemBackup.releaseConfirm') }}
+                        </sw-button>
+                    </template>
+                </sw-modal>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_system_backup_set_form %}
+            <template v-else>
+                <sw-text-field
+                    v-if="isCustom"
+                    v-model:value="form.hostPath"
+                    :label="$t('muwa-agent.systemBackup.hostPathLabel')"
+                    :placeholder="$t('muwa-agent.systemBackup.hostPathPlaceholder', { example: '/opt/foo' })"
+                    :disabled="!canManage"
+                />
+
+                <sw-radio-field
+                    v-model:value="form.mode"
+                    :options="modeOptions"
+                    :disabled="!canManage"
+                />
+
+                <sw-single-select
+                    v-if="isLinkMode"
+                    v-model:value="form.linkRepositoryId"
+                    :options="repositoryOptions"
+                    :label="$t('muwa-agent.systemBackup.linkRepositoryLabel')"
+                    :disabled="!canManage"
+                />
+
+                <template v-else>
+                    <sw-text-field
+                        :value="form.repositoryPath"
+                        :label="$t('muwa-agent.systemBackup.repositoryPathLabel')"
+                        :disabled="!canManage"
+                        @update:value="onRepositoryPath"
+                    />
+                    <sw-password-field
+                        v-model:value="form.password"
+                        :label="$t('muwa-agent.systemBackup.passwordLabel')"
+                        autocomplete="new-password"
+                        :disabled="!canManage"
+                    />
+                    <sw-password-field
+                        v-if="isNewMode"
+                        v-model:value="form.passwordRepeat"
+                        :label="$t('muwa-agent.systemBackup.passwordRepeatLabel')"
+                        autocomplete="new-password"
+                        :disabled="!canManage"
+                    />
+                    <sw-text-field
+                        :value="form.restorePath"
+                        :label="$t('muwa-agent.systemBackup.restorePathLabel')"
+                        :disabled="!canManage"
+                        @update:value="onRestorePath"
+                    />
+                </template>
+
+                <div class="muwa-agent-system-backup-set__actions">
+                    <sw-button
+                        size="small"
+                        variant="primary"
+                        :disabled="!canManage || !isComplete"
+                        :is-loading="isSaving"
+                        @click="onSetup"
+                    >
+                        {{ $t('muwa-agent.systemBackup.setupButton') }}
+                    </sw-button>
+                    <sw-button
+                        v-if="isCustom"
+                        size="small"
+                        :disabled="isSaving"
+                        @click="$emit('cancel')"
+                    >
+                        {{ $t('global.default.cancel') }}
+                    </sw-button>
+                </div>
+            </template>
+        {% endblock %}
+    </sw-card>
+{% endblock %}

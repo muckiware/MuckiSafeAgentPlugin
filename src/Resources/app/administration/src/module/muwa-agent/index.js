@@ -2,6 +2,7 @@ import './acl';
 import './extension/sw-admin-menu';
 import './menu';
 import MuwaAgentApiService from './service/muwa-agent-api.service';
+import MuwaAgentSystemBackupApiService from './service/muwa-agent-system-backup.api.service';
 
 import deDE from './snippet/de-DE.json';
 import enGB from './snippet/en-GB.json';
@@ -10,6 +11,12 @@ Shopware.Service().register('muwaAgentApiService', (container) => {
     const initContainer = Shopware.Application.getContainer('init');
 
     return new MuwaAgentApiService(initContainer.httpClient, container.loginService);
+});
+
+Shopware.Service().register('muwaAgentSystemBackupApiService', (container) => {
+    const initContainer = Shopware.Application.getContainer('init');
+
+    return new MuwaAgentSystemBackupApiService(initContainer.httpClient, container.loginService);
 });
 
 Shopware.Component.register('muwa-agent-index', () => import('./page/muwa-agent-index'));
@@ -21,6 +28,8 @@ Shopware.Component.register('muwa-agent-hook-modal', () => import('./component/m
 Shopware.Component.register('muwa-agent-run-list', () => import('./page/muwa-agent-run-list'));
 Shopware.Component.register('muwa-agent-run-modal', () => import('./component/muwa-agent-run-modal'));
 Shopware.Component.register('muwa-agent-rollback', () => import('./page/muwa-agent-rollback'));
+Shopware.Component.register('muwa-agent-system-backup', () => import('./page/muwa-agent-system-backup'));
+Shopware.Component.register('muwa-agent-system-backup-set', () => import('./component/muwa-agent-system-backup-set'));
 Shopware.Component.register('muwa-agent-provision-modal', () => import('./component/muwa-agent-provision-modal'));
 Shopware.Component.register('muwa-agent-secret-modal', () => import('./component/muwa-agent-secret-modal'));
 
@@ -76,6 +85,14 @@ Shopware.Module.register('muwa-agent', {
                 runs: {
                     component: 'muwa-agent-run-list',
                     path: 'runs',
+                    meta: {
+                        parentPath: 'sw.settings.index.plugins',
+                        privilege: 'muwa_agent.viewer',
+                    },
+                },
+                systemBackup: {
+                    component: 'muwa-agent-system-backup',
+                    path: 'system-backup',
                     meta: {
                         parentPath: 'sw.settings.index.plugins',
                         privilege: 'muwa_agent.viewer',
