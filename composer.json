@@ -29,7 +29,7 @@
 		"php" : "~8.3.0 || ~8.4.0 || ~8.5.0",
 		"ext-sodium": "*",
 		"shopware/core": "~6.6.10.14 || ~6.7.6",
-		"muckiware/facility-plugin": ">=0.12.0 <1.0"
+		"muckiware/facility-plugin": ">=0.12.1 <1.0"
 	},
 	"require-dev" : {
 		"ext-pcntl": "*",
