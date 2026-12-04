@@ -19,8 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Requires `muckiware/facility-plugin` `>=0.12.0 <1.0`.
-- The integration test harness defaults to Facility `v0.12.0`.
+- Requires `muckiware/facility-plugin` `>=0.12.2 <1.0`. Facility 0.12.2 fixes "Start backup" doing
+  nothing for repositories without exclude patterns, which includes linked and taken-over system backups.
+- The integration test harness takes Facility from Packagist (newest release matching the
+  requirement) unless `MUWA_TEST_FACILITY_REF` names a git ref.
 
 ## [0.4.0] - 2026-12-01
 
