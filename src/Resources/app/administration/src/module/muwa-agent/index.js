@@ -30,6 +30,8 @@ Shopware.Component.register('muwa-agent-run-modal', () => import('./component/mu
 Shopware.Component.register('muwa-agent-rollback', () => import('./page/muwa-agent-rollback'));
 Shopware.Component.register('muwa-agent-system-backup', () => import('./page/muwa-agent-system-backup'));
 Shopware.Component.register('muwa-agent-system-backup-set', () => import('./component/muwa-agent-system-backup-set'));
+Shopware.Component.extend('muwa-agent-path-field', 'muwa-backup-repository-path-field', () => import('./component/muwa-agent-path-field'));
+Shopware.Component.extend('muwa-agent-host-path-field', 'muwa-backup-repository-path-field', () => import('./component/muwa-agent-host-path-field'));
 Shopware.Component.register('muwa-agent-provision-modal', () => import('./component/muwa-agent-provision-modal'));
 Shopware.Component.register('muwa-agent-secret-modal', () => import('./component/muwa-agent-secret-modal'));
 

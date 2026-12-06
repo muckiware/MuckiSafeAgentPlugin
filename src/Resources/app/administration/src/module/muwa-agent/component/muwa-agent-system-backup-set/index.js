@@ -1,6 +1,7 @@
 import template from './muwa-agent-system-backup-set.html.twig';
 import './muwa-agent-system-backup-set.scss';
 import { systemBackupErrorMessage } from '../../helper/system-backup-error';
+import { isHostRoot, isRootOrUnderHost } from '../../helper/system-backup-path';
 
 const { Mixin } = Shopware;
 
@@ -121,7 +122,7 @@ export default {
         },
 
         isComplete() {
-            if (this.isCustom && this.form.hostPath.trim() === '') {
+            if (this.isCustom && (this.form.hostPath.trim() === '' || isHostRoot(this.form.hostPath))) {
                 return false;
             }
             if (this.isLinkMode) {
@@ -130,6 +131,8 @@ export default {
 
             return this.form.repositoryPath.trim() !== ''
                 && this.form.restorePath.trim() !== ''
+                && !isRootOrUnderHost(this.form.repositoryPath)
+                && !isRootOrUnderHost(this.form.restorePath)
                 && this.form.password !== ''
                 && !this.passwordMismatch;
         },

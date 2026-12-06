@@ -230,6 +230,35 @@ final class SystemBackupControllerTest extends TestCase
         self::assertSame(['readable', 'exitCode', 'message'], array_keys($body));
     }
 
+    public function testHostDirectoriesRequiresSystemBackupPrivilege(): void
+    {
+        $browser = $this->browserWithPermissions(['muwa_agent.viewer']);
+        $browser->jsonRequest('POST', self::BASE . '/host-directories', ['path' => '/']);
+
+        self::assertContains($browser->getResponse()->getStatusCode(), [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN]);
+    }
+
+    public function testHostDirectoriesRejectsInvalidInput(): void
+    {
+        $browser = $this->browserWithPermissions(['muwa_agent.system_backup']);
+        $browser->jsonRequest('POST', self::BASE . '/host-directories', ['path' => ['/etc']]);
+
+        self::assertSame('MUWA_AGENT_SYSTEM_BACKUP_INVALID_INPUT', $this->json($browser, Response::HTTP_BAD_REQUEST)['errors'][0]['code']);
+    }
+
+    public function testHostDirectoriesAnswersListingOrHostNotMounted(): void
+    {
+        $browser = $this->browserWithPermissions(['muwa_agent.system_backup']);
+        $browser->jsonRequest('POST', self::BASE . '/host-directories', ['path' => '/etc']);
+
+        if (!is_dir('/host')) {
+            self::assertSame('MUWA_AGENT_SYSTEM_BACKUP_HOST_NOT_MOUNTED', $this->json($browser, Response::HTTP_BAD_REQUEST)['errors'][0]['code']);
+
+            return;
+        }
+        self::assertSame(['path', 'parent', 'directories', 'truncated'], array_keys($this->json($browser, Response::HTTP_OK)));
+    }
+
     public function testEveryRouteAnswers503WhenFacilityIsUnavailable(): void
     {
         $plugins = $this->createStub(EntityRepository::class);
@@ -242,6 +271,7 @@ final class SystemBackupControllerTest extends TestCase
         $responses = [
             $controller->state($context),
             $controller->probe($context),
+            $controller->hostDirectories(new \Symfony\Component\HttpFoundation\Request()),
             $controller->release(Uuid::randomHex(), $context),
         ];
         foreach ($responses as $response) {

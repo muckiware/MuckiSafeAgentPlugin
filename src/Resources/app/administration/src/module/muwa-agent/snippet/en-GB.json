@@ -325,6 +325,10 @@
       "modeLink": "Link to Facility repository",
       "hostPathLabel": "Host path",
       "hostPathPlaceholder": "e.g. {example}",
+      "pathField": {
+        "hostRoot": "The root directory / cannot be backed up. Please choose a subfolder.",
+        "rootOrUnderHost": "The path must be neither / nor below /host."
+      },
       "repositoryPathLabel": "Repository path",
       "passwordLabel": "Password",
       "passwordRepeatLabel": "Repeat password",

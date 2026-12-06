@@ -95,6 +95,7 @@
         <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupStatus" public="true">
             <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupHostBrowser"/>
         <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface" on-invalid="null"/>
             <argument>/host/etc</argument>
@@ -249,6 +250,7 @@
                 <argument key="provisioner" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner"/>
                 <argument key="toggle" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupToggle"/>
                 <argument key="probe" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe"/>
+                <argument key="hostBrowser" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupHostBrowser"/>
                 <argument key="systemBackups" type="service" id="muwa_agent_system_backup.repository"/>
                 <argument key="repositories" type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
                 <argument key="stats" type="service" id="muwa_backup_repository_stats.repository" on-invalid="null"/>

@@ -325,6 +325,10 @@
       "modeLink": "Mit Facility-Repository verknüpfen",
       "hostPathLabel": "Host-Pfad",
       "hostPathPlaceholder": "z. B. {example}",
+      "pathField": {
+        "hostRoot": "Das Wurzelverzeichnis / kann nicht gesichert werden. Bitte einen Unterordner wählen.",
+        "rootOrUnderHost": "Der Pfad darf weder / sein noch unter /host liegen."
+      },
       "repositoryPathLabel": "Repository-Pfad",
       "passwordLabel": "Passwort",
       "passwordRepeatLabel": "Passwort wiederholen",
