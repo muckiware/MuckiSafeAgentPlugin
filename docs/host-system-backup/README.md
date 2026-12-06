@@ -4,6 +4,8 @@ Die vollständige Anleitung (Compose, Capability, Einrichtung, Restore, Sicherhe
 **einer** Stelle: [MuckiSafe-Anleitung](https://github.com/muckiware/MuckiSafe/blob/main/docs/host-system-backup/README.md). Diese Seite
 fasst nur die Plugin-Seite zusammen.
 
+Schritt-für-Schritt-Anleitung für `/etc` (Englisch): [setup-etc.md](setup-etc.md).
+
 ## Tab "Mucki Agent > Systemsicherung"
 
 - Drei Modi je Quelle (`/etc`, `/var`, weitere Pfade): **neu** (Repository wird angelegt),
