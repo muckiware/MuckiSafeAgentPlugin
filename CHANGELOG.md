@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- System backup: folder browser on every path field of the setup form. Repository and restore
+  path reuse the Facility path field (container view); the custom host path browses the host
+  mount in host view (`/etc` instead of `/host/etc`) via the new route
+  `POST /api/_action/muwa/agent/system-backup/host-directories` (privilege
+  `muwa_agent.system_backup`, read-only, confined to `/host`; symlinks resolving outside the host
+  mount are listed but not browsable).
+- Users with only `muwa_agent.system_backup` may use the Facility folder browser on these fields
+  (the role already bundles `muwa_backup_repository:update`, which the Facility route checks).
+- The path fields block what the server rejects: `/` as host path, and `/` or anything at or
+  below `/host` as repository or restore path. They show a warning, refuse "Choose folder" and
+  keep "Set up" disabled.
+- Step-by-step guide for backing up the host's `/etc`: `docs/host-system-backup/setup-etc.md`.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
