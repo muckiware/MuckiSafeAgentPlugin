@@ -1,0 +1,15 @@
+{
+  "shortName": "paperless",
+  "name": "Paperless-ngx",
+  "values": {
+    "healthUrl": "http://127.0.0.1:8091/",
+    "allowedIpRanges": ["127.0.0.0/8"],
+    "folders": {
+      "data": {"path": "/data/dokumente/data"},
+      "media": {"path": "/data/dokumente/media"},
+      "export": {"path": "/data/dokumente/export"},
+      "consume": {"path": "/data/dokumente/consume"}
+    }
+  },
+  "options": {}
+}

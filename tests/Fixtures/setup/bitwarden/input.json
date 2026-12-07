@@ -1,0 +1,11 @@
+{
+  "shortName": "bitwarden",
+  "name": "Bitwarden",
+  "values": {
+    "appContainer": "bitwarden-mssql",
+    "folders": {
+      "install": {"path": "/opt/bitwarden"}
+    }
+  },
+  "options": {"defaultTimeoutSeconds": 600}
+}

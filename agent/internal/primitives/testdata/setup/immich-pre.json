@@ -1,0 +1,60 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "file.write-pipeline",
+            "sourceCommandAlias": "immich-db-dump",
+            "destinationAlias": "immich-db-dumps",
+            "transforms": [
+                "gzip"
+            ],
+            "nameFromRunId": true
+        },
+        {
+            "primitive": "file.retention",
+            "pathAlias": "immich-upload",
+            "manifestAlias": "immich-db-dumps",
+            "keep": 10
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "immich-upload",
+            "principalAlias": "immich-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "immich-thumbs",
+            "principalAlias": "immich-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "immich-video",
+            "principalAlias": "immich-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "immich-profile",
+            "principalAlias": "immich-reader"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "immich-upload-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "immich-thumbs-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "immich-video-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "immich-profile-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "immich-db-dump-readable"
+        }
+    ]
+}

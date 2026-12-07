@@ -28,6 +28,23 @@
         <template #content>
             {% block muwa_agent_action_detail_content %}
                 <sw-card-view>
+                    {% block muwa_agent_action_detail_managed_hint %}
+                        <sw-alert
+                            v-if="managingSetup"
+                            variant="info"
+                            class="muwa-agent-action-detail__managed"
+                        >
+                            <router-link
+                                v-if="canEdit"
+                                :to="{ name: 'muwa.agent.setup.wizard', params: { id: managingSetup.id } }"
+                            >
+                                {{ $t('muwa-agent.setup.managedBy', { name: managingSetup.name }) }}
+                            </router-link>
+                            <span v-else>{{ $t('muwa-agent.setup.managedBy', { name: managingSetup.name }) }}</span>
+                            {{ $t('muwa-agent.setup.managedWarning') }}
+                        </sw-alert>
+                    {% endblock %}
+
                     {% block muwa_agent_action_detail_general %}
                         <sw-card
                             position-identifier="muwaAgentActionGeneral"

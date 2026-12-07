@@ -1,0 +1,47 @@
+{
+  "label": "Jellyfin",
+  "description": "systemd-Dienst wird während der Sicherung gestoppt, Daten- und Konfigurationsordner, Health-Check nach dem Start.",
+  "blueprint": {
+    "version": 1,
+    "runtime": {
+      "kind": "systemd",
+      "stopDuringBackup": true,
+      "defaultUnit": "jellyfin.service"
+    },
+    "database": {
+      "engine": "none"
+    },
+    "folders": [
+      {
+        "key": "data",
+        "label": "Daten",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [
+          ".",
+          "data",
+          "data/jellyfin.db"
+        ],
+        "largeTree": false
+      },
+      {
+        "key": "config",
+        "label": "Konfiguration",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [
+          "."
+        ],
+        "largeTree": false
+      }
+    ],
+    "foldersExtendable": false,
+    "healthCheck": {
+      "phase": "finally",
+      "defaultPath": "/System/Info/Public",
+      "expectedStatuses": [
+        200
+      ]
+    }
+  }
+}

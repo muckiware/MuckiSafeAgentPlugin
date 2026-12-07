@@ -1,0 +1,18 @@
+// Template toolbar: import dropzone centered and wide, "new template" button on the right.
+.muwa-agent-setup-list .muwa-agent-toolbar.muwa-agent-setup-list__template-toolbar {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 560px) 1fr;
+    align-items: start;
+    gap: 16px;
+
+    > .sw-file-input {
+        grid-column: 2;
+        width: 100%;
+    }
+
+    > :not(.sw-file-input) {
+        grid-column: 3;
+        grid-row: 1;
+        justify-self: end;
+    }
+}

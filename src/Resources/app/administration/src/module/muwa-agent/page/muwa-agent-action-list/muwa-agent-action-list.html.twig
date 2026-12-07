@@ -14,6 +14,17 @@
                 >
                     {{ $t('muwa-agent.action.createButton') }}
                 </sw-button>
+                <sw-button
+                    v-tooltip="{
+                        message: $t('sw-privileges.tooltip.warning'),
+                        disabled: canEdit,
+                        showOnDisabledElements: true
+                    }"
+                    :disabled="!canEdit"
+                    @click="$router.push({ name: 'muwa.agent.setup.wizard' })"
+                >
+                    {{ $t('muwa-agent.setup.wizardButton') }}
+                </sw-button>
             </div>
         {% endblock %}
 

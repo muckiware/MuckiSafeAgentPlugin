@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Setup wizard: admin tab "Mucki Agent > Setups" (setups and templates). The wizard guides from a
+  template (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx, database folders, or your own)
+  to the generated host policy YAML, the matching actions and, optionally, the repository hooks.
+  New tables `muwa_agent_setup` and `muwa_agent_setup_template`, API
+  `/api/_action/muwa/agent/setup` (preview, save, delete, policy download, template CRUD,
+  export/import, blueprint validation), the template builder and the notice on the action detail
+  page "managed by setup X".
+- Reopening a setup shows a line diff of the generated YAML against the stored state and tells
+  whether `install.sh` must be rerun (paths or destinations changed) or a reload is enough.
+  Deselected steps (for example the health check) deactivate their action and remove their hook;
+  actions are never deleted.
 - System backup: folder browser on every path field of the setup form. Repository and restore
   path reuse the Facility path field (container view); the custom host path browses the host
   mount in host view (`/etc` instead of `/host/etc`) via the new route

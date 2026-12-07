@@ -1,0 +1,246 @@
+{% block muwa_agent_setup_list %}
+    <div class="muwa-agent-setup-list">
+        {% block muwa_agent_setup_list_toolbar %}
+            <div class="muwa-agent-toolbar">
+                <sw-button
+                    v-tooltip="{
+                        message: $t('sw-privileges.tooltip.warning'),
+                        disabled: canEdit,
+                        showOnDisabledElements: true
+                    }"
+                    variant="primary"
+                    :disabled="!canEdit"
+                    @click="onNewSetup"
+                >
+                    {{ $t('muwa-agent.setup.wizardButton') }}
+                </sw-button>
+            </div>
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_setups %}
+            <sw-card
+                class="muwa-agent-list-card"
+                position-identifier="muwaAgentSetupList"
+                :title="$t('muwa-agent.setup.setupsTitle')"
+                :is-loading="isLoading"
+            >
+                <sw-data-grid
+                    v-if="setups.length > 0"
+                    :data-source="setups"
+                    :columns="setupColumns"
+                    :show-selection="false"
+                    :show-actions="true"
+                    :plain-appearance="true"
+                >
+                    <template #column-templateId="{ item }">
+                        {{ templateLabel(item) }}
+                    </template>
+
+                    <template #column-agentHostId="{ item }">
+                        {{ agentName(item) }}
+                    </template>
+
+                    <template #column-updatedAt="{ item }">
+                        {{ $d(new Date(item.updatedAt || item.createdAt), 'long') }}
+                    </template>
+
+                    <template #actions="{ item }">
+                        <sw-context-menu-item
+                            :disabled="!canEdit"
+                            @click="onOpenSetup(item)"
+                        >
+                            {{ $t('muwa-agent.setup.openAction') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item @click="onDownloadPolicy(item)">
+                            {{ $t('muwa-agent.setup.yamlAction') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            variant="danger"
+                            :disabled="!canEdit"
+                            @click="deleteSetup = item"
+                        >
+                            {{ $t('muwa-agent.setup.deleteAction') }}
+                        </sw-context-menu-item>
+                    </template>
+                </sw-data-grid>
+
+                <p v-else-if="!isLoading">
+                    {{ $t('muwa-agent.setup.setupsEmpty') }}
+                </p>
+            </sw-card>
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_templates %}
+            <sw-card
+                class="muwa-agent-list-card"
+                position-identifier="muwaAgentSetupTemplateList"
+                :title="$t('muwa-agent.setup.templatesTitle')"
+                :is-loading="isLoading"
+            >
+                <div class="muwa-agent-toolbar muwa-agent-setup-list__template-toolbar">
+                    <sw-button
+                        size="small"
+                        :disabled="!canEdit"
+                        @click="onNewTemplate"
+                    >
+                        {{ $t('muwa-agent.setup.newTemplateButton') }}
+                    </sw-button>
+                    <sw-file-input
+                        v-model:value="importFile"
+                        accept=".json,application/json"
+                        :label="$t('muwa-agent.setup.importLabel')"
+                        :disabled="!canEdit || isBusy"
+                        @update:value="onImportFile"
+                    />
+                </div>
+
+                <sw-data-grid
+                    v-if="templates.length > 0"
+                    :data-source="templates"
+                    :columns="templateColumns"
+                    :show-selection="false"
+                    :show-actions="true"
+                    :plain-appearance="true"
+                >
+                    <template #column-builtIn="{ item }">
+                        {{ item.builtIn ? $t('muwa-agent.setup.builtInYes') : $t('muwa-agent.setup.builtInNo') }}
+                    </template>
+
+                    <template #actions="{ item }">
+                        <sw-context-menu-item
+                            :disabled="!canEdit"
+                            @click="onStartTemplate(item)"
+                        >
+                            {{ $t('muwa-agent.setup.startAction') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            :disabled="!canEdit"
+                            @click="onDuplicateTemplate(item)"
+                        >
+                            {{ $t('muwa-agent.setup.duplicateAction') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            v-if="!item.builtIn"
+                            :disabled="!canEdit"
+                            @click="onEditTemplate(item)"
+                        >
+                            {{ $t('muwa-agent.setup.editAction') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item @click="onExportTemplate(item)">
+                            {{ $t('muwa-agent.setup.exportAction') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            v-if="!item.builtIn"
+                            variant="danger"
+                            :disabled="!canEdit"
+                            @click="deleteTemplate = item"
+                        >
+                            {{ $t('muwa-agent.setup.deleteAction') }}
+                        </sw-context-menu-item>
+                    </template>
+                </sw-data-grid>
+            </sw-card>
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_delete_setup_modal %}
+            <sw-modal
+                v-if="deleteSetup"
+                :title="$t('muwa-agent.setup.deleteConfirmTitle')"
+                variant="small"
+                @modal-close="deleteSetup = null"
+            >
+                <p>{{ $t('muwa-agent.setup.deleteConfirmText', { name: deleteSetup.name }) }}</p>
+                <p>{{ $t('muwa-agent.setup.deleteHostHint') }}</p>
+                <pre class="muwa-agent-setup-list__command">{{ removeCommand }}
+sudo ./install.sh</pre>
+
+                <template #modal-footer>
+                    <sw-button
+                        size="small"
+                        :disabled="isBusy"
+                        @click="deleteSetup = null"
+                    >
+                        {{ $t('global.default.cancel') }}
+                    </sw-button>
+                    <sw-button
+                        size="small"
+                        variant="danger"
+                        :disabled="!canEdit"
+                        :is-loading="isBusy"
+                        @click="onConfirmDeleteSetup"
+                    >
+                        {{ $t('muwa-agent.setup.deleteAction') }}
+                    </sw-button>
+                </template>
+            </sw-modal>
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_delete_template_modal %}
+            <sw-modal
+                v-if="deleteTemplate"
+                :title="$t('muwa-agent.setup.templateDeleteConfirmTitle')"
+                variant="small"
+                @modal-close="deleteTemplate = null"
+            >
+                <p>{{ $t('muwa-agent.setup.templateDeleteConfirmText', { name: deleteTemplate.label }) }}</p>
+
+                <template #modal-footer>
+                    <sw-button
+                        size="small"
+                        :disabled="isBusy"
+                        @click="deleteTemplate = null"
+                    >
+                        {{ $t('global.default.cancel') }}
+                    </sw-button>
+                    <sw-button
+                        size="small"
+                        variant="danger"
+                        :disabled="!canEdit"
+                        :is-loading="isBusy"
+                        @click="onConfirmDeleteTemplate"
+                    >
+                        {{ $t('muwa-agent.setup.deleteAction') }}
+                    </sw-button>
+                </template>
+            </sw-modal>
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_duplicate_modal %}
+            <sw-modal
+                v-if="duplicateSource"
+                :title="$t('muwa-agent.setup.duplicateTitle')"
+                variant="small"
+                @modal-close="duplicateSource = null"
+            >
+                <p>{{ $t('muwa-agent.setup.duplicateHint') }}</p>
+                <sw-text-field
+                    v-model:value="duplicateForm.technicalName"
+                    :label="$t('muwa-agent.setup.technicalNameLabel')"
+                />
+                <sw-text-field
+                    v-model:value="duplicateForm.label"
+                    :label="$t('muwa-agent.setup.templateNameLabel')"
+                />
+
+                <template #modal-footer>
+                    <sw-button
+                        size="small"
+                        :disabled="isBusy"
+                        @click="duplicateSource = null"
+                    >
+                        {{ $t('global.default.cancel') }}
+                    </sw-button>
+                    <sw-button
+                        size="small"
+                        variant="primary"
+                        :disabled="!canEdit || !isDuplicateValid"
+                        :is-loading="isBusy"
+                        @click="onConfirmDuplicate"
+                    >
+                        {{ $t('muwa-agent.setup.duplicateAction') }}
+                    </sw-button>
+                </template>
+            </sw-modal>
+        {% endblock %}
+    </div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "service.wait-http",
+            "endpointAlias": "nextcloud-health",
+            "expectedStatuses": [
+                200
+            ]
+        }
+    ]
+}

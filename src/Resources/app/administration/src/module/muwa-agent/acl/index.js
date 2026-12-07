@@ -20,6 +20,8 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_agent_repository_hook:read',
                 'muwa_agent_backup_run:read',
                 'muwa_agent_job:read',
+                'muwa_agent_setup:read',
+                'muwa_agent_setup_template:read',
                 // Facility repositories are read through the Facility entity (name and legacy hook types).
                 'muwa_backup_repository:read',
             ],

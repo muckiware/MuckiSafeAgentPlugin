@@ -1,0 +1,24 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "docker.container.exec",
+            "containerAlias": "bitwarden-app",
+            "commandAlias": "bitwarden-backup",
+            "arguments": {}
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "bitwarden-install",
+            "principalAlias": "bitwarden-reader"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "bitwarden-install-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "bitwarden-backup-output"
+        }
+    ]
+}

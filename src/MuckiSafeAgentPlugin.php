@@ -20,6 +20,7 @@ use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
 use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
 use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
 use MuckiSafeAgentPlugin\Migration\Migration1796298149CreateSystemBackup;
+use MuckiSafeAgentPlugin\Migration\Migration1796400000CreateSetup;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
 
 /**
@@ -39,7 +40,12 @@ class MuckiSafeAgentPlugin extends Plugin
 
         $connection = $this->service(Connection::class);
 
+        // Setup tables first: muwa_agent_setup references muwa_agent_host and the template table.
         $tables = array_merge(
+            [
+                Migration1796400000CreateSetup::SETUP_TABLE,
+                Migration1796400000CreateSetup::TEMPLATE_TABLE,
+            ],
             Migration1795132800CreateAgentSchema::TABLES,
             [
                 Migration1795305600CreateSecretState::TABLE_NAME,

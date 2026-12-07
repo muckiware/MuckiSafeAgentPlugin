@@ -1,0 +1,150 @@
+// Styles of the setup wizard page and its step components (values, result, hooks).
+.muwa-agent-setup-wizard {
+    &__steps {
+        margin-bottom: 32px;
+    }
+
+    &__hint {
+        margin: -8px 0 20px;
+        color: var(--color-darkgray-200, #52667a);
+        font-size: 13px;
+    }
+
+    &__tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 16px;
+    }
+
+    &__tile {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 16px;
+        border: 1px solid var(--color-gray-300, #d1d9e0);
+        border-radius: 6px;
+        background: var(--color-white, #fff);
+        text-align: left;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            border-color: var(--color-shopware-brand-500, #189eff);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        span {
+            color: var(--color-darkgray-200, #52667a);
+            font-size: 13px;
+        }
+
+        &--own {
+            border-style: dashed;
+        }
+    }
+
+    &__navigation {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 24px;
+    }
+}
+
+.muwa-agent-setup-values,
+.muwa-agent-setup-result,
+.muwa-agent-setup-hooks {
+    &__hint {
+        margin: -8px 0 20px;
+        color: var(--color-darkgray-200, #52667a);
+        font-size: 13px;
+    }
+
+    // Checkboxes have no bottom margin of their own, so the negative top
+    // margin of the default hint would pull the text into the label.
+    &__hint--after-checkbox {
+        margin-top: 8px;
+    }
+
+    &__error {
+        margin: -12px 0 20px;
+        color: var(--color-crimson-500, #de294c);
+        font-size: 12px;
+    }
+
+    &__section {
+        margin: 24px 0 12px;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    &__row {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+
+        > * {
+            flex: 1;
+        }
+
+        > .sw-button {
+            flex: 0 0 auto;
+            margin-top: 26px;
+        }
+    }
+}
+
+.muwa-agent-setup-result {
+    &__yaml,
+    &__commands {
+        overflow-x: auto;
+        margin: 0 0 16px;
+        padding: 12px;
+        border-radius: 4px;
+        background: var(--color-gray-100, #f0f2f5);
+        font-family: monospace;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    &__line {
+        display: block;
+        min-height: 1.5em;
+        white-space: pre;
+
+        &--added {
+            background: #d9f5e3;
+        }
+
+        &--removed {
+            background: #fbe0e5;
+            text-decoration: line-through;
+        }
+    }
+
+    &__block-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 4px;
+    }
+
+    &__actions {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+}
+
+.muwa-agent-setup-hooks {
+    &__phases {
+        margin: 0 0 16px 20px;
+
+        li {
+            margin-bottom: 4px;
+        }
+    }
+}
