@@ -211,10 +211,11 @@ final class PolicyRules
         }
         $packed = '';
         foreach (explode('.', $text) as $octet) {
-            if ((int) $octet > 255) {
+            $value = (int) $octet;
+            if ($value < 0 || $value > 255) {
                 return null;
             }
-            $packed .= chr((int) $octet);
+            $packed .= chr($value);
         }
 
         return $packed;
