@@ -17,6 +17,7 @@ use MuckiSafeAgentPlugin\Core\Defaults as PluginDefaults;
 use MuckiSafeAgentPlugin\Exception\MissingPrivilegeException;
 use MuckiSafeAgentPlugin\Exception\SystemBackupException;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
+use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupHostBrowser;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupSetupRequest;
@@ -55,6 +56,7 @@ final class SystemBackupController
     public const SERVICE_PROVISIONER = 'provisioner';
     public const SERVICE_TOGGLE = 'toggle';
     public const SERVICE_PROBE = 'probe';
+    public const SERVICE_HOST_BROWSER = 'hostBrowser';
     public const SERVICE_SYSTEM_BACKUPS = 'systemBackups';
     public const SERVICE_REPOSITORIES = 'repositories';
     public const SERVICE_STATS = 'stats';
@@ -126,6 +128,20 @@ final class SystemBackupController
     public function probe(Context $context): JsonResponse
     {
         return $this->handle(fn (): JsonResponse => $this->noStore($this->service(self::SERVICE_PROBE, SystemBackupProbe::class)->run()));
+    }
+
+    /** Folder browser for the custom host path; paths in the host view (without /host). */
+    #[Route(path: self::BASE . '/host-directories', name: 'api.action.muwa.agent.system_backup.host_directories', defaults: [PlatformRequest::ATTRIBUTE_ACL => [self::PRIVILEGE]], methods: ['POST'])]
+    public function hostDirectories(Request $request): JsonResponse
+    {
+        return $this->handle(function () use ($request): JsonResponse {
+            $path = $this->payload($request)['path'] ?? null;
+            if ($path !== null && !\is_string($path)) {
+                throw new SystemBackupException(SystemBackupException::INVALID_INPUT, 'Field "path" must be a string.');
+            }
+
+            return $this->noStore($this->service(self::SERVICE_HOST_BROWSER, SystemBackupHostBrowser::class)->listDirectories($path));
+        });
     }
 
     #[Route(path: self::BASE . '/{id}/reapply', name: 'api.action.muwa.agent.system_backup.reapply', defaults: [PlatformRequest::ATTRIBUTE_ACL => [self::PRIVILEGE]], methods: ['POST'])]

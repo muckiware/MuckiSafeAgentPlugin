@@ -1,0 +1,182 @@
+{% block muwa_agent_setup_values %}
+    <div class="muwa-agent-setup-values">
+        {% block muwa_agent_setup_values_same_host %}
+            <sw-checkbox-field
+                v-model:value="values.sameHost"
+                :label="$t('muwa-agent.setup.values.sameHostLabel')"
+                :disabled="disabled"
+            />
+            <p class="muwa-agent-setup-values__hint muwa-agent-setup-values__hint--after-checkbox">{{ $t('muwa-agent.setup.values.sameHostHint') }}</p>
+            <p
+                v-if="missingBrowserPrivilege"
+                class="muwa-agent-setup-values__hint"
+            >
+                {{ $t('muwa-agent.setup.values.browserPrivilegeHint') }}
+            </p>
+        {% endblock %}
+
+        {% block muwa_agent_setup_values_text %}
+            <template
+                v-for="entry in textFields"
+                :key="entry.key"
+            >
+                <sw-text-field
+                    v-model:value="values[entry.key]"
+                    :label="$t(entry.label)"
+                    :error="errorFor(`values.${entry.key}`)"
+                    :disabled="disabled"
+                    required
+                />
+                <p
+                    v-if="entry.hint"
+                    class="muwa-agent-setup-values__hint"
+                >
+                    {{ $t(entry.hint) }}
+                    <code v-if="entry.docker">{{ dockerCommand }}</code>
+                </p>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_values_paths %}
+            <h3 class="muwa-agent-setup-values__section">{{ $t('muwa-agent.setup.values.pathsTitle') }}</h3>
+            <p class="muwa-agent-setup-values__hint">{{ $t('muwa-agent.setup.values.pathsHint') }}</p>
+            <div
+                v-for="entry in pathFields"
+                :key="entry.field"
+                class="muwa-agent-setup-values__row"
+            >
+                <div>
+                    <muwa-agent-host-path-field
+                        v-if="useHostBrowser"
+                        v-model:value="entry.target[entry.prop]"
+                        :label="entry.label"
+                        :disabled="disabled"
+                    />
+                    <sw-text-field
+                        v-else
+                        v-model:value="entry.target[entry.prop]"
+                        :label="entry.label"
+                        :placeholder="$t('muwa-agent.setup.values.pathPlaceholder', { example: '/srv/app/data' })"
+                        :error="errorFor(entry.field)"
+                        :disabled="disabled"
+                    />
+                    <p
+                        v-if="useHostBrowser && errorFor(entry.field)"
+                        class="muwa-agent-setup-values__error"
+                    >
+                        {{ errorFor(entry.field).detail }}
+                    </p>
+                </div>
+                <sw-button
+                    v-if="entry.removable"
+                    size="small"
+                    variant="danger"
+                    :disabled="disabled"
+                    @click="$emit('remove-folder', entry.folderKey)"
+                >
+                    {{ $t('muwa-agent.setup.values.removeFolder') }}
+                </sw-button>
+            </div>
+        {% endblock %}
+
+        {% block muwa_agent_setup_values_add_folder %}
+            <template v-if="blueprint.foldersExtendable">
+                <h3 class="muwa-agent-setup-values__section">{{ $t('muwa-agent.setup.values.addFolderTitle') }}</h3>
+                <div class="muwa-agent-setup-values__row">
+                    <sw-text-field
+                        v-model:value="newFolder.key"
+                        :label="$t('muwa-agent.setup.values.folderKeyLabel')"
+                        maxlength="12"
+                        :disabled="disabled"
+                    />
+                    <sw-text-field
+                        v-model:value="newFolder.label"
+                        :label="$t('muwa-agent.setup.values.folderNameLabel')"
+                        maxlength="255"
+                        :disabled="disabled"
+                    />
+                    <sw-text-field
+                        v-model:value="newFolder.path"
+                        :label="$t('muwa-agent.setup.values.folderPathLabel')"
+                        :disabled="disabled"
+                    />
+                    <sw-button
+                        size="small"
+                        :disabled="disabled"
+                        @click="onAddFolder"
+                    >
+                        {{ $t('muwa-agent.setup.values.addFolder') }}
+                    </sw-button>
+                </div>
+                <p class="muwa-agent-setup-values__hint">{{ $t('muwa-agent.setup.values.folderKeyHint') }}</p>
+                <p
+                    v-if="newFolderError"
+                    class="muwa-agent-setup-values__error"
+                >
+                    {{ newFolderError }}
+                </p>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_values_health %}
+            <template v-if="showHealthCheckSwitch">
+                <h3 class="muwa-agent-setup-values__section">{{ $t('muwa-agent.setup.values.healthTitle') }}</h3>
+                <sw-switch-field
+                    :value="useHealthCheck"
+                    :label="$t('muwa-agent.setup.values.useHealthCheckLabel')"
+                    :disabled="disabled || !healthCheckAvailable"
+                    @update:value="$emit('update:useHealthCheck', $event)"
+                />
+                <p
+                    v-if="!healthCheckAvailable"
+                    class="muwa-agent-setup-values__hint"
+                >
+                    {{ $t('muwa-agent.setup.values.healthCheckUnavailable') }}
+                </p>
+            </template>
+            <template v-if="blueprint.healthCheck">
+                <sw-text-field
+                    v-model:value="values.healthUrl"
+                    :label="$t('muwa-agent.setup.values.healthUrlLabel')"
+                    :error="errorFor('values.healthUrl')"
+                    :disabled="disabled"
+                    required
+                />
+                <p class="muwa-agent-setup-values__hint">{{ $t('muwa-agent.setup.values.healthUrlHint') }}</p>
+                <sw-text-field
+                    v-model:value="ipRangesText"
+                    :label="$t('muwa-agent.setup.values.allowedIpRangesLabel')"
+                    :error="errorFor('values.allowedIpRanges')"
+                    :disabled="disabled"
+                    required
+                />
+                <p class="muwa-agent-setup-values__hint">
+                    {{ ipSuggestion.length > 0 ? $t('muwa-agent.setup.values.allowedIpRangesLocalHint') : $t('muwa-agent.setup.values.allowedIpRangesPublicHint') }}
+                </p>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_values_principal %}
+            <h3 class="muwa-agent-setup-values__section">{{ $t('muwa-agent.setup.values.principalTitle') }}</h3>
+            <div class="muwa-agent-setup-values__row">
+                <sw-number-field
+                    v-model:value="values.principalUid"
+                    number-type="int"
+                    :min="1"
+                    :label="$t('muwa-agent.setup.values.principalUidLabel')"
+                    :error="errorFor('values.principalUid')"
+                    :disabled="disabled"
+                />
+                <sw-number-field
+                    v-model:value="values.principalGid"
+                    number-type="int"
+                    :min="1"
+                    :label="$t('muwa-agent.setup.values.principalGidLabel')"
+                    :error="errorFor('values.principalGid')"
+                    :disabled="disabled"
+                />
+            </div>
+            <p class="muwa-agent-setup-values__hint">{{ $t('muwa-agent.setup.values.principalHint') }}</p>
+        {% endblock %}
+    </div>
+{% endblock %}

@@ -95,6 +95,7 @@
         <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupStatus" public="true">
             <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupHostBrowser"/>
         <service id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe" public="true">
             <argument type="service" id="MuckiFacilityPlugin\Services\SettingsInterface" on-invalid="null"/>
             <argument>/host/etc</argument>
@@ -249,6 +250,7 @@
                 <argument key="provisioner" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner"/>
                 <argument key="toggle" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupToggle"/>
                 <argument key="probe" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe"/>
+                <argument key="hostBrowser" type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupHostBrowser"/>
                 <argument key="systemBackups" type="service" id="muwa_agent_system_backup.repository"/>
                 <argument key="repositories" type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
                 <argument key="stats" type="service" id="muwa_backup_repository_stats.repository" on-invalid="null"/>
@@ -313,6 +315,72 @@
         </service>
         <service id="MuckiSafeAgentPlugin\Core\Content\AgentRepositoryHook\AgentRepositoryHookDefinition">
             <tag name="shopware.entity.definition" entity="muwa_agent_repository_hook"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Core\Content\SetupTemplate\SetupTemplateDefinition">
+            <tag name="shopware.entity.definition" entity="muwa_agent_setup_template"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Core\Content\Setup\SetupDefinition">
+            <tag name="shopware.entity.definition" entity="muwa_agent_setup"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator"/>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\PolicyBuilder"/>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\PolicyYamlRenderer"/>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\ActionBuilder"/>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\HostInstructionsBuilder"/>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupPreview" public="true">
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\PolicyBuilder"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\PolicyYamlRenderer"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ActionBuilder"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\HostInstructionsBuilder"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupCompiler">
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\PolicyBuilder"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupPreview"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\ActionNameAllocator">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupActionWriter">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Action\ActionConfigurator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ActionNameAllocator"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupHookWriter">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Hook\RepositoryHookConfigurator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Hook\LegacyHookConflictGuard"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupCompiler"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupActionWriter"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupHookWriter"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupPreview"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\SetupController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ActionBuilder"/>
+            <tag name="controller.service_arguments"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\SetupTemplateController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\TemplateConfigurator"/>
+            <tag name="controller.service_arguments"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\TemplateConfigurator" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>
         </service>
         <service id="MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupDefinition">
             <tag name="shopware.entity.definition" entity="muwa_agent_system_backup"/>

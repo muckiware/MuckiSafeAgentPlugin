@@ -4,6 +4,34 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Setup wizard: admin tab "Mucki Agent > Setups" (setups and templates). The wizard guides from a
+  template (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx, database folders, or your own)
+  to the generated host policy YAML, the matching actions and, optionally, the repository hooks.
+  New tables `muwa_agent_setup` and `muwa_agent_setup_template`, API
+  `/api/_action/muwa/agent/setup` (preview, save, delete, policy download, template CRUD,
+  export/import, blueprint validation), the template builder and the notice on the action detail
+  page "managed by setup X".
+- Reopening a setup shows a line diff of the generated YAML against the stored state and tells
+  whether `install.sh` must be rerun (paths or destinations changed) or a reload is enough.
+  Deselected steps (for example the health check) deactivate their action and remove their hook;
+  actions are never deleted.
+- System backup: folder browser on every path field of the setup form. Repository and restore
+  path reuse the Facility path field (container view); the custom host path browses the host
+  mount in host view (`/etc` instead of `/host/etc`) via the new route
+  `POST /api/_action/muwa/agent/system-backup/host-directories` (privilege
+  `muwa_agent.system_backup`, read-only, confined to `/host`; symlinks resolving outside the host
+  mount are listed but not browsable).
+- Users with only `muwa_agent.system_backup` may use the Facility folder browser on these fields
+  (the role already bundles `muwa_backup_repository:update`, which the Facility route checks).
+- The path fields block what the server rejects: `/` as host path, and `/` or anything at or
+  below `/host` as repository or restore path. They show a warning, refuse "Choose folder" and
+  keep "Set up" disabled.
+- Step-by-step guide for backing up the host's `/etc`: `docs/host-system-backup/setup-etc.md`.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

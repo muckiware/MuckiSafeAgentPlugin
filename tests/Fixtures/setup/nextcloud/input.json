@@ -1,0 +1,16 @@
+{
+  "shortName": "nextcloud",
+  "name": "Nextcloud",
+  "values": {
+    "dbContainer": "nextcloud-db-1",
+    "database": "nextcloud",
+    "dumpPath": "/srv/nextcloud/db-dumps",
+    "healthUrl": "https://cloud.example.org/status.php",
+    "allowedIpRanges": ["203.0.113.10/32"],
+    "folders": {
+      "data": {"path": "/srv/nextcloud/data"},
+      "config": {"path": "/srv/nextcloud/html/config"}
+    }
+  },
+  "options": {"keep": 14, "maximumKeep": 14, "maximumBytes": 21474836480, "maxEntries": {"data": 3000000}, "defaultTimeoutSeconds": 1200}
+}

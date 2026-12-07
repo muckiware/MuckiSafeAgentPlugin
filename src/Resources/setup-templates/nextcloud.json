@@ -1,0 +1,50 @@
+{
+  "label": "Nextcloud",
+  "description": "Docker, MariaDB-Dump in eigenen Ordner, Daten- und Konfigurationsordner, Health-Check /status.php.",
+  "blueprint": {
+    "version": 1,
+    "runtime": {
+      "kind": "docker",
+      "stopDuringBackup": false
+    },
+    "database": {
+      "engine": "mariadb",
+      "defaultDatabase": "nextcloud",
+      "dumpLocation": {
+        "kind": "own"
+      }
+    },
+    "folders": [
+      {
+        "key": "data",
+        "label": "Daten",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [],
+        "largeTree": true
+      },
+      {
+        "key": "config",
+        "label": "Konfiguration",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [
+          "config.php"
+        ],
+        "largeTree": false
+      }
+    ],
+    "foldersExtendable": false,
+    "healthCheck": {
+      "phase": "post",
+      "defaultPath": "/status.php",
+      "expectedStatuses": [
+        200
+      ],
+      "jsonFields": {
+        "installed": true,
+        "maintenance": false
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "shortName": "immich",
+  "name": "Immich",
+  "values": {
+    "dbContainer": "immich_postgres",
+    "database": "immich",
+    "dbUser": "postgres",
+    "folders": {
+      "upload": {"path": "/opt/immich/library"},
+      "thumbs": {"path": "/opt/immich/library/thumbs"},
+      "video": {"path": "/opt/immich/library/encoded-video"},
+      "profile": {"path": "/opt/immich/library/profile"}
+    }
+  },
+  "options": {"keep": 10, "maximumKeep": 10, "maximumBytes": 21474836480, "defaultTimeoutSeconds": 600}
+}

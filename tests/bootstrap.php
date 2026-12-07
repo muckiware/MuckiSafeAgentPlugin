@@ -152,3 +152,19 @@ $bootstrapper = (new TestBootstrapper())
 /** @var Composer\Autoload\ClassLoader $loader */
 $loader = $bootstrapper->getClassLoader();
 $loader->addPsr4('MuckiSafeAgentPlugin\\tests\\', __DIR__);
+
+/*
+ * The setup tables reference muwa_agent_host, while many integration tests drop
+ * and recreate the agent schema without knowing them. Take the setup tables out
+ * of the way for the run and restore them (plus the built-in templates) when the
+ * process ends, so the test database stays in the migrated state.
+ */
+require_once __DIR__ . '/Integration/Migration/SetupTables.php';
+
+$muwaSetupConnection = Shopware\Core\Framework\Test\TestCaseBase\KernelLifecycleManager::getKernel()
+    ->getContainer()
+    ->get(Doctrine\DBAL\Connection::class);
+MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables::drop($muwaSetupConnection);
+register_shutdown_function(static function () use ($muwaSetupConnection): void {
+    MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables::restore($muwaSetupConnection);
+});

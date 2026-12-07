@@ -1,0 +1,28 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "service.control",
+            "serviceAlias": "jellyfin",
+            "operation": "stop"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "jellyfin-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-config",
+            "principalAlias": "jellyfin-reader"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "jellyfin-data-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "jellyfin-config-readable"
+        }
+    ]
+}

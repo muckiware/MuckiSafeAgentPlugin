@@ -7,6 +7,14 @@ per project below `policies/`) and the **action** (JSON, DSL v1),
 field by field, and walks through adding a new service from scratch, using
 Nextcloud as the worked example.
 
+> **Note:** For the common services (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx and
+> database folders) you do not have to write the policy and the actions by hand: the setup wizard
+> (administration, **Mucki Agent > Setups**) generates both from a template and offers the
+> repository hooks. This guide remains the reference for what the generated files contain and for
+> services without a template. Generated policy files should not be edited by hand: the shop never
+> touches the file on the host, but manual changes are lost as soon as the next file downloaded
+> from the setup is installed.
+
 Read it together with the shipped examples:
 
 * `examples/policies/linux-host.yaml`: a policy for Bitwarden, Jellyfin,

@@ -85,7 +85,7 @@
 
         {% block muwa_agent_system_backup_set_form %}
             <template v-else>
-                <sw-text-field
+                <muwa-agent-host-path-field
                     v-if="isCustom"
                     v-model:value="form.hostPath"
                     :label="$t('muwa-agent.systemBackup.hostPathLabel')"
@@ -108,7 +108,7 @@
                 />
 
                 <template v-else>
-                    <sw-text-field
+                    <muwa-agent-path-field
                         :value="form.repositoryPath"
                         :label="$t('muwa-agent.systemBackup.repositoryPathLabel')"
                         :disabled="!canManage"
@@ -127,7 +127,7 @@
                         autocomplete="new-password"
                         :disabled="!canManage"
                     />
-                    <sw-text-field
+                    <muwa-agent-path-field
                         :value="form.restorePath"
                         :label="$t('muwa-agent.systemBackup.restorePathLabel')"
                         :disabled="!canManage"

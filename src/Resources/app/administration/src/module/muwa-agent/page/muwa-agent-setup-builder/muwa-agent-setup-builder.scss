@@ -1,0 +1,81 @@
+// Styles of the template builder page.
+.muwa-agent-setup-builder {
+    &__layout {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+        gap: 24px;
+        align-items: start;
+    }
+
+    &__preview {
+        position: sticky;
+        top: 24px;
+    }
+
+    &__hint {
+        margin: -8px 0 20px;
+        color: var(--color-darkgray-200, #52667a);
+        font-size: 13px;
+    }
+
+    &__phase {
+        margin: 16px 0 4px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    &__steps {
+        margin: 0 0 8px 20px;
+
+        li {
+            margin-bottom: 4px;
+        }
+    }
+
+    &__error {
+        color: var(--color-crimson-500, #de294c);
+        font-size: 13px;
+    }
+
+    &__actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 16px;
+    }
+}
+
+.muwa-agent-setup-builder-folders {
+    &__item {
+        margin-bottom: 16px;
+        padding: 12px;
+        border: 1px solid var(--color-gray-300, #d1d9e0);
+        border-radius: 6px;
+    }
+
+    &__row {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+
+        > * {
+            flex: 1;
+        }
+
+        // The remove button (sw-button renders as mt-button in 6.7, so no class
+        // selector). 32px = label (16px) + label gap (8px) + half of the
+        // height difference between input (48px) and small button (32px).
+        > :last-child {
+            flex: 0 0 auto;
+            margin-top: 32px;
+        }
+    }
+
+    // Checkboxes have no bottom margin of their own and would stick together.
+    &__checkboxes {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin: 4px 0 20px;
+    }
+}

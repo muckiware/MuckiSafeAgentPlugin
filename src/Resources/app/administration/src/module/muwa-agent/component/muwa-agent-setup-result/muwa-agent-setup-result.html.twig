@@ -1,0 +1,98 @@
+{% block muwa_agent_setup_result %}
+    <div class="muwa-agent-setup-result">
+        {% block muwa_agent_setup_result_alerts %}
+            <sw-alert
+                v-if="notice"
+                variant="info"
+                :title="$t('muwa-agent.setup.result.noticeTitle')"
+            >
+                {{ notice }}
+            </sw-alert>
+            <sw-alert
+                v-if="isExisting"
+                variant="warning"
+                :title="$t('muwa-agent.setup.result.orderTitle')"
+            >
+                {{ $t('muwa-agent.setup.result.orderText') }}
+            </sw-alert>
+            <sw-alert :variant="preview.pathsChanged ? 'warning' : 'info'">
+                {{ preview.pathsChanged ? $t('muwa-agent.setup.result.installNeeded') : $t('muwa-agent.setup.result.reloadEnough') }}
+            </sw-alert>
+        {% endblock %}
+
+        {% block muwa_agent_setup_result_actions %}
+            <div class="muwa-agent-setup-result__actions">
+                <sw-button
+                    variant="primary"
+                    :disabled="!canEdit || isSaving"
+                    :is-loading="isSaving"
+                    @click="$emit('save')"
+                >
+                    {{ $t('muwa-agent.setup.result.save') }}
+                </sw-button>
+                <sw-button
+                    :disabled="!isSaved || isSaving"
+                    @click="$emit('download')"
+                >
+                    {{ $t('muwa-agent.setup.yamlAction') }}
+                </sw-button>
+            </div>
+            <p class="muwa-agent-setup-result__hint">
+                {{ isSaved ? $t('muwa-agent.setup.result.savedHint') : $t('muwa-agent.setup.result.notSavedHint') }}
+            </p>
+        {% endblock %}
+
+        {% block muwa_agent_setup_result_yaml %}
+            <h3 class="muwa-agent-setup-result__section">{{ $t('muwa-agent.setup.result.yamlTitle') }}</h3>
+            <p
+                v-if="showDiff"
+                class="muwa-agent-setup-result__hint"
+            >
+                {{ changedLineCount > 0 ? $t('muwa-agent.setup.result.diffHint', { count: changedLineCount }) : $t('muwa-agent.setup.result.noChanges') }}
+            </p>
+            <pre class="muwa-agent-setup-result__yaml"><span
+                v-for="(line, index) in yamlLines"
+                :key="index"
+                :class="lineClass(line)"
+            >{{ linePrefix(line) }}{{ line.text }}</span></pre>
+        {% endblock %}
+
+        {% block muwa_agent_setup_result_commands %}
+            <h3 class="muwa-agent-setup-result__section">{{ $t('muwa-agent.setup.result.commandsTitle') }}</h3>
+            <p class="muwa-agent-setup-result__hint">{{ $t('muwa-agent.setup.result.commandsHint') }}</p>
+            <div
+                v-for="block in preview.instructions"
+                :key="block.title"
+            >
+                <div class="muwa-agent-setup-result__block-header">
+                    <strong>{{ $te(block.title) ? $t(block.title) : block.title }}</strong>
+                    <sw-button
+                        size="small"
+                        @click="onCopy(block)"
+                    >
+                        {{ $t('muwa-agent.setup.result.copy') }}
+                    </sw-button>
+                </div>
+                <pre class="muwa-agent-setup-result__commands">{{ commandText(block) }}</pre>
+            </div>
+        {% endblock %}
+
+        {% block muwa_agent_setup_result_phases %}
+            <h3 class="muwa-agent-setup-result__section">{{ $t('muwa-agent.setup.result.actionsTitle') }}</h3>
+            <ul class="muwa-agent-setup-hooks__phases">
+                <li
+                    v-for="phase in phases"
+                    :key="phase"
+                >
+                    {{ $t(`muwa-agent.hook.phases.${phase}`) }}
+                    <router-link
+                        v-if="isSaved && actionIds[phase]"
+                        :to="{ name: 'muwa.agent.actionDetail', params: { id: actionIds[phase] } }"
+                    >
+                        {{ $t('muwa-agent.setup.result.openAction') }}
+                    </router-link>
+                </li>
+            </ul>
+        {% endblock %}
+    </div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{
+  "shortName": "jellyfin",
+  "name": "Jellyfin",
+  "values": {
+    "unit": "jellyfin.service",
+    "healthUrl": "http://127.0.0.1:8096/System/Info/Public",
+    "allowedIpRanges": ["127.0.0.0/8"],
+    "folders": {
+      "data": {"path": "/var/lib/jellyfin"},
+      "config": {"path": "/etc/jellyfin"}
+    }
+  },
+  "options": {}
+}

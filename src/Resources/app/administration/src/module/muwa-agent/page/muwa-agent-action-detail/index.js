@@ -2,6 +2,7 @@ import template from './muwa-agent-action-detail.html.twig';
 import './muwa-agent-action-detail.scss';
 
 const { Mixin } = Shopware;
+const { Criteria } = Shopware.Data;
 
 const DEFINITION_TEMPLATE = `{
   "version": 1,
@@ -44,6 +45,7 @@ export default {
             fieldErrors: [],
             definitionError: null,
             validation: null,
+            managingSetup: null,
         };
     },
 
@@ -88,6 +90,7 @@ export default {
             }
             this.action = this.emptyAction();
             this.definitionText = DEFINITION_TEMPLATE;
+            this.managingSetup = null;
         },
 
         definitionText() {
@@ -132,8 +135,25 @@ export default {
                     requiredCapabilities: entity.requiredCapabilities || [],
                 };
                 this.definitionText = this.prettyPrint(entity.definition);
+                await this.loadManagingSetup();
             } finally {
                 this.isLoading = false;
+            }
+        },
+
+        /**
+         * actionIds is a JSON map (phase => action id); DAL filters cannot look into it,
+         * so the few setups are loaded and filtered here.
+         */
+        async loadManagingSetup() {
+            this.managingSetup = null;
+            try {
+                const setups = await this.repositoryFactory
+                    .create('muwa_agent_setup')
+                    .search(new Criteria(1, 500), Shopware.Context.api);
+                this.managingSetup = setups.find((setup) => Object.values(setup.actionIds || {}).includes(this.actionId)) || null;
+            } catch {
+                this.managingSetup = null;
             }
         },
 

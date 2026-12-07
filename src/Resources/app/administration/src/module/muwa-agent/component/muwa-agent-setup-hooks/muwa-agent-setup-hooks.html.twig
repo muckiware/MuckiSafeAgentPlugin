@@ -1,0 +1,93 @@
+{% block muwa_agent_setup_hooks %}
+    <div class="muwa-agent-setup-hooks">
+        <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.hooks.intro') }}</p>
+
+        {% block muwa_agent_setup_hooks_unavailable %}
+            <sw-alert
+                v-if="facilityUnavailable"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.errors.facility_unavailable') }}
+            </sw-alert>
+        {% endblock %}
+
+        {% block muwa_agent_setup_hooks_form %}
+            <template v-else>
+                <sw-single-select
+                    v-model:value="form.facilityRepositoryId"
+                    :options="repositoryOptions"
+                    :label="$t('muwa-agent.hook.repositoryLabel')"
+                    :disabled="!canEdit || isSaving"
+                />
+                <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.hooks.repositoryHint') }}</p>
+                <sw-alert
+                    v-if="legacyFields.length > 0"
+                    variant="warning"
+                    :title="$t('muwa-agent.hook.legacyConflictTitle')"
+                >
+                    {{ $t('muwa-agent.setup.hooks.legacyHint') }}
+                </sw-alert>
+
+                <sw-single-select
+                    v-model:value="form.agentHostId"
+                    :options="hostOptions"
+                    :label="$t('muwa-agent.hook.agentLabel')"
+                    :disabled="!canEdit || isSaving"
+                />
+                <sw-alert
+                    v-if="missingCapabilities.length > 0"
+                    variant="warning"
+                    :title="$t('muwa-agent.hook.capabilityMismatchTitle')"
+                >
+                    {{ $t('muwa-agent.hook.capabilityMismatchText', { capabilities: missingCapabilities.join(', ') }) }}
+                </sw-alert>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_hooks_phases %}
+            <h3 class="muwa-agent-setup-hooks__section">{{ $t('muwa-agent.setup.hooks.phasesTitle') }}</h3>
+            <ul class="muwa-agent-setup-hooks__phases">
+                <li
+                    v-for="phase in phases"
+                    :key="phase"
+                >
+                    {{ $t(`muwa-agent.hook.phases.${phase}`) }}
+                    <span
+                        v-if="phaseError(phase)"
+                        class="muwa-agent-setup-hooks__error"
+                    >
+                        – {{ phaseError(phase) }}
+                    </span>
+                </li>
+            </ul>
+            <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.hooks.budgetHint') }}</p>
+        {% endblock %}
+
+        {% block muwa_agent_setup_hooks_buttons %}
+            <div class="muwa-agent-setup-result__actions">
+                <sw-button
+                    variant="primary"
+                    :disabled="!canEdit || !isComplete || facilityUnavailable || isSaving"
+                    :is-loading="isSaving"
+                    @click="onSave"
+                >
+                    {{ $t('muwa-agent.setup.hooks.save') }}
+                </sw-button>
+                <sw-button
+                    v-if="hookTarget"
+                    variant="danger"
+                    :disabled="!canEdit || isSaving"
+                    @click="$emit('remove-hooks')"
+                >
+                    {{ $t('muwa-agent.setup.hooks.remove') }}
+                </sw-button>
+                <sw-button
+                    :disabled="isSaving"
+                    @click="$emit('finish')"
+                >
+                    {{ hookTarget ? $t('muwa-agent.setup.hooks.finish') : $t('muwa-agent.setup.hooks.skip') }}
+                </sw-button>
+            </div>
+        {% endblock %}
+    </div>
+{% endblock %}

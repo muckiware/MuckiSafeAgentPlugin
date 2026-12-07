@@ -1,0 +1,61 @@
+{
+  "label": "Paperless-ngx",
+  "description": "Docker, Ordner data, media, export und consume nur prüfen, Health-Check der Weboberfläche.",
+  "blueprint": {
+    "version": 1,
+    "runtime": {
+      "kind": "docker",
+      "stopDuringBackup": false
+    },
+    "database": {
+      "engine": "none"
+    },
+    "folders": [
+      {
+        "key": "data",
+        "label": "Daten",
+        "recursive": true,
+        "grantRead": false,
+        "requiredRelativePaths": [],
+        "largeTree": false
+      },
+      {
+        "key": "media",
+        "label": "Medien",
+        "recursive": true,
+        "grantRead": false,
+        "requiredRelativePaths": [],
+        "largeTree": false
+      },
+      {
+        "key": "export",
+        "label": "Export",
+        "recursive": true,
+        "grantRead": false,
+        "requiredRelativePaths": [],
+        "largeTree": false
+      },
+      {
+        "key": "consume",
+        "label": "Eingang (consume)",
+        "recursive": true,
+        "grantRead": false,
+        "requiredRelativePaths": [],
+        "largeTree": false
+      }
+    ],
+    "foldersExtendable": false,
+    "healthCheck": {
+      "phase": "post",
+      "defaultPath": "/",
+      "expectedStatuses": [
+        200,
+        302
+      ],
+      "locations": {
+        "302": "/accounts/login/?next=/"
+      }
+    },
+    "notice": "Die Paperless-Datenbank wird nicht vom Agent gesichert. Richte dafür in MuckiSafe eine Datenbank-Sicherung (Facility) ein. Die Ordner müssen bereits für den Backup-Benutzer lesbar sein."
+  }
+}

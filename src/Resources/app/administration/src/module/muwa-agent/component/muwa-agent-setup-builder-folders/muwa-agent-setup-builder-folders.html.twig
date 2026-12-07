@@ -1,0 +1,66 @@
+{% block muwa_agent_setup_builder_folders %}
+    <div class="muwa-agent-setup-builder-folders">
+        <div
+            v-for="(folder, index) in folders"
+            :key="index"
+            class="muwa-agent-setup-builder-folders__item"
+        >
+            <div class="muwa-agent-setup-builder-folders__row">
+                <sw-text-field
+                    v-model:value="folder.key"
+                    :label="$t('muwa-agent.setup.builder.folderKeyLabel')"
+                    :error="error(index, 'key')"
+                    :disabled="disabled"
+                    maxlength="12"
+                />
+                <sw-text-field
+                    v-model:value="folder.label"
+                    :label="$t('muwa-agent.setup.builder.folderLabelLabel')"
+                    :error="error(index, 'label')"
+                    :disabled="disabled"
+                    maxlength="255"
+                />
+                <sw-button
+                    size="small"
+                    :disabled="disabled || folders.length < 2"
+                    @click="$emit('remove', index)"
+                >
+                    {{ $t('muwa-agent.setup.builder.removeFolder') }}
+                </sw-button>
+            </div>
+            <div class="muwa-agent-setup-builder-folders__checkboxes">
+                <sw-checkbox-field
+                    v-model:value="folder.recursive"
+                    :label="$t('muwa-agent.setup.builder.folderRecursiveLabel')"
+                    :error="error(index, 'recursive')"
+                    :disabled="disabled"
+                />
+                <sw-checkbox-field
+                    v-model:value="folder.grantRead"
+                    :label="$t('muwa-agent.setup.builder.folderGrantReadLabel')"
+                    :disabled="disabled"
+                />
+                <sw-checkbox-field
+                    v-model:value="folder.largeTree"
+                    :label="$t('muwa-agent.setup.builder.folderLargeTreeLabel')"
+                    :disabled="disabled"
+                />
+            </div>
+            <sw-textarea-field
+                :model-value="folder.requiredPaths"
+                :label="$t('muwa-agent.setup.builder.folderRequiredLabel')"
+                :placeholder="$t('muwa-agent.setup.builder.folderRequiredPlaceholder')"
+                :error="error(index, 'requiredRelativePaths')"
+                :disabled="disabled"
+                @update:model-value="setRequiredPaths(folder, $event)"
+            />
+        </div>
+        <sw-button
+            size="small"
+            :disabled="disabled"
+            @click="$emit('add')"
+        >
+            {{ $t('muwa-agent.setup.builder.addFolder') }}
+        </sw-button>
+    </div>
+{% endblock %}

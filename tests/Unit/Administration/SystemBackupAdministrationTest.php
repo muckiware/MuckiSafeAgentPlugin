@@ -149,6 +149,44 @@ final class SystemBackupAdministrationTest extends TestCase
         }
     }
 
+    public function testPathFieldsOfferTheFolderBrowser(): void
+    {
+        $index = $this->read(self::MODULE . 'index.js');
+        $template = $this->read(self::MODULE . self::SET . 'muwa-agent-system-backup-set.html.twig');
+
+        self::assertStringContainsString("Component.extend('muwa-agent-path-field', 'muwa-backup-repository-path-field'", $index);
+        self::assertStringContainsString("Component.extend('muwa-agent-host-path-field', 'muwa-backup-repository-path-field'", $index);
+        self::assertMatchesRegularExpression('/<muwa-agent-host-path-field\s+v-if="isCustom"\s+v-model:value="form\.hostPath"/', $template);
+        self::assertMatchesRegularExpression('/<muwa-agent-path-field\s+:value="form\.repositoryPath"/', $template);
+        self::assertMatchesRegularExpression('/<muwa-agent-path-field\s+:value="form\.restorePath"/', $template);
+        self::assertStringNotContainsString('<sw-text-field', $template);
+        self::assertStringContainsString(
+            "'/_action/muwa/agent/system-backup/host-directories'",
+            $this->read(self::MODULE . 'component/muwa-agent-host-path-field/index.js')
+        );
+        self::assertStringContainsString("acl.can('muwa_agent.system_backup')", $this->read(self::MODULE . 'component/muwa-agent-path-field/index.js'));
+    }
+
+    public function testPathFieldsBlockPathsTheServerRejects(): void
+    {
+        $helper = $this->read(self::MODULE . 'helper/system-backup-path.js');
+        $hostField = $this->read(self::MODULE . 'component/muwa-agent-host-path-field/index.js');
+        $pathField = $this->read(self::MODULE . 'component/muwa-agent-path-field/index.js');
+        $set = $this->read(self::MODULE . self::SET . 'index.js');
+
+        self::assertStringContainsString('export function isHostRoot', $helper);
+        self::assertStringContainsString('export function isRootOrUnderHost', $helper);
+        foreach ([[$hostField, 'isHostRoot'], [$pathField, 'isRootOrUnderHost']] as [$script, $rule]) {
+            self::assertStringContainsString('dumpPathWarning()', $script);
+            self::assertStringContainsString('chooseFolder()', $script);
+            self::assertStringContainsString($rule . '(this.listing.path)', $script);
+            self::assertStringContainsString("this.\$super('chooseFolder')", $script);
+        }
+        self::assertStringContainsString('isHostRoot(this.form.hostPath)', $set);
+        self::assertStringContainsString('!isRootOrUnderHost(this.form.repositoryPath)', $set);
+        self::assertStringContainsString('!isRootOrUnderHost(this.form.restorePath)', $set);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function locales(): iterable
     {
@@ -165,6 +203,9 @@ final class SystemBackupAdministrationTest extends TestCase
 
         foreach (['title', 'toggleLabel', 'modeNew', 'modeTakeover', 'modeLink', 'restoreHint', 'lastBackupLabel', 'switchHint', 'probeButton'] as $key) {
             self::assertNotEmpty($block[$key] ?? null, $locale . ' ' . $key);
+        }
+        foreach (['hostRoot', 'rootOrUnderHost'] as $key) {
+            self::assertNotEmpty($block['pathField'][$key] ?? null, $locale . ' pathField.' . $key);
         }
         foreach (self::ERROR_KEYS as $key) {
             self::assertNotEmpty($block['errors'][$key] ?? null, $locale . ' errors.' . $key);

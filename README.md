@@ -92,6 +92,53 @@ so each project can get its own file:
 Details, ownership and mode rules: `docs/configuration-guide.md`
 (section 3.0); example project file: `examples/policies/nextcloud.yaml`.
 
+## Setup wizard
+
+The tab **Mucki Agent > Setups** sets up the host-agent preparation of a service (database dump,
+readable folders, stopped service, health check) without writing YAML or JSON by hand. Pick a
+template (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx, database folders) or build your
+own in the builder, answer the questions for your host and let the wizard generate:
+
+* the host **policy YAML** (`<short name>.yaml` for `/etc/mucki-agent/policies/`), shown as a
+  preview and downloadable;
+* one **action** per phase (`pre`, `post`, `finally`) named after the short name;
+* optionally the **repository hooks** (step 6), if a Facility repository and an agent host are
+  selected.
+
+Rules to know:
+
+* **One Facility repository per service.** The hooks of a setup are bound to one repository;
+  a repository that already has hooks for a phase, or legacy pre/post commands, is rejected.
+* **Actions are deactivated, never deleted.** Deselecting a step (for example the health check) and
+  saving again deactivates the action of that phase and removes its hook.
+* **Deleting a setup** removes its repository hooks and deactivates its actions (they are kept,
+  not deleted). A hook that was meanwhile re-pointed to another action in the hook dialog is no
+  longer the setup's and stays untouched. The policy file on the host is not removed by the shop;
+  the delete dialog shows the command to run there,
+  `sudo rm /etc/mucki-agent/policies/<short name>.yaml` (then reload the agent with
+  `sudo systemctl reload mucki-agent`).
+* **Host commands.** The result step lists the commands to run on the host (dump directory,
+  credentials file, count entries, install, sources). After the first setup or after changed paths
+  or destinations, rerun `install.sh` (it regenerates the systemd drop-in with the writable
+  paths); if only values inside existing paths changed, a policy reload is enough. The wizard
+  tells which one applies.
+* **Folder browser only with "same host".** The host folder browser appears only when you confirm
+  that the shop runs on the same host as the data and you have the privilege
+  `muwa_agent.system_backup`; otherwise paths are typed in.
+* **No passwords.** The wizard never asks for one. Database access uses a credentials file on the
+  host; the printed commands contain a placeholder for the password that you replace yourself.
+  If its `secrets` directory (next to the dump directory) lies inside a backed-up folder, the
+  commands add a warning: move it outside, or the credentials end up in the backup.
+* **Do not edit the generated YAML by hand** if you want to keep using the setup. The shop never
+  touches the file on the host, but the wizard generates the file from its stored values only:
+  manual changes are lost as soon as the next downloaded file of the setup is installed. The
+  generated actions, in contrast, are overwritten by the next save of the setup (the action
+  detail page of a managed action says so). Adapt values in the wizard or use your own template
+  instead.
+
+The step-by-step meaning of the policy and action fields is explained in
+`docs/configuration-guide.md`.
+
 ## Host system backup
 
 The tab **Mucki Agent > Systemsicherung** backs up the host's `/etc` and `/var` (and further

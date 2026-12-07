@@ -31,6 +31,11 @@
                                     {{ $t('muwa-agent.tabs.runs') }}
                                 </sw-tabs-item>
                             {% endblock %}
+                            {% block muwa_agent_index_tab_setups %}
+                                <sw-tabs-item :route="{ name: 'muwa.agent.index.setups' }">
+                                    {{ $t('muwa-agent.tabs.setups') }}
+                                </sw-tabs-item>
+                            {% endblock %}
                             {% block muwa_agent_index_tab_system_backup %}
                                 <sw-tabs-item :route="{ name: 'muwa.agent.index.systemBackup' }">
                                     {{ $t('muwa-agent.tabs.systemBackup') }}

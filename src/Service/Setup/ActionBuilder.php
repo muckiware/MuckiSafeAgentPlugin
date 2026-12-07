@@ -1,0 +1,198 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiSafeAgentPlugin
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiSafeAgent
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiSafeAgentPlugin\Service\Setup;
+
+use MuckiSafeAgentPlugin\Core\Job\IdempotencyClass;
+use MuckiSafeAgentPlugin\Core\Job\JobPhase;
+use MuckiSafeAgentPlugin\Service\Setup\Blueprint\HealthCheck;
+
+/**
+ * Turns a validated setup into DSL-v1 action definitions per phase. All aliases
+ * come from AliasNames and match the ones PolicyBuilder emits.
+ */
+final class ActionBuilder
+{
+    /**
+     * @return array<string, PhaseAction> key = phase value; empty phases are missing
+     */
+    public function build(string $shortName, SetupInput $input): array
+    {
+        $names = new AliasNames($shortName);
+        $steps = [
+            JobPhase::Pre->value => $this->preSteps($names, $input),
+            JobPhase::Post->value => $this->postSteps($names, $input),
+            JobPhase::Finally->value => $this->finallySteps($names, $input),
+        ];
+
+        $result = [];
+        foreach ($steps as $phase => $list) {
+            if ($list === []) {
+                continue;
+            }
+            $result[$phase] = new PhaseAction(
+                JobPhase::from($phase),
+                $this->encode($list),
+                $this->idempotencyClass($phase, $list)
+            );
+        }
+
+        return $result;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function preSteps(AliasNames $names, SetupInput $input): array
+    {
+        $blueprint = $input->blueprint;
+        $steps = [];
+        if ($blueprint->runtime->stopDuringBackup) {
+            $steps[] = $this->serviceControl($names, 'stop');
+        }
+        if ($blueprint->containerCommand !== null) {
+            $steps[] = [
+                'primitive' => 'docker.container.exec',
+                'containerAlias' => $names->appContainer(),
+                'commandAlias' => $names->containerCommand(),
+                'arguments' => new \stdClass(),
+            ];
+        }
+        if ($blueprint->database->hasDump()) {
+            array_push($steps, ...$this->dumpSteps($names, $input));
+        }
+        foreach ($blueprint->folders as $folder) {
+            if ($folder->grantRead) {
+                $steps[] = [
+                    'primitive' => 'filesystem.acl.read',
+                    'pathAlias' => $names->folderPath($folder->key),
+                    'principalAlias' => $names->principal(),
+                ];
+            }
+        }
+
+        return array_merge($steps, $this->checkSteps($names, $input));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function dumpSteps(AliasNames $names, SetupInput $input): array
+    {
+        $database = $input->blueprint->database;
+        $retentionPath = $database->dumpsIntoFolder()
+            ? $names->folderPath($database->dumpLocation['folderKey'] ?? '')
+            : $names->dumpPath();
+        $keep = $input->options['keep'] ?? null;
+        if (!is_int($keep)) {
+            throw new \LogicException('Setup input has no integer option "keep".');
+        }
+
+        return [
+            [
+                'primitive' => 'file.write-pipeline',
+                'sourceCommandAlias' => $names->dumpCommand(),
+                'destinationAlias' => $names->dumpDestination(),
+                'transforms' => ['gzip'],
+                'nameFromRunId' => true,
+            ],
+            [
+                'primitive' => 'file.retention',
+                'pathAlias' => $retentionPath,
+                'manifestAlias' => $names->dumpDestination(),
+                'keep' => $keep,
+            ],
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function checkSteps(AliasNames $names, SetupInput $input): array
+    {
+        $blueprint = $input->blueprint;
+        $aliases = [];
+        foreach ($blueprint->folders as $folder) {
+            $aliases[] = $names->folderCheck($folder->key);
+        }
+        if ($blueprint->containerCommand !== null) {
+            $aliases[] = $names->commandOutputCheck();
+        }
+        if ($blueprint->database->hasDump()) {
+            $aliases[] = $names->dumpCheck();
+        }
+
+        return array_map(
+            static fn (string $alias): array => ['primitive' => 'filesystem.assert-readable', 'checkAlias' => $alias],
+            $aliases
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function postSteps(AliasNames $names, SetupInput $input): array
+    {
+        $health = $input->blueprint->healthCheck;
+        if ($health === null || $health->phase !== HealthCheck::PHASE_POST) {
+            return [];
+        }
+
+        return [$this->waitHttp($names, $health)];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function finallySteps(AliasNames $names, SetupInput $input): array
+    {
+        if (!$input->blueprint->runtime->stopDuringBackup) {
+            return [];
+        }
+        $steps = [$this->serviceControl($names, 'start')];
+        $health = $input->blueprint->healthCheck;
+        if ($health !== null && $health->phase === HealthCheck::PHASE_FINALLY) {
+            $steps[] = $this->waitHttp($names, $health);
+        }
+
+        return $steps;
+    }
+
+    /** @return array<string, mixed> */
+    private function serviceControl(AliasNames $names, string $operation): array
+    {
+        return ['primitive' => 'service.control', 'serviceAlias' => $names->service(), 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    private function waitHttp(AliasNames $names, HealthCheck $health): array
+    {
+        return [
+            'primitive' => 'service.wait-http',
+            'endpointAlias' => $names->endpoint(),
+            'expectedStatuses' => $health->expectedStatuses,
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    private function idempotencyClass(string $phase, array $steps): IdempotencyClass
+    {
+        if ($phase !== JobPhase::Pre->value) {
+            return IdempotencyClass::Safe;
+        }
+        foreach ($steps as $step) {
+            if (in_array($step['primitive'], ['docker.container.exec', 'file.write-pipeline', 'file.retention'], true)) {
+                return IdempotencyClass::NonRetryable;
+            }
+        }
+
+        return IdempotencyClass::Safe;
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    private function encode(array $steps): string
+    {
+        return json_encode(
+            ['version' => 1, 'steps' => $steps],
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT
+        );
+    }
+}
