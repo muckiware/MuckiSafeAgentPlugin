@@ -1,0 +1,28 @@
+{
+  "label": "Datenbank-Container + Verzeichnisse",
+  "description": "Docker, Datenbank-Dump in eigenen Ordner, frei erweiterbare Verzeichnisse.",
+  "blueprint": {
+    "version": 1,
+    "runtime": {
+      "kind": "docker",
+      "stopDuringBackup": false
+    },
+    "database": {
+      "engine": "mariadb",
+      "dumpLocation": {
+        "kind": "own"
+      }
+    },
+    "folders": [
+      {
+        "key": "data",
+        "label": "Daten",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [],
+        "largeTree": false
+      }
+    ],
+    "foldersExtendable": true
+  }
+}

@@ -1,0 +1,333 @@
+{% block muwa_agent_setup_builder %}
+    <sw-page class="muwa-agent-setup-builder">
+        {% block muwa_agent_setup_builder_smart_bar_header %}
+            <template #smart-bar-header>
+                <h2>{{ entry ? entry.label : $t('muwa-agent.setup.builder.title') }}</h2>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_builder_smart_bar_actions %}
+            <template #smart-bar-actions>
+                <sw-button :router-link="{ name: 'muwa.agent.index.setups' }">
+                    {{ $t('muwa-agent.setup.builder.backToList') }}
+                </sw-button>
+                <sw-button
+                    variant="primary"
+                    :disabled="!canSave"
+                    :is-loading="isSaving"
+                    @click="onSave"
+                >
+                    {{ $t('muwa-agent.setup.builder.save') }}
+                </sw-button>
+            </template>
+        {% endblock %}
+
+        <template #content>
+            <sw-card-view>
+                <div class="muwa-agent-setup-builder__layout">
+                    <div class="muwa-agent-setup-builder__questions">
+                        {% block muwa_agent_setup_builder_basics %}
+                            <sw-card
+                                position-identifier="muwaAgentSetupBuilderBasics"
+                                :title="$t('muwa-agent.setup.builder.basicsTitle')"
+                                :is-loading="isLoading"
+                            >
+                                <sw-alert
+                                    v-if="isBuiltIn"
+                                    variant="info"
+                                    :closable="false"
+                                >
+                                    {{ $t('muwa-agent.setup.builder.builtInHint') }}
+                                </sw-alert>
+                                <sw-text-field
+                                    :value="state.label"
+                                    :label="$t('muwa-agent.setup.builder.labelLabel')"
+                                    :error="fieldError('label')"
+                                    :disabled="isReadOnly"
+                                    maxlength="255"
+                                    required
+                                    @update:value="onLabelChange"
+                                />
+                                <sw-text-field
+                                    :value="state.technicalName"
+                                    :label="$t('muwa-agent.setup.builder.technicalNameLabel')"
+                                    :error="technicalNameError"
+                                    :disabled="isReadOnly || Boolean(entry)"
+                                    maxlength="64"
+                                    required
+                                    @update:value="onTechnicalNameChange"
+                                />
+                                <p class="muwa-agent-setup-builder__hint">{{ $t('muwa-agent.setup.builder.technicalNameHint') }}</p>
+                                <sw-textarea-field
+                                    :model-value="state.description"
+                                    :label="$t('muwa-agent.setup.builder.descriptionLabel')"
+                                    :error="fieldError('description')"
+                                    :disabled="isReadOnly"
+                                    @update:model-value="state.description = $event"
+                                />
+                            </sw-card>
+                        {% endblock %}
+
+                        {% block muwa_agent_setup_builder_runtime %}
+                            <sw-card
+                                position-identifier="muwaAgentSetupBuilderRuntime"
+                                :title="$t('muwa-agent.setup.builder.runtimeTitle')"
+                            >
+                                <sw-single-select
+                                    :show-clearable-button="false"
+                                    v-model:value="state.runtimeKind"
+                                    :options="runtimeOptions"
+                                    :label="$t('muwa-agent.setup.builder.runtimeLabel')"
+                                    :disabled="isReadOnly"
+                                />
+                                <template v-if="isSystemd">
+                                    <sw-text-field
+                                        v-model:value="state.defaultUnit"
+                                        :label="$t('muwa-agent.setup.builder.unitLabel')"
+                                        :error="fieldError('runtime.defaultUnit')"
+                                        :disabled="isReadOnly"
+                                        maxlength="255"
+                                    />
+                                    <p class="muwa-agent-setup-builder__hint">{{ $t('muwa-agent.setup.builder.unitHint') }}</p>
+                                    <sw-checkbox-field
+                                        v-model:value="state.stopDuringBackup"
+                                        :label="$t('muwa-agent.setup.builder.stopLabel')"
+                                        :error="fieldError('runtime.stopDuringBackup')"
+                                        :disabled="isReadOnly || isSqlite"
+                                    />
+                                </template>
+                                <p
+                                    v-else
+                                    class="muwa-agent-setup-builder__hint"
+                                >
+                                    {{ $t('muwa-agent.setup.builder.dockerHint') }}
+                                </p>
+                            </sw-card>
+                        {% endblock %}
+
+                        {% block muwa_agent_setup_builder_database %}
+                            <sw-card
+                                position-identifier="muwaAgentSetupBuilderDatabase"
+                                :title="$t('muwa-agent.setup.builder.databaseTitle')"
+                            >
+                                <sw-single-select
+                                    :show-clearable-button="false"
+                                    v-model:value="state.dbChoice"
+                                    :options="databaseOptions"
+                                    :label="$t('muwa-agent.setup.builder.databaseLabel')"
+                                    :disabled="isReadOnly"
+                                />
+                                <p
+                                    v-if="sqliteBlocked"
+                                    class="muwa-agent-setup-builder__error"
+                                >
+                                    {{ $t('muwa-agent.setup.builder.sqliteDockerHint') }}
+                                </p>
+                                <p
+                                    v-else-if="isSqlite"
+                                    class="muwa-agent-setup-builder__hint"
+                                >
+                                    {{ $t('muwa-agent.setup.builder.sqliteSystemdHint') }}
+                                </p>
+                                <template v-if="hasDatabase">
+                                    <sw-text-field
+                                        v-model:value="state.defaultDatabase"
+                                        :label="$t('muwa-agent.setup.builder.defaultDatabaseLabel')"
+                                        :error="fieldError('database.defaultDatabase')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-text-field
+                                        v-model:value="state.defaultUser"
+                                        :label="$t('muwa-agent.setup.builder.defaultUserLabel')"
+                                        :error="fieldError('database.defaultUser')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-single-select
+                                        :show-clearable-button="false"
+                                        v-model:value="state.dumpKind"
+                                        :options="dumpOptions"
+                                        :label="$t('muwa-agent.setup.builder.dumpLabel')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <template v-if="state.dumpKind === 'folder'">
+                                        <sw-single-select
+                                            :show-clearable-button="false"
+                                            v-model:value="state.dumpFolderKey"
+                                            :options="folderKeyOptions"
+                                            :label="$t('muwa-agent.setup.builder.dumpFolderLabel')"
+                                            :error="fieldError('database.dumpLocation.folderKey')"
+                                            :disabled="isReadOnly"
+                                        />
+                                        <sw-text-field
+                                            v-model:value="state.dumpDirectory"
+                                            :label="$t('muwa-agent.setup.builder.dumpDirectoryLabel')"
+                                            :error="fieldError('database.dumpLocation.directory')"
+                                            :disabled="isReadOnly"
+                                        />
+                                    </template>
+                                </template>
+                            </sw-card>
+                        {% endblock %}
+
+                        {% block muwa_agent_setup_builder_command %}
+                            <sw-card
+                                position-identifier="muwaAgentSetupBuilderCommand"
+                                :title="$t('muwa-agent.setup.builder.commandTitle')"
+                            >
+                                <sw-switch-field
+                                    :value="state.useCommand"
+                                    :label="$t('muwa-agent.setup.builder.commandSwitchLabel')"
+                                    :disabled="isReadOnly"
+                                    @update:value="state.useCommand = $event"
+                                />
+                                <template v-if="state.useCommand">
+                                    <sw-textarea-field
+                                        :model-value="state.argv"
+                                        :label="$t('muwa-agent.setup.builder.argvLabel')"
+                                        :placeholder="$t('muwa-agent.setup.builder.argvPlaceholder')"
+                                        :error="fieldError('containerCommand.argv')"
+                                        :disabled="isReadOnly"
+                                        @update:model-value="state.argv = $event"
+                                    />
+                                    <p class="muwa-agent-setup-builder__hint">{{ $t('muwa-agent.setup.builder.argvHint') }}</p>
+                                    <sw-number-field
+                                        v-model:value="state.timeoutSeconds"
+                                        number-type="int"
+                                        :min="1"
+                                        :max="1800"
+                                        :label="$t('muwa-agent.setup.builder.timeoutLabel')"
+                                        :error="fieldError('containerCommand.timeoutSeconds')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-single-select
+                                        :show-clearable-button="false"
+                                        v-model:value="state.outputFolderKey"
+                                        :options="folderKeyOptions"
+                                        :label="$t('muwa-agent.setup.builder.outputFolderLabel')"
+                                        :error="fieldError('containerCommand.outputFolderKey')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-text-field
+                                        v-model:value="state.outputDirectory"
+                                        :label="$t('muwa-agent.setup.builder.outputDirectoryLabel')"
+                                        :error="fieldError('containerCommand.outputDirectory')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-text-field
+                                        v-model:value="state.outputSuffix"
+                                        :label="$t('muwa-agent.setup.builder.outputSuffixLabel')"
+                                        :error="fieldError('containerCommand.outputSuffix')"
+                                        :disabled="isReadOnly"
+                                    />
+                                </template>
+                            </sw-card>
+                        {% endblock %}
+
+                        {% block muwa_agent_setup_builder_folders %}
+                            <sw-card
+                                position-identifier="muwaAgentSetupBuilderFolders"
+                                :title="$t('muwa-agent.setup.builder.foldersTitle')"
+                            >
+                                <p class="muwa-agent-setup-builder__hint">{{ $t('muwa-agent.setup.builder.foldersHint') }}</p>
+                                <muwa-agent-setup-builder-folders
+                                    :folders="state.folders"
+                                    :errors="errors"
+                                    :disabled="isReadOnly"
+                                    @add="onAddFolder"
+                                    @remove="onRemoveFolder"
+                                />
+                                <sw-switch-field
+                                    :value="state.foldersExtendable"
+                                    :label="$t('muwa-agent.setup.builder.extendableLabel')"
+                                    :disabled="isReadOnly"
+                                    @update:value="state.foldersExtendable = $event"
+                                />
+                            </sw-card>
+                        {% endblock %}
+
+                        {% block muwa_agent_setup_builder_health %}
+                            <sw-card
+                                position-identifier="muwaAgentSetupBuilderHealth"
+                                :title="$t('muwa-agent.setup.builder.healthTitle')"
+                            >
+                                <sw-switch-field
+                                    :value="state.useHealthCheck"
+                                    :label="$t('muwa-agent.setup.builder.healthSwitchLabel')"
+                                    :disabled="isReadOnly"
+                                    @update:value="state.useHealthCheck = $event"
+                                />
+                                <template v-if="state.useHealthCheck">
+                                    <sw-text-field
+                                        v-model:value="state.healthPath"
+                                        :label="$t('muwa-agent.setup.builder.healthPathLabel')"
+                                        :placeholder="$t('muwa-agent.setup.builder.healthPathPlaceholder')"
+                                        :error="fieldError('healthCheck.defaultPath')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-text-field
+                                        v-model:value="state.healthStatuses"
+                                        :label="$t('muwa-agent.setup.builder.healthStatusLabel')"
+                                        :error="fieldError('healthCheck.expectedStatuses')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <sw-text-field
+                                        v-model:value="state.redirectPath"
+                                        :label="$t('muwa-agent.setup.builder.redirectLabel')"
+                                        :error="fieldError('healthCheck.locations')"
+                                        :disabled="isReadOnly"
+                                    />
+                                    <p class="muwa-agent-setup-builder__hint">
+                                        {{ isSystemd && (state.stopDuringBackup || isSqlite) ? $t('muwa-agent.setup.builder.healthPhaseFinally') : $t('muwa-agent.setup.builder.healthPhasePost') }}
+                                    </p>
+                                </template>
+                            </sw-card>
+                        {% endblock %}
+                    </div>
+
+                    {% block muwa_agent_setup_builder_preview %}
+                        <sw-card
+                            class="muwa-agent-setup-builder__preview"
+                            position-identifier="muwaAgentSetupBuilderPreview"
+                            :title="$t('muwa-agent.setup.builder.previewTitle')"
+                        >
+                            <p
+                                v-if="sqliteBlocked"
+                                class="muwa-agent-setup-builder__error"
+                            >
+                                {{ $t('muwa-agent.setup.builder.sqliteDockerHint') }}
+                            </p>
+                            <p
+                                v-else-if="previewFailed"
+                                class="muwa-agent-setup-builder__error"
+                            >
+                                {{ $t('muwa-agent.setup.builder.previewInvalid') }}
+                            </p>
+                            <p
+                                v-else-if="phaseGroups.length === 0"
+                                class="muwa-agent-setup-builder__hint"
+                            >
+                                {{ $t('muwa-agent.setup.builder.previewEmpty') }}
+                            </p>
+                            <div
+                                v-for="group in phaseGroups"
+                                :key="group.phase"
+                            >
+                                <h4 class="muwa-agent-setup-builder__phase">
+                                    {{ $t('muwa-agent.setup.builder.phase.' + group.phase) }}
+                                </h4>
+                                <ol class="muwa-agent-setup-builder__steps">
+                                    <li
+                                        v-for="(step, index) in group.steps"
+                                        :key="index"
+                                    >
+                                        {{ $t(step.label) }}
+                                    </li>
+                                </ol>
+                            </div>
+                        </sw-card>
+                    {% endblock %}
+                </div>
+            </sw-card-view>
+        </template>
+    </sw-page>
+{% endblock %}

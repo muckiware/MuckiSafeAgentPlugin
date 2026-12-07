@@ -1,0 +1,21 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "paperless-data-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "paperless-media-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "paperless-export-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "paperless-consume-readable"
+        }
+    ]
+}

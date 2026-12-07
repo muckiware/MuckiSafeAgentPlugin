@@ -1,0 +1,248 @@
+{% block muwa_agent_setup_wizard %}
+    <sw-page class="muwa-agent-setup-wizard">
+        {% block muwa_agent_setup_wizard_smart_bar_header %}
+            <template #smart-bar-header>
+                <h2>{{ isExisting ? form.name : $t('muwa-agent.setup.wizard.title') }}</h2>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_wizard_smart_bar_actions %}
+            <template #smart-bar-actions>
+                <sw-button :router-link="{ name: 'muwa.agent.index.setups' }">
+                    {{ $t('muwa-agent.setup.wizard.backToList') }}
+                </sw-button>
+            </template>
+        {% endblock %}
+
+        <template #content>
+            <sw-card-view>
+                <sw-card
+                    position-identifier="muwaAgentSetupWizard"
+                    :is-loading="isLoading"
+                >
+                    {% block muwa_agent_setup_wizard_steps %}
+                        <div class="muwa-agent-setup-wizard__steps">
+                            <sw-step-display
+                                :item-index="stepIndex"
+                                item-variant="info"
+                                :initial-item-variants="stepVariants"
+                            >
+                                <sw-step-item>{{ $t('muwa-agent.setup.wizard.stepTemplate') }}</sw-step-item>
+                                <sw-step-item>{{ $t('muwa-agent.setup.wizard.stepBasics') }}</sw-step-item>
+                                <sw-step-item>{{ $t('muwa-agent.setup.wizard.stepValues') }}</sw-step-item>
+                                <sw-step-item>{{ $t('muwa-agent.setup.wizard.stepOptions') }}</sw-step-item>
+                                <sw-step-item>{{ $t('muwa-agent.setup.wizard.stepResult') }}</sw-step-item>
+                                <sw-step-item>{{ $t('muwa-agent.setup.wizard.stepHooks') }}</sw-step-item>
+                            </sw-step-display>
+                        </div>
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_template_step %}
+                        <div
+                            v-if="stepIndex === 0"
+                            class="muwa-agent-setup-wizard__tiles"
+                        >
+                            <button
+                                v-for="entry in templates"
+                                :key="entry.id"
+                                type="button"
+                                class="muwa-agent-setup-wizard__tile"
+                                :disabled="!canEdit"
+                                @click="selectTemplate(entry)"
+                            >
+                                <strong>{{ entry.label }}</strong>
+                                <span>{{ entry.description }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="muwa-agent-setup-wizard__tile muwa-agent-setup-wizard__tile--own"
+                                :disabled="!canEdit"
+                                @click="onCreateTemplate"
+                            >
+                                <strong>{{ $t('muwa-agent.setup.wizard.ownTemplate') }}</strong>
+                                <span>{{ $t('muwa-agent.setup.wizard.ownTemplateText') }}</span>
+                            </button>
+                        </div>
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_basics_step %}
+                        <div v-if="stepIndex === 1">
+                            <sw-text-field
+                                v-model:value="form.name"
+                                :label="$t('muwa-agent.setup.wizard.nameLabel')"
+                                :error="fieldError('name')"
+                                :disabled="!canEdit"
+                                maxlength="255"
+                                required
+                            />
+                            <sw-text-field
+                                v-model:value="form.shortName"
+                                :label="$t('muwa-agent.setup.wizard.shortNameLabel')"
+                                :error="fieldError('shortName')"
+                                :disabled="!canEdit || isExisting"
+                                maxlength="40"
+                                required
+                            />
+                            <p class="muwa-agent-setup-wizard__hint">
+                                {{ isExisting ? $t('muwa-agent.setup.wizard.shortNameLocked') : $t('muwa-agent.setup.wizard.shortNameHint') }}
+                            </p>
+                            <sw-single-select
+                                v-model:value="form.agentHostId"
+                                :options="hostOptions"
+                                :label="$t('muwa-agent.setup.wizard.agentHostLabel')"
+                                :disabled="!canEdit"
+                            />
+                            <p class="muwa-agent-setup-wizard__hint">{{ $t('muwa-agent.setup.wizard.agentHostHint') }}</p>
+                        </div>
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_values_step %}
+                        <muwa-agent-setup-values
+                            v-if="stepIndex === 2"
+                            v-model:use-health-check="useHealthCheck"
+                            :blueprint="draftBlueprint"
+                            :values="values"
+                            :errors="fieldErrors"
+                            :template-folder-keys="templateFolderKeys"
+                            :health-check-available="healthCheckSource !== null"
+                            :show-health-check-switch="healthCheckSource !== null || isExisting"
+                            :disabled="!canEdit"
+                            @add-folder="onAddFolder"
+                            @remove-folder="onRemoveFolder"
+                        />
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_options_step %}
+                        <div v-if="stepIndex === 3">
+                            <p class="muwa-agent-setup-wizard__hint">{{ $t('muwa-agent.setup.wizard.optionsHint') }}</p>
+                            <sw-number-field
+                                v-model:value="options.keep"
+                                number-type="int"
+                                :min="1"
+                                :label="$t('muwa-agent.setup.wizard.keepLabel')"
+                                :error="fieldError('options.keep')"
+                                :disabled="!canEdit"
+                            />
+                            <sw-number-field
+                                v-model:value="options.maximumKeep"
+                                number-type="int"
+                                :min="1"
+                                :label="$t('muwa-agent.setup.wizard.maximumKeepLabel')"
+                                :error="fieldError('options.maximumKeep')"
+                                :disabled="!canEdit"
+                            />
+                            <sw-number-field
+                                v-model:value="maximumGib"
+                                number-type="float"
+                                :digits="2"
+                                :min="0"
+                                :label="$t('muwa-agent.setup.wizard.maximumGibLabel')"
+                                :error="fieldError('options.maximumBytes')"
+                                :disabled="!canEdit"
+                            />
+                            <sw-number-field
+                                v-for="folder in largeFolders"
+                                :key="folder.key"
+                                v-model:value="options.maxEntries[folder.key]"
+                                number-type="int"
+                                :min="1"
+                                :label="$t('muwa-agent.setup.wizard.maxEntriesLabel', { folder: folder.label })"
+                                :error="fieldError(`options.maxEntries.${folder.key}`)"
+                                :disabled="!canEdit"
+                            />
+                            <p
+                                v-if="largeFolders.length > 0"
+                                class="muwa-agent-setup-wizard__hint"
+                            >
+                                {{ $t('muwa-agent.setup.wizard.maxEntriesHint') }}
+                            </p>
+                            <sw-switch-field
+                                v-model:value="options.failOnError"
+                                :label="$t('muwa-agent.setup.wizard.failOnErrorLabel')"
+                                :disabled="!canEdit"
+                            />
+                            <sw-number-field
+                                v-model:value="options.defaultTimeoutSeconds"
+                                number-type="int"
+                                :min="45"
+                                :max="1800"
+                                :label="$t('muwa-agent.setup.wizard.defaultTimeoutLabel')"
+                                :error="fieldError('options.defaultTimeoutSeconds')"
+                                :disabled="!canEdit"
+                            />
+                            <sw-number-field
+                                v-model:value="options.maxTimeoutSeconds"
+                                number-type="int"
+                                :min="45"
+                                :max="1800"
+                                :label="$t('muwa-agent.setup.wizard.maxTimeoutLabel')"
+                                :error="fieldError('options.maxTimeoutSeconds')"
+                                :disabled="!canEdit"
+                            />
+                        </div>
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_result_step %}
+                        <muwa-agent-setup-result
+                            v-if="stepIndex === 4 && preview"
+                            :preview="preview"
+                            :stored-yaml="storedYaml"
+                            :notice="draftBlueprint.notice || null"
+                            :action-ids="actionIds"
+                            :is-existing="isExisting"
+                            :is-saved="isSaved"
+                            :is-saving="isBusy"
+                            :can-edit="canEdit"
+                            @save="onSave"
+                            @download="onDownload"
+                        />
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_hooks_step %}
+                        <muwa-agent-setup-hooks
+                            v-if="stepIndex === 5"
+                            :action-ids="actionIds"
+                            :hook-target="hookTarget"
+                            :default-agent-host-id="form.agentHostId"
+                            :error="hooksError"
+                            :is-saving="isBusy"
+                            :can-edit="canEdit"
+                            @save-hooks="onSaveHooks"
+                            @remove-hooks="onRemoveHooks"
+                            @finish="onFinish"
+                        />
+                    {% endblock %}
+
+                    {% block muwa_agent_setup_wizard_navigation %}
+                        <div class="muwa-agent-setup-wizard__navigation">
+                            <sw-button
+                                v-if="canGoBack"
+                                :disabled="isBusy"
+                                @click="onBack"
+                            >
+                                {{ $t('muwa-agent.setup.wizard.back') }}
+                            </sw-button>
+                            <sw-button
+                                v-if="stepIndex >= 1 && stepIndex <= 3"
+                                variant="primary"
+                                :disabled="!canEdit || isBusy || form.name.trim() === '' || form.shortName.trim() === ''"
+                                :is-loading="isBusy"
+                                @click="onNext"
+                            >
+                                {{ $t('muwa-agent.setup.wizard.next') }}
+                            </sw-button>
+                            <sw-button
+                                v-if="stepIndex === 4"
+                                variant="primary"
+                                :disabled="!isSaved || isBusy"
+                                @click="onToHooks"
+                            >
+                                {{ $t('muwa-agent.setup.wizard.toHooks') }}
+                            </sw-button>
+                        </div>
+                    {% endblock %}
+                </sw-card>
+            </sw-card-view>
+        </template>
+    </sw-page>
+{% endblock %}

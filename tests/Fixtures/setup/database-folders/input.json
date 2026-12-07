@@ -1,0 +1,14 @@
+{
+  "shortName": "dbfolders",
+  "name": "Datenbank und Ordner",
+  "values": {
+    "dbContainer": "dbfolders-db-1",
+    "database": "appdb",
+    "dumpPath": "/srv/dbfolders/db-dumps",
+    "folders": {
+      "data": {"path": "/srv/dbfolders/data"},
+      "uploads": {"label": "Uploads", "path": "/srv/dbfolders/uploads"}
+    }
+  },
+  "options": {"keep": 7, "maximumKeep": 14}
+}

@@ -21,6 +21,8 @@ foreach (glob(dirname(__DIR__, 3) . '/src/Core/{Job,Run}/*.php', GLOB_BRACE) ?: 
     require_once $enumFile;
 }
 
+require_once __DIR__ . '/SetupTables.php';
+
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
@@ -1071,6 +1073,7 @@ SQL);
 
     private function dropSchema(): void
     {
+        SetupTables::drop($this->connection);
         $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=0');
         foreach (self::TABLES as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS `' . $table . '`');

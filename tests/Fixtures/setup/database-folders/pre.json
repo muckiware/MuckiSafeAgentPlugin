@@ -1,0 +1,42 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "file.write-pipeline",
+            "sourceCommandAlias": "dbfolders-db-dump",
+            "destinationAlias": "dbfolders-db-dumps",
+            "transforms": [
+                "gzip"
+            ],
+            "nameFromRunId": true
+        },
+        {
+            "primitive": "file.retention",
+            "pathAlias": "dbfolders-dumps",
+            "manifestAlias": "dbfolders-db-dumps",
+            "keep": 7
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "dbfolders-data",
+            "principalAlias": "dbfolders-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "dbfolders-uploads",
+            "principalAlias": "dbfolders-reader"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "dbfolders-data-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "dbfolders-uploads-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "dbfolders-db-dump-readable"
+        }
+    ]
+}

@@ -1,0 +1,56 @@
+{
+  "label": "Immich",
+  "description": "Docker, PostgreSQL-Dump nach backups im Upload-Ordner, Ordner Upload, Thumbs, Videos und Profile.",
+  "blueprint": {
+    "version": 1,
+    "runtime": {
+      "kind": "docker",
+      "stopDuringBackup": false
+    },
+    "database": {
+      "engine": "postgresql",
+      "defaultDatabase": "immich",
+      "defaultUser": "postgres",
+      "dumpLocation": {
+        "kind": "folder",
+        "folderKey": "upload",
+        "directory": "backups"
+      }
+    },
+    "folders": [
+      {
+        "key": "upload",
+        "label": "Upload",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [],
+        "largeTree": true
+      },
+      {
+        "key": "thumbs",
+        "label": "Thumbnails",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [],
+        "largeTree": true
+      },
+      {
+        "key": "video",
+        "label": "Kodierte Videos",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [],
+        "largeTree": true
+      },
+      {
+        "key": "profile",
+        "label": "Profilbilder",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [],
+        "largeTree": true
+      }
+    ],
+    "foldersExtendable": false
+  }
+}

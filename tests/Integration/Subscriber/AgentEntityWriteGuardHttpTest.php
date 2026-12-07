@@ -13,10 +13,12 @@ namespace MuckiSafeAgentPlugin\tests\Integration\Subscriber;
 
 require_once dirname(__DIR__, 3) . '/src/Migration/Migration1795132800CreateAgentSchema.php';
 require_once dirname(__DIR__, 3) . '/src/Migration/Migration1795305600CreateSecretState.php';
+require_once dirname(__DIR__, 3) . '/src/Migration/Migration1796400000CreateSetup.php';
 
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
 use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
+use MuckiSafeAgentPlugin\Migration\Migration1796400000CreateSetup;
 use MuckiSafeAgentPlugin\Service\Secret\AgentProvisioner;
 use MuckiSafeAgentPlugin\Service\Secret\AgentSecretRotator;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +50,14 @@ final class AgentEntityWriteGuardHttpTest extends TestCase
         'muwa_agent_nonce:create',
         'muwa_agent_nonce:update',
         'muwa_agent_nonce:delete',
+        'muwa_agent_setup:read',
+        'muwa_agent_setup:create',
+        'muwa_agent_setup:update',
+        'muwa_agent_setup:delete',
+        'muwa_agent_setup_template:read',
+        'muwa_agent_setup_template:create',
+        'muwa_agent_setup_template:update',
+        'muwa_agent_setup_template:delete',
     ];
 
     private Connection $connection;
@@ -60,6 +70,7 @@ final class AgentEntityWriteGuardHttpTest extends TestCase
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($this->connection);
         (new Migration1795305600CreateSecretState())->update($this->connection);
+        (new Migration1796400000CreateSetup())->update($this->connection);
     }
 
     protected function tearDown(): void
@@ -132,6 +143,47 @@ final class AgentEntityWriteGuardHttpTest extends TestCase
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_nonce`'));
     }
 
+    public function testGenericApiCannotWriteSetupsOrTemplates(): void
+    {
+        $setupId = Uuid::randomHex();
+        $templateId = Uuid::randomHex();
+        $this->connection->executeStatement(
+            'INSERT INTO `muwa_agent_setup_template` (`id`, `technical_name`, `label`, `built_in`, `blueprint`, `created_at`) '
+            . 'VALUES (UNHEX(:id), \'kept\', \'Kept\', 1, \'{}\', NOW(3))',
+            ['id' => $templateId]
+        );
+        $this->connection->executeStatement(
+            'INSERT INTO `muwa_agent_setup` (`id`, `name`, `short_name`, `blueprint`, `values`, `options`, `action_ids`, `hook_ids`, `created_at`) '
+            . 'VALUES (UNHEX(:id), \'Kept\', \'kept\', \'{}\', \'{}\', \'{}\', \'[]\', \'[]\', NOW(3))',
+            ['id' => $setupId]
+        );
+        $browser = $this->browserWithPermissions(self::DAL_WRITE_PRIVILEGES);
+
+        $browser->jsonRequest('POST', '/api/muwa-agent-setup', [
+            'id' => Uuid::randomHex(), 'name' => 'forged', 'shortName' => 'forged',
+            'blueprint' => [], 'values' => [], 'options' => [], 'actionIds' => [], 'hookIds' => [],
+        ]);
+        $this->assertRejected($browser, 'setup create');
+        $browser->jsonRequest('PATCH', '/api/muwa-agent-setup/' . $setupId, ['name' => 'renamed']);
+        $this->assertRejected($browser, 'setup update');
+        $browser->jsonRequest('DELETE', '/api/muwa-agent-setup/' . $setupId);
+        $this->assertRejected($browser, 'setup delete');
+
+        $browser->jsonRequest('POST', '/api/muwa-agent-setup-template', [
+            'id' => Uuid::randomHex(), 'technicalName' => 'forged', 'label' => 'Forged', 'builtIn' => false, 'blueprint' => [],
+        ]);
+        $this->assertRejected($browser, 'template create');
+        $browser->jsonRequest('PATCH', '/api/muwa-agent-setup-template/' . $templateId, ['label' => 'renamed']);
+        $this->assertRejected($browser, 'template update');
+        $browser->jsonRequest('DELETE', '/api/muwa-agent-setup-template/' . $templateId);
+        $this->assertRejected($browser, 'template delete');
+
+        self::assertSame('Kept', $this->connection->fetchOne('SELECT `name` FROM `muwa_agent_setup`'));
+        self::assertSame('Kept', $this->connection->fetchOne('SELECT `label` FROM `muwa_agent_setup_template`'));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup`'));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup_template`'));
+    }
+
     public function testReadPrivilegeStillListsAgentsWithoutSecretMaterial(): void
     {
         $agent = $this->provisioner()->provision('listed-host');
@@ -198,7 +250,7 @@ final class AgentEntityWriteGuardHttpTest extends TestCase
     private function dropSchema(): void
     {
         $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=0');
-        foreach (['muwa_agent_nonce', 'muwa_agent_job', 'muwa_agent_backup_run', 'muwa_agent_repository_hook', 'muwa_agent_action', 'muwa_agent_host', Migration1795305600CreateSecretState::TABLE_NAME] as $table) {
+        foreach ([Migration1796400000CreateSetup::SETUP_TABLE, Migration1796400000CreateSetup::TEMPLATE_TABLE, 'muwa_agent_nonce', 'muwa_agent_job', 'muwa_agent_backup_run', 'muwa_agent_repository_hook', 'muwa_agent_action', 'muwa_agent_host', Migration1795305600CreateSecretState::TABLE_NAME] as $table) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS `' . $table . '`');
         }
         $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=1');
