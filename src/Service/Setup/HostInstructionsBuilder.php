@@ -40,6 +40,9 @@ final class HostInstructionsBuilder
         if ($count !== []) {
             $steps[] = $this->step('countEntries', $count);
         }
+        if ($input->blueprint->runtime->stopsContainer()) {
+            $steps[] = $this->step('containerControl', $this->containerControl($input));
+        }
         $steps[] = $this->step('install', $this->install($shortName, $pathsChanged));
         $sources = $this->sources($input, $dumpDirectory);
         if ($sources !== []) {
@@ -144,6 +147,23 @@ final class HostInstructionsBuilder
         }
 
         return $commands;
+    }
+
+    /**
+     * docker.container.control needs agent 0.7.0; a restart policy "always"
+     * restarts the stopped container when the Docker daemon restarts.
+     *
+     * @return list<string>
+     */
+    private function containerControl(SetupInput $input): array
+    {
+        return [
+            'mucki-agent --version',
+            '#    Ergebnis muss 0.7.0 oder neuer sein, sonst kann der Agent den Container nicht stoppen.',
+            sprintf("docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' %s", $this->quote($this->stringValue($input->values, 'appContainer'))),
+            '#    "always" startet den Container bei einem Neustart des Docker-Daemons auch während des Backups;'
+            . ' "unless-stopped" oder "no" verwenden.',
+        ];
     }
 
     /** @return list<string> */

@@ -143,6 +143,22 @@ func Validate(definition map[string]any) error {
 	return nil
 }
 
+// controlStep validates the shared shape of service.control and
+// docker.container.control: exactly one alias field plus a closed operation.
+func controlStep(step map[string]any, aliasField, path string) error {
+	if err := exactFields(step, []string{"primitive", aliasField, "operation"}, nil, path); err != nil {
+		return err
+	}
+	if err := alias(step[aliasField], path+"."+aliasField); err != nil {
+		return err
+	}
+	operation := step["operation"]
+	if operation != "start" && operation != "stop" && operation != "restart" {
+		return errors.New(path + ".operation must be start, stop or restart")
+	}
+	return nil
+}
+
 func validateStep(step map[string]any, index int) error {
 	primitive, ok := step["primitive"].(string)
 	if !ok {
@@ -151,15 +167,8 @@ func validateStep(step map[string]any, index int) error {
 	path := fmt.Sprintf("$.steps[%d]", index)
 	switch primitive {
 	case "service.control":
-		if err := exactFields(step, []string{"primitive", "serviceAlias", "operation"}, nil, path); err != nil {
+		if err := controlStep(step, "serviceAlias", path); err != nil {
 			return err
-		}
-		if err := alias(step["serviceAlias"], path+".serviceAlias"); err != nil {
-			return err
-		}
-		operation := step["operation"]
-		if operation != "start" && operation != "stop" && operation != "restart" {
-			return errors.New(path + ".operation must be start, stop or restart")
 		}
 	case "service.wait-http":
 		if err := exactFields(step, []string{"primitive", "endpointAlias", "expectedStatuses"}, nil, path); err != nil {
@@ -184,6 +193,10 @@ func validateStep(step map[string]any, index int) error {
 		arguments, ok := step["arguments"].(map[string]any)
 		if !ok || len(arguments) != 0 {
 			return errors.New(path + ".arguments must be an empty object in V1")
+		}
+	case "docker.container.control":
+		if err := controlStep(step, "containerAlias", path); err != nil {
+			return err
 		}
 	case "filesystem.acl.read":
 		if err := exactFields(step, []string{"primitive", "pathAlias", "principalAlias"}, []string{"relativePath"}, path); err != nil {

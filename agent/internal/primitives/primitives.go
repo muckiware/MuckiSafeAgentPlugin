@@ -1,4 +1,4 @@
-// Package primitives implements the seven V1 action primitives
+// Package primitives implements the eight V1 action primitives
 // (implementation plan 2.7). A step only carries policy aliases and closed
 // values; every host path, unit, container, argv, URL and principal is
 // resolved from the job's immutable policy snapshot. Each primitive registers
@@ -15,6 +15,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/executor"
 	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/policy"
@@ -32,6 +33,10 @@ const (
 	codeVerification = "verification_failed"
 	codePipeline     = "pipeline_failed"
 	codeRetention    = "retention_rejected"
+	// codeContainerStop and codeContainerStart are the failures of
+	// docker.container.control.
+	codeContainerStop  = "container_stop_failed"
+	codeContainerStart = "container_start_failed"
 )
 
 // Options configures the primitives of one agent.
@@ -71,6 +76,7 @@ func New(options Options) map[string]executor.Primitive {
 		"service.control":            &serviceControl{systemctl: options.Systemctl, cgroupRoot: options.CgroupRoot, requireCgroup2: true},
 		"service.wait-http":          &waitHTTP{rootCAs: options.RootCAs, lookupIP: options.LookupIP},
 		"docker.container.exec":      &containerExec{docker: options.Docker},
+		"docker.container.control":   &containerControl{docker: options.Docker, stopGrace: 15 * time.Second, settle: 2 * time.Second, poll: 2 * time.Second},
 		"filesystem.acl.read":        &aclRead{},
 		"filesystem.assert-readable": &assertReadable{manifests: manifests},
 		"file.write-pipeline":        &writePipeline{docker: options.Docker, manifests: manifests},

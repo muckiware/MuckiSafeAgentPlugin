@@ -169,8 +169,17 @@ func (e *endpointEntry) validateLimits(statuses []int) error {
 }
 
 // containerEntry binds a container alias to one exact container name.
+// Only an entry with a control block may be stopped or started.
 type containerEntry struct {
-	Name string `yaml:"name"`
+	Name    string                 `yaml:"name"`
+	Control *containerControlEntry `yaml:"control"`
+}
+
+// containerControlEntry releases a container for docker.container.control.
+type containerControlEntry struct {
+	StopTimeoutSeconds  int  `yaml:"stopTimeoutSeconds"`
+	StartTimeoutSeconds int  `yaml:"startTimeoutSeconds"`
+	WaitHealthy         bool `yaml:"waitHealthy"`
 }
 
 func decodeContainer(_ string, node *yaml.Node) (any, error) {
@@ -180,6 +189,9 @@ func decodeContainer(_ string, node *yaml.Node) (any, error) {
 	}
 	if !containerPattern.MatchString(entry.Name) || hexPattern.MatchString(entry.Name) {
 		return nil, errors.New("name must be an exact container name that docker cannot mistake for an id prefix")
+	}
+	if c := entry.Control; c != nil && (!inRange(c.StartTimeoutSeconds, 1, maxTimeoutSeconds) || !inRange(c.StopTimeoutSeconds, 1, maxTimeoutSeconds)) {
+		return nil, fmt.Errorf("control.startTimeoutSeconds and control.stopTimeoutSeconds must be 1 to %d", maxTimeoutSeconds)
 	}
 	return entry, nil
 }

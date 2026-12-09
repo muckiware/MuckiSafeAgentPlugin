@@ -174,6 +174,24 @@ final class HostInstructionsBuilderTest extends TestCase
         self::assertSame(["/opt/my bit'warden"], $steps[1]['commands']);
     }
 
+    public function testDockerStopChecksAgentVersionAndRestartPolicy(): void
+    {
+        $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/nextcloud.json'), true, 512, JSON_THROW_ON_ERROR);
+        $data['blueprint']['runtime']['stopDuringBackup'] = true;
+        $data['blueprint']['healthCheck']['phase'] = 'finally';
+        $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
+        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app-1'] + self::nextcloud()->values, []);
+
+        $steps = (new HostInstructionsBuilder())->build('nextcloud', $input, true);
+
+        $titles = array_column($steps, 'title');
+        self::assertSame(array_search('muwa-agent.setup.host.install', $titles, true) - 1, array_search('muwa-agent.setup.host.containerControl', $titles, true));
+        $commands = $steps[array_search('muwa-agent.setup.host.containerControl', $titles, true)]['commands'];
+        self::assertSame('mucki-agent --version', $commands[0]);
+        self::assertContains("docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' nextcloud-app-1", $commands);
+        self::assertNotContains('muwa-agent.setup.host.containerControl', array_column((new HostInstructionsBuilder())->build('nextcloud', self::nextcloud(), true), 'title'));
+    }
+
     private static function nextcloud(): SetupInput
     {
         return self::input('nextcloud', [

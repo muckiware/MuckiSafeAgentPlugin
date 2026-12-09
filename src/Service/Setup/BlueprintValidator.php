@@ -77,11 +77,7 @@ final class BlueprintValidator
         $kind = $reader->string($data, 'kind', 'runtime', static fn (string $value): bool => in_array($value, Runtime::KINDS, true));
         $stop = $reader->bool($data, 'stopDuringBackup', 'runtime');
         $unit = $reader->string($data, 'defaultUnit', 'runtime', PolicyRules::isUnit(...), false);
-        $isDocker = $kind === Runtime::KIND_DOCKER;
-        if ($isDocker && $stop === true) {
-            $reader->fail('runtime.stopDuringBackup');
-        }
-        if ($isDocker && array_key_exists('defaultUnit', $data)) {
+        if ($kind === Runtime::KIND_DOCKER && array_key_exists('defaultUnit', $data)) {
             $reader->fail('runtime.defaultUnit');
         }
         if ($reader->errorCount() > $before || $kind === null || $stop === null) {
