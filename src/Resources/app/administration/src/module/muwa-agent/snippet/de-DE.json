@@ -14,7 +14,7 @@
         "text": "Viele Dienste brauchen vor einem Backup eine Vorbereitung: einen Datenbank-Dump, einen gestoppten Dienst oder lesbare Dateirechte. Das übernimmt der Mucki Agent direkt auf dem Linux-Host, ausgelöst durch Facility-Backups. Der Agent führt dabei nie ein Shell-Skript oder ein über das Netz gesendetes Kommando aus. Drei Bausteine arbeiten zusammen:",
         "model": {
           "policy": "Policy (auf dem Host, gehört root): legt fest, was jeder Alias auf diesem Host bedeutet, also konkrete Pfade, Container, Kommandos, systemd-Units und URLs.",
-          "action": "Action (hier in der Administration): eine geordnete Liste von Schritten aus sieben festen Bausteinen, die Policy-Einträge nur per Alias referenzieren. Eine Action enthält nie einen Pfad, ein Kommando oder eine URL.",
+          "action": "Action (hier in der Administration): eine geordnete Liste von Schritten aus acht festen Bausteinen, die Policy-Einträge nur per Alias referenzieren. Eine Action enthält nie einen Pfad, ein Kommando oder eine URL.",
           "hook": "Repository-Hook: verbindet eine Action mit einem Facility-Repository, einer Phase (pre, post, finally) und dem Agenten, der sie ausführt."
         },
         "workflowTitle": "Typischer Ablauf",
@@ -43,6 +43,7 @@
         "items": {
           "what": "Jede Action hat einen technischen Namen, eine Bezeichnung und kann einzeln aktiviert oder deaktiviert werden.",
           "definition": "Die Definition ist JSON nach Action-DSL v1. Sie wird serverseitig streng geprüft; benötigte Capabilities und ein SHA-256-Hash werden daraus abgeleitet.",
+          "containerControl": "Mit dem Baustein docker.container.control hält eine Action einen Docker-Container während des Backups an: in pre stoppen, in finally wieder starten. Der Container muss dafür in der Policy freigegeben sein (control-Block), und der Agent braucht Version 0.7.0 oder neuer.",
           "idempotency": "Die Idempotenzklasse legt fest, ob ein Job nach einem Abbruch automatisch wiederholt werden darf (safe) oder nie (non_retryable).",
           "timeout": "Standard- und maximales Timeout begrenzen, wie lange ein Hook mit dieser Action laufen darf."
         }

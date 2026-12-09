@@ -14,7 +14,7 @@
         "text": "Many services need preparation before a backup: a database dump, a stopped service or readable file permissions. The Mucki Agent does this directly on the Linux host, triggered by Facility backups. It never executes a shell script or a command sent over the network. Three pieces work together:",
         "model": {
           "policy": "Policy (on the host, owned by root): defines what each alias means on this host, i.e. concrete paths, containers, commands, systemd units and URLs.",
-          "action": "Action (here in the administration): an ordered list of steps built from seven fixed primitives that refer to policy entries by alias only. An action never contains a path, a command or a URL.",
+          "action": "Action (here in the administration): an ordered list of steps built from eight fixed primitives that refer to policy entries by alias only. An action never contains a path, a command or a URL.",
           "hook": "Repository hook: binds an action to a Facility repository, a phase (pre, post, finally) and the agent that runs it."
         },
         "workflowTitle": "Typical workflow",
@@ -43,6 +43,7 @@
         "items": {
           "what": "Every action has a technical name and a label and can be enabled or disabled individually.",
           "definition": "The definition is JSON following action DSL v1. It is validated strictly on the server; required capabilities and a SHA-256 hash are derived from it.",
+          "containerControl": "With the primitive docker.container.control an action pauses a Docker container during the backup: stop it in pre, start it again in finally. The container must be released for this in the policy (control block), and the agent needs version 0.7.0 or later.",
           "idempotency": "The idempotency class defines whether a job may be retried automatically after an abort (safe) or never (non_retryable).",
           "timeout": "Default and maximum timeout limit how long a hook with this action may run."
         }

@@ -57,9 +57,10 @@ Three pieces work together:
   where concrete host values appear: absolute paths, container names, command
   lines, systemd units, URLs, UIDs.
 * The **action** lives in the MuckiSafe administration. It is an ordered list
-  of steps. Each step names one of seven fixed **primitives** and refers to
-  policy entries by **alias** (a short name like `immich-db-dumps`). An action
-  can never contain a path, a command or a URL.
+  of steps. Each step names one of eight fixed **primitives** (the eighth,
+  `docker.container.control`, needs agent 0.7.0) and refers to policy entries
+  by **alias** (a short name like `immich-db-dumps`). An action can never
+  contain a path, a command or a URL.
 * A **hook** binds an action to a Facility repository, a phase (`pre`, `post`,
   `finally`) and the agent that runs it.
 
