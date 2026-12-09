@@ -57,9 +57,10 @@ Three pieces work together:
   where concrete host values appear: absolute paths, container names, command
   lines, systemd units, URLs, UIDs.
 * The **action** lives in the MuckiSafe administration. It is an ordered list
-  of steps. Each step names one of seven fixed **primitives** and refers to
-  policy entries by **alias** (a short name like `immich-db-dumps`). An action
-  can never contain a path, a command or a URL.
+  of steps. Each step names one of eight fixed **primitives** (the eighth,
+  `docker.container.control`, needs agent 0.7.0) and refers to policy entries
+  by **alias** (a short name like `immich-db-dumps`). An action can never
+  contain a path, a command or a URL.
 * A **hook** binds an action to a Facility repository, a phase (`pre`, `post`,
   `finally`) and the agent that runs it.
 
@@ -371,6 +372,31 @@ could mistake for an ID prefix (a pure hex string is rejected). Compose
 names containers `<project>-<service>-<n>` unless `container_name:` is set:
 check with `docker ps`.
 
+A container may additionally be released for `docker.container.control`
+(stop, start, restart; section 4.5) with a `control` block:
+
+```yaml
+containers:
+  nextcloud-app:
+    name: nextcloud-app-1
+    control:
+      stopTimeoutSeconds: 60    # 1–1800, passed to `docker container stop -t`
+      startTimeoutSeconds: 120  # 1–1800, covers the start and waitHealthy
+      waitHealthy: true         # optional, default false
+```
+
+* Without `control` the agent refuses to stop or start the container
+  (`policy_rejected`). A container that is only used for commands cannot be
+  stopped by an action.
+* `stopTimeoutSeconds` is the grace period Docker gives the container before
+  it kills it; the agent waits 15 seconds longer for `docker` to return.
+* `waitHealthy: true` makes a start wait until Docker reports the container
+  `healthy`. The image must define a `HEALTHCHECK`; otherwise the step fails
+  instead of silently skipping the check. For an HTTP check of the service,
+  use `service.wait-http` after the start instead.
+* Unknown keys inside `control` are rejected. An agent older than 0.7.0
+  rejects the whole block, so update the agent before the policy.
+
 ### 3.4 `commands`: fixed command lines in a container
 
 ```yaml
@@ -445,7 +471,7 @@ destinations:
 
 **The destination's `pathAlias` matters twice:** it decides where the file
 goes, and every `file.retention` step for this destination must name the
-**same** `pathAlias` (section 4.7).
+**same** `pathAlias` (section 4.8).
 
 ### 3.6 `checks`: readability rules
 
@@ -577,13 +603,14 @@ An action is a JSON object with exactly two members:
 * Field order inside a step does not matter.
 * V1 has no parameters. Everything variable lives in the policy.
 
-### 4.1 Overview of the seven primitives
+### 4.1 Overview of the eight primitives
 
 | Primitive | Purpose | Step fields | Policy sections used |
 |---|---|---|---|
 | `service.control` | start/stop/restart a systemd unit | `serviceAlias`, `operation` | services |
 | `service.wait-http` | wait until an HTTP endpoint is ready | `endpointAlias`, `expectedStatuses` | endpoints |
 | `docker.container.exec` | run a fixed command in a container | `containerAlias`, `commandAlias`, `arguments` | containers, commands |
+| `docker.container.control` | stop/start/restart a container | `containerAlias`, `operation` | containers (with `control`) |
 | `file.write-pipeline` | write a command's stdout as a gzip dump | `sourceCommandAlias`, `destinationAlias`, `transforms`, `nameFromRunId` | commands, containers, destinations, paths |
 | `file.retention` | delete old dumps this agent wrote | `pathAlias`, `manifestAlias`, `keep` | destinations, paths |
 | `filesystem.acl.read` | grant the backup user read access | `pathAlias`, `principalAlias`, optional `relativePath` | paths, principals |
@@ -624,7 +651,42 @@ policy (a cross-check, so an action cannot run a command in another
 container). `arguments` must be the empty object `{}` in V1. A non-zero exit
 code or a timeout fails with `command_failed`.
 
-### 4.5 `file.write-pipeline`
+### 4.5 `docker.container.control`
+
+```json
+{ "primitive": "docker.container.control", "containerAlias": "nextcloud-app", "operation": "stop" }
+```
+
+`operation` is `start`, `stop` or `restart`; the container needs a `control`
+block in the policy (section 3.3). Requires agent 0.7.0 or later: the
+administration refuses a hook on an agent that does not report the
+capability `docker.container.control`.
+
+The agent reads the state with `docker container inspect` before and after
+every change and never trusts the exit code alone:
+
+* `stop` runs `docker container stop -t <stopTimeoutSeconds> <name>` if the
+  container runs, then requires it to be `exited` (or `created`) — and still
+  so two seconds later. A restart policy or an orchestrator that starts the
+  container again right away fails the step.
+* `start` runs `docker container start <name>` if the container does not run,
+  then requires it to be running and, with `waitHealthy`, `healthy` within
+  `startTimeoutSeconds`.
+* `restart` is a verified stop followed by a verified start.
+* An already stopped (or running) container is not touched again, so the
+  step can be retried safely.
+* A paused container is an error; the agent never unpauses.
+
+Errors: `container_stop_failed`, `container_start_failed` (also when the
+container does not exist or Docker is not reachable: the message names the
+failed `inspect`).
+
+As with `service.control`, whatever `pre` stops must be started again by a
+**`finally`** action. Restart policy `always` restarts a stopped container
+when the Docker daemon restarts, even during the backup; prefer
+`unless-stopped` or `no` for a container you stop.
+
+### 4.6 `file.write-pipeline`
 
 ```json
 { "primitive": "file.write-pipeline", "sourceCommandAlias": "nextcloud-mariadb-dump",
@@ -637,7 +699,7 @@ output, exceeds `maximumBytes`, or the destination directory is missing or not
 writable. The error contains the command's stderr, which is the fastest way to
 debug credentials or host names.
 
-### 4.6 `filesystem.acl.read`
+### 4.7 `filesystem.acl.read`
 
 ```json
 { "primitive": "filesystem.acl.read", "pathAlias": "nextcloud-data", "principalAlias": "muckisafe-backup" }
@@ -659,7 +721,7 @@ Because new files appear between runs (uploads, documents), put this step
 **in every run before** the matching readability check. Error:
 `verification_failed`.
 
-### 4.7 `file.retention`
+### 4.8 `file.retention`
 
 ```json
 { "primitive": "file.retention", "pathAlias": "nextcloud-dumps",
@@ -677,7 +739,7 @@ Because new files appear between runs (uploads, documents), put this step
   device/inode, one link). On any mismatch **nothing** is deleted
   (`retention_rejected`). Files that vanished are simply forgotten.
 
-### 4.8 `filesystem.assert-readable`
+### 4.9 `filesystem.assert-readable`
 
 ```json
 { "primitive": "filesystem.assert-readable", "checkAlias": "nextcloud-data-readable" }
@@ -687,12 +749,14 @@ Runs one policy check as the check's principal. One step checks one alias;
 use several steps for several roots. Error: `verification_failed` (e.g.
 `index/meta.json: permission denied`).
 
-### 4.9 Recommended step order
+### 4.10 Recommended step order
 
 For a typical service:
 
 ```
 pre:     [stop service]                 service.control stop            (only if needed)
+         [stop app container]           docker.container.control stop   (only if needed, after a
+                                                                         command in that container)
          [dump database]                file.write-pipeline
          [prune old dumps]              file.retention
          grant read access              filesystem.acl.read      × each root
@@ -700,6 +764,7 @@ pre:     [stop service]                 service.control stop            (only if
          [prove dump]                   filesystem.assert-readable (destination check)
 post:    [health check]                 service.wait-http
 finally: [start service]                service.control start
+         [start app container]          docker.container.control start
          [wait until ready]             service.wait-http
 ```
 
@@ -973,8 +1038,12 @@ container commands as the container's default user (root), so `occ` refuses.
 `--single-transaction` already gives a consistent database snapshot; files
 written during the backup may be newer than the dump, which Nextcloud can
 reconcile with `occ files:scan`. If you need strict consistency, stop the
-app container instead, which V1 can only do for systemd units, not for
-Compose services.
+app container during the backup instead: give it a `control` block in the
+policy, put `docker.container.control` `stop` first into `nextcloud-pre` and
+`start` (followed by `service.wait-http`) into a `nextcloud-finally` action;
+`examples/actions/nextcloud-app-stop.json` and
+`nextcloud-app-stop-finally.json` show both. The database container keeps
+running, so the dump still works.
 
 ---
 
@@ -987,6 +1056,7 @@ Policy:
 - [ ] Every entry's references exist: `commands.*.containerAlias`, `destinations.*.pathAlias`,
       `checks.*.pathAlias`/`destinationAlias`, `checks.*.readableBy`.
 - [ ] `containers.*.name` matches `docker ps` exactly.
+- [ ] A container that an action stops has a `control` block; its restart policy is not `always`.
 - [ ] The command works when run by hand with `docker exec <name> <argv…>`.
 - [ ] Every path root and destination directory exists.
 - [ ] `maxEntries` is above the real entry count of recursive paths.
@@ -1046,6 +1116,11 @@ Error messages appear in the job result in the administration and in
 | `redirects to …; redirects are not followed` | endpoint redirects | probe the final URL or pin it in `locations` |
 | `response field "x" is …, expected …` | `jsonFields` mismatch | check the service's JSON response |
 | `unit … is not loaded` | wrong unit name | `systemctl status <unit>` |
+| `container X has no control block in the local policy` | container not released for `docker.container.control` | add `control` to the container entry |
+| `docker container inspect X failed with 1` | container name wrong or Docker not reachable | `docker ps -a --format '{{.Names}}'` |
+| `container X (…) is running again after the stop` | restart policy or orchestrator restarted it | `docker update --restart unless-stopped <name>` |
+| `container X (…) has no healthcheck, but the local policy requires waitHealthy` | image without `HEALTHCHECK` | remove `waitHealthy` or add a healthcheck in Compose |
+| `container X (…) is paused` | container was paused by hand | `docker unpause <name>` |
 | `argv must not start a shell or interpreter` | program is on the forbidden list | call the real binary directly |
 
 ---
@@ -1056,7 +1131,9 @@ Error messages appear in the job result in the administration and in
   and actions.
 * Container commands run as the container's default user; there is no user
   switch and no environment injection.
-* `service.control` controls systemd units only, not Docker containers.
+* `service.control` controls systemd units only; Docker containers are
+  stopped and started with `docker.container.control`, one container per
+  step (no Compose projects).
 * Output transforms are limited to gzip; there is no encryption step
   (MuckiSafe's repository is encrypted).
 * Commands must write the dump to stdout to be used by `file.write-pipeline`;

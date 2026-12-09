@@ -105,12 +105,17 @@ final class BlueprintValidatorTest extends TestCase
         self::assertSame(['healthCheck.phase'], self::rejection($raw)->fields);
     }
 
-    public function testRejectsStopWithDocker(): void
+    public function testDockerStopStopsTheContainerNotAService(): void
     {
         $raw = self::validBlueprint();
         $raw['runtime']['stopDuringBackup'] = true;
+        $raw['healthCheck']['phase'] = 'finally';
 
-        self::assertSame(['runtime.stopDuringBackup'], self::rejection($raw)->fields);
+        $blueprint = (new BlueprintValidator())->validate($raw);
+
+        self::assertTrue($blueprint->runtime->stopsContainer());
+        self::assertFalse($blueprint->runtime->stopsService());
+        self::assertSame($raw, $blueprint->toArray());
     }
 
     public function testRejectsEmptyBlueprint(): void

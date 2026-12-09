@@ -1,0 +1,47 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "docker.container.control",
+            "containerAlias": "ncstop-app",
+            "operation": "stop"
+        },
+        {
+            "primitive": "file.write-pipeline",
+            "sourceCommandAlias": "ncstop-db-dump",
+            "destinationAlias": "ncstop-db-dumps",
+            "transforms": [
+                "gzip"
+            ],
+            "nameFromRunId": true
+        },
+        {
+            "primitive": "file.retention",
+            "pathAlias": "ncstop-dumps",
+            "manifestAlias": "ncstop-db-dumps",
+            "keep": 14
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "ncstop-data",
+            "principalAlias": "ncstop-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "ncstop-config",
+            "principalAlias": "ncstop-reader"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "ncstop-data-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "ncstop-config-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "ncstop-db-dump-readable"
+        }
+    ]
+}

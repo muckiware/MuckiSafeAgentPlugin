@@ -95,7 +95,7 @@ Details, ownership and mode rules: `docs/configuration-guide.md`
 ## Setup wizard
 
 The tab **Mucki Agent > Setups** sets up the host-agent preparation of a service (database dump,
-readable folders, stopped service, health check) without writing YAML or JSON by hand. Pick a
+readable folders, stopped service or app container, health check) without writing YAML or JSON by hand. Pick a
 template (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx, database folders) or build your
 own in the builder, answer the questions for your host and let the wizard generate:
 
@@ -117,8 +117,14 @@ Rules to know:
   the delete dialog shows the command to run there,
   `sudo rm /etc/mucki-agent/policies/<short name>.yaml` (then reload the agent with
   `sudo systemctl reload mucki-agent`).
+* **Stopping a Docker app.** With "Stop the application container during the backup" the
+  `pre` action stops the app container with `docker.container.control` and the `finally` action
+  starts it again; the policy releases only that container (`control` block). This needs agent
+  0.7.0 or later: update the agent first, a hook on an older agent is refused
+  (`capability_missing`). The host commands show how to check the container's restart policy;
+  `always` would restart it during the backup when the Docker daemon restarts.
 * **Host commands.** The result step lists the commands to run on the host (dump directory,
-  credentials file, count entries, install, sources). After the first setup or after changed paths
+  credentials file, count entries, agent version and restart policy, install, sources). After the first setup or after changed paths
   or destinations, rerun `install.sh` (it regenerates the systemd drop-in with the writable
   paths); if only values inside existing paths changed, a policy reload is enough. The wizard
   tells which one applies.

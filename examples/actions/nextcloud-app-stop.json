@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "primitive": "docker.container.control",
+      "containerAlias": "nextcloud-app",
+      "operation": "stop"
+    },
+    {
+      "primitive": "file.write-pipeline",
+      "sourceCommandAlias": "nextcloud-mariadb-dump",
+      "destinationAlias": "nextcloud-db-dumps",
+      "transforms": [
+        "gzip"
+      ],
+      "nameFromRunId": true
+    },
+    {
+      "primitive": "file.retention",
+      "pathAlias": "nextcloud-dumps",
+      "manifestAlias": "nextcloud-db-dumps",
+      "keep": 14
+    },
+    {
+      "primitive": "filesystem.acl.read",
+      "pathAlias": "nextcloud-data",
+      "principalAlias": "muckisafe-backup"
+    },
+    {
+      "primitive": "filesystem.acl.read",
+      "pathAlias": "nextcloud-config",
+      "principalAlias": "muckisafe-backup"
+    },
+    {
+      "primitive": "filesystem.assert-readable",
+      "checkAlias": "nextcloud-data-readable"
+    },
+    {
+      "primitive": "filesystem.assert-readable",
+      "checkAlias": "nextcloud-config-readable"
+    },
+    {
+      "primitive": "filesystem.assert-readable",
+      "checkAlias": "nextcloud-current-run-output"
+    }
+  ]
+}

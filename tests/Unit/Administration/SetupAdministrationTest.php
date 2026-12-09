@@ -16,10 +16,10 @@ final class SetupAdministrationTest extends TestCase
     private const VALUES = 'component/muwa-agent-setup-values/';
     private const BUILDER = 'page/muwa-agent-setup-builder/';
     private const BUILDER_FOLDERS = 'component/muwa-agent-setup-builder-folders/';
-    private const HOST_TITLES = ['dumpDirectory', 'credentials', 'countEntries', 'install', 'sources'];
+    private const HOST_TITLES = ['dumpDirectory', 'credentials', 'countEntries', 'containerControl', 'install', 'sources'];
 
     private const STEP_PRIMITIVES = [
-        'docker.container.exec', 'filesystem.acl.read', 'filesystem.assert-readable',
+        'docker.container.exec', 'docker.container.control', 'filesystem.acl.read', 'filesystem.assert-readable',
         'file.write-pipeline', 'file.retention', 'service.control', 'service.wait-http',
     ];
 

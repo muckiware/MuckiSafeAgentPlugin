@@ -56,11 +56,7 @@ final class ActionDefinitionValidator
         $path = sprintf('$.steps[%d]', $index);
         switch ($primitive) {
             case 'service.control':
-                $this->exactFields($step, ['primitive', 'serviceAlias', 'operation'], [], $path);
-                $this->alias($step->serviceAlias, $path . '.serviceAlias');
-                if (!in_array($step->operation, ['start', 'stop', 'restart'], true)) {
-                    throw new ActionDefinitionException($path . '.operation must be start, stop or restart.');
-                }
+                $this->controlStep($step, 'serviceAlias', $path);
                 return;
             case 'service.wait-http':
                 $this->exactFields($step, ['primitive', 'endpointAlias', 'expectedStatuses'], [], $path);
@@ -74,6 +70,9 @@ final class ActionDefinitionValidator
                 if (!$step->arguments instanceof \stdClass || get_object_vars($step->arguments) !== []) {
                     throw new ActionDefinitionException($path . '.arguments must be an empty object in V1.');
                 }
+                return;
+            case 'docker.container.control':
+                $this->controlStep($step, 'containerAlias', $path);
                 return;
             case 'filesystem.acl.read':
                 $this->exactFields($step, ['primitive', 'pathAlias', 'principalAlias'], ['relativePath'], $path);
@@ -108,6 +107,19 @@ final class ActionDefinitionValidator
                 return;
             default:
                 throw new ActionDefinitionException($path . '.primitive is unknown.');
+        }
+    }
+
+    /**
+     * Shared shape of service.control and docker.container.control: exactly
+     * one alias field plus the closed start/stop/restart operation.
+     */
+    private function controlStep(\stdClass $step, string $aliasField, string $path): void
+    {
+        $this->exactFields($step, ['primitive', $aliasField, 'operation'], [], $path);
+        $this->alias($step->{$aliasField}, $path . '.' . $aliasField);
+        if (!in_array($step->operation, ['start', 'stop', 'restart'], true)) {
+            throw new ActionDefinitionException($path . '.operation must be start, stop or restart.');
         }
     }
 

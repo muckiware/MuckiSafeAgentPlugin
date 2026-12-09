@@ -17,6 +17,7 @@
           {"$ref": "#/$defs/serviceControl"},
           {"$ref": "#/$defs/serviceWaitHttp"},
           {"$ref": "#/$defs/dockerContainerExec"},
+          {"$ref": "#/$defs/dockerContainerControl"},
           {"$ref": "#/$defs/filesystemAclRead"},
           {"$ref": "#/$defs/filesystemAssertReadable"},
           {"$ref": "#/$defs/fileWritePipeline"},
@@ -54,6 +55,15 @@
         "containerAlias": {"$ref": "#/$defs/alias"},
         "commandAlias": {"$ref": "#/$defs/alias"},
         "arguments": {"type": "object", "additionalProperties": false, "maxProperties": 0}
+      }
+    },
+    "dockerContainerControl": {
+      "type": "object", "additionalProperties": false,
+      "required": ["primitive", "containerAlias", "operation"],
+      "properties": {
+        "primitive": {"const": "docker.container.control"},
+        "containerAlias": {"$ref": "#/$defs/alias"},
+        "operation": {"enum": ["start", "stop", "restart"]}
       }
     },
     "filesystemAclRead": {

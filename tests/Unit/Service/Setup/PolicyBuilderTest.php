@@ -399,6 +399,26 @@ final class PolicyBuilderTest extends TestCase
         ];
     }
 
+    public function testDockerStopReleasesOnlyTheAppContainerForControl(): void
+    {
+        $raw = self::rawBlueprint('nextcloud');
+        $raw['runtime']['stopDuringBackup'] = true;
+        $raw['healthCheck']['phase'] = 'finally';
+        $values = ['appContainer' => 'nextcloud-app-1'] + self::nextcloudInput()->values;
+        $input = (new SetupValuesValidator())->validate((new BlueprintValidator())->validate($raw), $values, []);
+
+        $policy = (new PolicyBuilder())->build('nextcloud', $input);
+
+        self::assertSame([
+            'nextcloud-db' => ['name' => 'nextcloud-db-1'],
+            'nextcloud-app' => ['name' => 'nextcloud-app-1', 'control' => [
+                'stopTimeoutSeconds' => PolicyBuilder::CONTAINER_STOP_TIMEOUT_SECONDS,
+                'startTimeoutSeconds' => PolicyBuilder::CONTAINER_START_TIMEOUT_SECONDS,
+            ]],
+        ], $policy['containers']);
+        self::assertArrayNotHasKey('services', $policy);
+    }
+
     private static function nextcloudInput(): SetupInput
     {
         $values = [

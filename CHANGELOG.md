@@ -4,7 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.7.0]
+
+- Action primitive `docker.container.control` (agent 0.7.0): stops, starts or restarts one Docker
+  container by alias and verifies its state with `docker container inspect` (still stopped two
+  seconds after a stop; running and optionally `healthy` after a start). Only containers with a
+  `control` block in the policy (`stopTimeoutSeconds`, `startTimeoutSeconds`, optional
+  `waitHealthy`) can be controlled. New step result codes `container_stop_failed` and
+  `container_start_failed`. The DSL stays `version: 1`; hooks require the agent capability.
+- Setup wizard: "Stop the application container during the backup" for Docker services. The app
+  container is stopped in `pre` (after its own container command, before the dump of a separate
+  database container) and started in `finally`; the host commands check the agent version and the
+  container's restart policy.
+- Examples `examples/actions/nextcloud-app-stop.json` and `nextcloud-app-stop-finally.json`; the
+  Nextcloud example policy releases its app container for control.
+- Admin overview page and `docs/configuration-guide.md` describe eight primitives, including
+  `docker.container.control`.
+
+## [0.6.0]
 
 ### Added
 
@@ -31,6 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   below `/host` as repository or restore path. They show a warning, refuse "Choose folder" and
   keep "Set up" disabled.
 - Step-by-step guide for backing up the host's `/etc`: `docs/host-system-backup/setup-etc.md`.
+
+### Changed
+
+- The policy section `containers` accepts the optional `control` block. Agents before 0.7.0
+  reject it: update the agent before the policy (`docs/rollout-runbook.md`).
 
 ## [0.5.0] - 2026-12-03
 

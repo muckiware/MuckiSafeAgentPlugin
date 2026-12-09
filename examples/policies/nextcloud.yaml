@@ -17,6 +17,14 @@ version: 1
 containers:
   nextcloud-db:
     name: nextcloud-db-1
+  # The app container, released for docker.container.control by its control
+  # block (examples/actions/nextcloud-app-stop*.json stop it in pre and start
+  # it in finally). Without the block the agent refuses to stop or start it.
+  nextcloud-app:
+    name: nextcloud-app-1
+    control:
+      stopTimeoutSeconds: 60
+      startTimeoutSeconds: 120
 
 commands:
   # Online-consistent dump to stdout; the agent compresses it.

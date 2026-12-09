@@ -31,8 +31,8 @@ var setupAliasSections = map[string]string{
 func TestGeneratedSetupPolicies(t *testing.T) {
 	const source = "testdata/setup"
 	policies, err := filepath.Glob(filepath.Join(source, "*.yaml"))
-	if err != nil || len(policies) != 6 {
-		t.Fatalf("want 6 generated policies, got %d (%v)", len(policies), err)
+	if err != nil || len(policies) != 7 {
+		t.Fatalf("want 7 generated policies, got %d (%v)", len(policies), err)
 	}
 
 	root, err := filepath.EvalSymlinks(t.TempDir())

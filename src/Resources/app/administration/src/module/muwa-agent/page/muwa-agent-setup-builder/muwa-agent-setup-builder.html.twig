@@ -89,18 +89,18 @@
                                         maxlength="255"
                                     />
                                     <p class="muwa-agent-setup-builder__hint">{{ $t('muwa-agent.setup.builder.unitHint') }}</p>
-                                    <sw-checkbox-field
-                                        v-model:value="state.stopDuringBackup"
-                                        :label="$t('muwa-agent.setup.builder.stopLabel')"
-                                        :error="fieldError('runtime.stopDuringBackup')"
-                                        :disabled="isReadOnly || isSqlite"
-                                    />
                                 </template>
+                                <sw-checkbox-field
+                                    v-model:value="state.stopDuringBackup"
+                                    :label="isSystemd ? $t('muwa-agent.setup.builder.stopLabel') : $t('muwa-agent.setup.builder.stopContainerLabel')"
+                                    :error="fieldError('runtime.stopDuringBackup')"
+                                    :disabled="isReadOnly || (isSystemd && isSqlite)"
+                                />
                                 <p
-                                    v-else
-                                    class="muwa-agent-setup-builder__hint"
+                                    v-if="!isSystemd"
+                                    class="muwa-agent-setup-builder__hint muwa-agent-setup-builder__hint--after-checkbox"
                                 >
-                                    {{ $t('muwa-agent.setup.builder.dockerHint') }}
+                                    {{ state.stopDuringBackup ? $t('muwa-agent.setup.builder.dockerStopHint') : $t('muwa-agent.setup.builder.dockerHint') }}
                                 </p>
                             </sw-card>
                         {% endblock %}
@@ -277,7 +277,7 @@
                                         :disabled="isReadOnly"
                                     />
                                     <p class="muwa-agent-setup-builder__hint">
-                                        {{ isSystemd && (state.stopDuringBackup || isSqlite) ? $t('muwa-agent.setup.builder.healthPhaseFinally') : $t('muwa-agent.setup.builder.healthPhasePost') }}
+                                        {{ stopsDuringBackup ? $t('muwa-agent.setup.builder.healthPhaseFinally') : $t('muwa-agent.setup.builder.healthPhasePost') }}
                                     </p>
                                 </template>
                             </sw-card>

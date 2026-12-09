@@ -131,7 +131,7 @@ final class SetupValuesValidator
         $identifier = static fn (string $value): bool => preg_match(BlueprintValidator::DATABASE_IDENTIFIER_PATTERN, $value) === 1;
 
         return [
-            'appContainer' => [$blueprint->containerCommand !== null, PolicyRules::isContainerName(...)],
+            'appContainer' => [$blueprint->containerCommand !== null || $blueprint->runtime->stopsContainer(), PolicyRules::isContainerName(...)],
             'dbContainer' => [$database->hasDump(), PolicyRules::isContainerName(...)],
             'database' => [$database->hasDump(), $identifier],
             'dbUser' => [$database->engine === Database::ENGINE_POSTGRESQL, $identifier],

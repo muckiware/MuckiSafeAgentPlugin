@@ -33,6 +33,18 @@ final class Runtime
         return $this->kind === self::KIND_SYSTEMD;
     }
 
+    /** The systemd unit is stopped in pre and started in finally. */
+    public function stopsService(): bool
+    {
+        return $this->stopDuringBackup && $this->isSystemd();
+    }
+
+    /** The app container is stopped in pre and started in finally. */
+    public function stopsContainer(): bool
+    {
+        return $this->stopDuringBackup && $this->kind === self::KIND_DOCKER;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {

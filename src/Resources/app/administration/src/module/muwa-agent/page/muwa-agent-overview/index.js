@@ -18,9 +18,10 @@ export default {
         sections() {
             return [
                 { key: 'hosts', items: ['provision', 'secret', 'status', 'rotate'] },
-                { key: 'actions', items: ['what', 'definition', 'idempotency', 'timeout'] },
+                { key: 'actions', items: ['what', 'definition', 'containerControl', 'idempotency', 'timeout'] },
                 { key: 'hooks', items: ['what', 'phases', 'failOnError', 'legacy'] },
                 { key: 'runs', items: ['runs', 'jobs', 'output'] },
+                { key: 'setups', items: ['wizard', 'result', 'hooks', 'templates'] },
                 { key: 'systemBackup', items: ['what', 'modes', 'switch', 'restore'] },
                 { key: 'rollback', items: ['what', 'drain', 'stop'] },
             ].map((section) => ({

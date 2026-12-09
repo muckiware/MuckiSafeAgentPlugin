@@ -14,7 +14,7 @@
         "text": "Many services need preparation before a backup: a database dump, a stopped service or readable file permissions. The Mucki Agent does this directly on the Linux host, triggered by Facility backups. It never executes a shell script or a command sent over the network. Three pieces work together:",
         "model": {
           "policy": "Policy (on the host, owned by root): defines what each alias means on this host, i.e. concrete paths, containers, commands, systemd units and URLs.",
-          "action": "Action (here in the administration): an ordered list of steps built from seven fixed primitives that refer to policy entries by alias only. An action never contains a path, a command or a URL.",
+          "action": "Action (here in the administration): an ordered list of steps built from eight fixed primitives that refer to policy entries by alias only. An action never contains a path, a command or a URL.",
           "hook": "Repository hook: binds an action to a Facility repository, a phase (pre, post, finally) and the agent that runs it."
         },
         "workflowTitle": "Typical workflow",
@@ -25,7 +25,9 @@
           "action": "Create an action in the \"Actions\" tab that describes the required steps in the right order, and validate the definition.",
           "hook": "Assign the action to a Facility repository, a phase and the agent in the \"Repository hooks\" tab.",
           "monitor": "After the next backup, check in the \"Runs & jobs\" tab that all jobs succeeded."
-        }
+        },
+        "wizardHint": "Shortcut: for common services the wizard takes care of steps 3 to 5. Based on a template it generates the policy file including the commands for the host, creates the actions and, if requested, the hooks. Steps 1, 2 and 6 stay the same.",
+        "wizardLink": "Open the wizard in the \"Setups\" tab"
       },
       "hosts": {
         "text": "An agent is a service on a Linux host that authenticates against Shopware with key ID and secret, fetches jobs and runs the actions locally.",
@@ -41,6 +43,7 @@
         "items": {
           "what": "Every action has a technical name and a label and can be enabled or disabled individually.",
           "definition": "The definition is JSON following action DSL v1. It is validated strictly on the server; required capabilities and a SHA-256 hash are derived from it.",
+          "containerControl": "With the primitive docker.container.control an action pauses a Docker container during the backup: stop it in pre, start it again in finally. The container must be released for this in the policy (control block), and the agent needs version 0.7.0 or later.",
           "idempotency": "The idempotency class defines whether a job may be retried automatically after an abort (safe) or never (non_retryable).",
           "timeout": "Default and maximum timeout limit how long a hook with this action may run."
         }
@@ -60,6 +63,15 @@
           "runs": "The list shows start, status, duration and the primary error of every run.",
           "jobs": "\"Show jobs\" lists status, attempt and result of each job per phase.",
           "output": "The error output (stdout/stderr) of failed jobs is only visible with the \"Executor\" role."
+        }
+      },
+      "setups": {
+        "text": "A setup bundles everything needed to back up one service: host values, policy file, actions and hooks. It is created with the wizard.",
+        "items": {
+          "wizard": "\"Set up with wizard\" guides you step by step through template, basics, host values and options. A saved setup can be reopened and adjusted at any time.",
+          "result": "In the result step, \"Save\" creates the actions. Then download the policy file (YAML) and install it as root on the agent host using the commands shown. Until then, actions with new paths will fail.",
+          "hooks": "Optionally the wizard creates one hook per phase on the Facility repository. If the repository already has hooks of another setup or legacy commands, nothing is written.",
+          "templates": "Built-in templates are read-only and can be duplicated. Own templates are created in the builder and can be exported and imported. The wizard requires the \"Edit\" permission for \"Mucki Agent\"."
         }
       },
       "systemBackup": {
@@ -529,7 +541,8 @@
         "dumpDirectory": "1. Create the dump directory",
         "credentials": "2. Create the database credentials file (enter the password yourself) and mount it read-only into the DB container",
         "countEntries": "3. Count large folders and adjust maxEntries in the wizard if needed",
-        "install": "4. Install the policy",
+        "containerControl": "4. Check the agent version and the restart policy of the app container",
+        "install": "5. Install the policy",
         "sources": "These host directories must be sources of the Facility repository and reachable in the MuckiSafe container"
       },
       "builder": {
@@ -551,9 +564,11 @@
           "systemd": "systemd service"
         },
         "dockerHint": "Containers are not stopped. The wizard asks for the container names later.",
+        "dockerStopHint": "The agent stops the container before the backup and starts it again afterwards. This needs agent version 0.7.0 or later. The wizard asks for the container names later.",
         "unitLabel": "Default unit",
         "unitHint": "For example jellyfin.service. The wizard can still change the name.",
         "stopLabel": "Stop the service during the backup",
+        "stopContainerLabel": "Stop the application container during the backup",
         "databaseTitle": "2. Database?",
         "databaseLabel": "Database",
         "database": {
@@ -605,7 +620,7 @@
         "healthStatusLabel": "Expected statuses (comma separated)",
         "redirectLabel": "Redirect target (optional)",
         "healthPhasePost": "The check runs at the end of the backup.",
-        "healthPhaseFinally": "The check runs after the service has started.",
+        "healthPhaseFinally": "The check runs after the service or container has started.",
         "previewTitle": "Preview",
         "previewEmpty": "Nothing to do yet. Choose folders, a database or a command.",
         "previewInvalid": "The input is not valid yet. Errors are shown at the fields.",
@@ -618,7 +633,8 @@
       "step": {
         "docker": {
           "container": {
-            "exec": "Run command in the container"
+            "exec": "Run command in the container",
+            "control": "Stop or restart the container"
           }
         },
         "filesystem": {

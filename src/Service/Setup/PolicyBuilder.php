@@ -30,6 +30,8 @@ final class PolicyBuilder
     public const ENDPOINT_INTERVAL_SECONDS = 2;
     public const SERVICE_STOP_TIMEOUT_SECONDS = 30;
     public const SERVICE_START_TIMEOUT_SECONDS = 120;
+    public const CONTAINER_STOP_TIMEOUT_SECONDS = 60;
+    public const CONTAINER_START_TIMEOUT_SECONDS = 120;
     public const DUMP_SUFFIX = '.sql.gz';
     public const DUMP_MODE = '0640';
     public const DUMP_MINIMUM_SIZE = 1;
@@ -80,15 +82,27 @@ final class PolicyBuilder
         ]];
     }
 
-    /** @return array<string, array{name: string}> */
+    /**
+     * The app container gets a control block only when the setup stops it;
+     * without one the agent refuses docker.container.control.
+     *
+     * @return array<string, array<string, mixed>>
+     */
     private function containers(AliasNames $names, SetupInput $input): array
     {
+        $blueprint = $input->blueprint;
         $containers = [];
-        if ($input->blueprint->database->hasDump()) {
+        if ($blueprint->database->hasDump()) {
             $containers[$names->dbContainer()] = ['name' => self::string($input->values['dbContainer'])];
         }
-        if ($input->blueprint->containerCommand !== null) {
+        if ($blueprint->containerCommand !== null || $blueprint->runtime->stopsContainer()) {
             $containers[$names->appContainer()] = ['name' => self::string($input->values['appContainer'])];
+        }
+        if ($blueprint->runtime->stopsContainer()) {
+            $containers[$names->appContainer()]['control'] = [
+                'stopTimeoutSeconds' => self::CONTAINER_STOP_TIMEOUT_SECONDS,
+                'startTimeoutSeconds' => self::CONTAINER_START_TIMEOUT_SECONDS,
+            ];
         }
 
         return $containers;

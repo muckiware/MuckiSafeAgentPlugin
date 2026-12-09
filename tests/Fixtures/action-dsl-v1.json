@@ -255,6 +255,98 @@
       "sha256": "a93eb7c14e82cf3ba09339515d69e5f11099273c09d01fb7285885a1e510f807"
     },
     {
+      "name": "nextcloud-app-stop-pre",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app",
+            "operation": "stop"
+          },
+          {
+            "primitive": "file.write-pipeline",
+            "sourceCommandAlias": "nextcloud-mariadb-dump",
+            "destinationAlias": "nextcloud-db-dumps",
+            "transforms": [
+              "gzip"
+            ],
+            "nameFromRunId": true
+          },
+          {
+            "primitive": "file.retention",
+            "pathAlias": "nextcloud-dumps",
+            "manifestAlias": "nextcloud-db-dumps",
+            "keep": 14
+          },
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "nextcloud-data",
+            "principalAlias": "muckisafe-backup"
+          },
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "nextcloud-config",
+            "principalAlias": "muckisafe-backup"
+          },
+          {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "nextcloud-data-readable"
+          },
+          {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "nextcloud-config-readable"
+          },
+          {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "nextcloud-current-run-output"
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"containerAlias\":\"nextcloud-app\",\"operation\":\"stop\",\"primitive\":\"docker.container.control\"},{\"destinationAlias\":\"nextcloud-db-dumps\",\"nameFromRunId\":true,\"primitive\":\"file.write-pipeline\",\"sourceCommandAlias\":\"nextcloud-mariadb-dump\",\"transforms\":[\"gzip\"]},{\"keep\":14,\"manifestAlias\":\"nextcloud-db-dumps\",\"pathAlias\":\"nextcloud-dumps\",\"primitive\":\"file.retention\"},{\"pathAlias\":\"nextcloud-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"pathAlias\":\"nextcloud-config\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"checkAlias\":\"nextcloud-data-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"nextcloud-config-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"nextcloud-current-run-output\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
+      "sha256": "80cb8b2b2fbde4f65693f24e03b3e525192e73cfdcc813a726631805ea35cee3"
+    },
+    {
+      "name": "nextcloud-app-stop-finally",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app",
+            "operation": "start"
+          },
+          {
+            "primitive": "service.wait-http",
+            "endpointAlias": "nextcloud-status",
+            "expectedStatuses": [
+              200
+            ]
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"containerAlias\":\"nextcloud-app\",\"operation\":\"start\",\"primitive\":\"docker.container.control\"},{\"endpointAlias\":\"nextcloud-status\",\"expectedStatuses\":[200],\"primitive\":\"service.wait-http\"}],\"version\":1}",
+      "sha256": "c61b476687ce7767c5e40082daacf369ef8cd82bd2b1c3dbeaf830cf80ad0c27"
+    },
+    {
+      "name": "container-control-restart",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app",
+            "operation": "restart"
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"containerAlias\":\"nextcloud-app\",\"operation\":\"restart\",\"primitive\":\"docker.container.control\"}],\"version\":1}",
+      "sha256": "20baca7e5d918438b5d2c34d65fc005463731a097a727cfdb4f1fb6a24256b7a"
+    },
+    {
       "name": "version-as-string",
       "valid": false,
       "definition": {
@@ -625,6 +717,91 @@
               "gzip"
             ],
             "nameFromRunId": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "container-control-raw-container-name",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerName": "nextcloud-app-1",
+            "operation": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "container-control-unknown-operation",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app",
+            "operation": "kill"
+          }
+        ]
+      }
+    },
+    {
+      "name": "container-control-missing-operation",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app"
+          }
+        ]
+      }
+    },
+    {
+      "name": "container-control-timeout-is-policy-only",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app",
+            "operation": "stop",
+            "stopTimeoutSeconds": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "container-control-health-is-policy-only",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "nextcloud-app",
+            "operation": "start",
+            "waitHealthy": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "container-control-invalid-alias",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "docker.container.control",
+            "containerAlias": "Nextcloud_App",
+            "operation": "stop"
           }
         ]
       }
