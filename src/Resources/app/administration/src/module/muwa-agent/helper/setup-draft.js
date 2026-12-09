@@ -26,7 +26,8 @@ export function clone(value) {
 export function neededValueKeys(blueprint) {
     const engine = blueprint?.database?.engine ?? 'none';
     const keys = [];
-    if (blueprint?.containerCommand) {
+    const stopsContainer = blueprint?.runtime?.kind === 'docker' && blueprint.runtime.stopDuringBackup;
+    if (blueprint?.containerCommand || stopsContainer) {
         keys.push('appContainer');
     }
     if (engine !== 'none') {

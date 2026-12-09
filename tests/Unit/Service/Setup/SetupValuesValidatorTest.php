@@ -50,6 +50,7 @@ final class SetupValuesValidatorTest extends TestCase
         yield 'missing dbUser for postgres' => ['immich', array_diff_key(self::immich(), ['dbUser' => 1]), 'values.dbUser'];
         yield 'missing app container' => ['bitwarden', array_diff_key(self::bitwarden(), ['appContainer' => 1]), 'values.appContainer'];
         yield 'dbUser for mariadb rejected' => ['nextcloud', ['dbUser' => 'root'] + self::nextcloud(), 'values.dbUser'];
+        yield 'app container without command or stop rejected' => ['nextcloud', ['appContainer' => 'nextcloud-app'] + self::nextcloud(), 'values.appContainer'];
         yield 'unit for docker rejected' => ['nextcloud', ['unit' => 'x.service'] + self::nextcloud(), 'values.unit'];
         yield 'dumpPath for folder dump rejected' => ['immich', ['dumpPath' => '/srv/dump'] + self::immich(), 'values.dumpPath'];
         yield 'database for engine none rejected' => ['bitwarden', ['database' => 'x'] + self::bitwarden(), 'values.database'];
@@ -225,6 +226,23 @@ final class SetupValuesValidatorTest extends TestCase
         self::assertSame('bitwarden-api', $bitwarden->values['appContainer']);
         self::assertSame(1000, $bitwarden->values['principalUid']);
         self::assertTrue($bitwarden->values['sameHost']);
+    }
+
+    public function testDockerStopNeedsTheAppContainer(): void
+    {
+        $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/nextcloud.json'), true, 512, JSON_THROW_ON_ERROR);
+        $data['blueprint']['runtime']['stopDuringBackup'] = true;
+        $data['blueprint']['healthCheck']['phase'] = 'finally';
+        $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
+
+        try {
+            (new SetupValuesValidator())->validate($blueprint, self::nextcloud(), self::OPTIONS);
+            self::fail('Expected SetupException.');
+        } catch (SetupException $exception) {
+            self::assertSame(['values.appContainer'], $exception->fields);
+        }
+        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app'] + self::nextcloud(), self::OPTIONS);
+        self::assertSame('nextcloud-app', $input->values['appContainer']);
     }
 
     /**

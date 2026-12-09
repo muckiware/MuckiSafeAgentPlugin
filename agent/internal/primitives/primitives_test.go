@@ -58,6 +58,17 @@ type fakeScript struct {
 	Exit      int    `json:"exit"`
 	Sleeps    bool   `json:"sleeps"`
 	State     string `json:"state"`
+	// docker container (stateful, see fakeDockerControl)
+	CState         string `json:"cState"`
+	CHealth        string `json:"cHealth"`
+	CHealthyAfter  int    `json:"cHealthyAfter"`
+	CStopExit      int    `json:"cStopExit"`
+	CStopSleeps    bool   `json:"cStopSleeps"`
+	CStartExit     int    `json:"cStartExit"`
+	CStartCrashes  bool   `json:"cStartCrashes"`
+	CAutoRestart   bool   `json:"cAutoRestart"`
+	CInspects      int    `json:"cInspects"`
+	CStoppedAtCall int    `json:"cStoppedAtCall"`
 	// Create is a file the fake command creates, like /backup-db.sh its .BAK.
 	Create *fakeFile `json:"create"`
 }
@@ -111,6 +122,9 @@ func fake(raw []byte, args []string) int {
 	}
 	if len(args) > 0 && args[0] == "exec" {
 		return fakeDocker(s, args[1:])
+	}
+	if len(args) > 0 && args[0] == "container" {
+		return fakeDockerControl(s, args[1:])
 	}
 	return fakeSystemctl(s, args)
 }
@@ -300,7 +314,7 @@ func expect(t *testing.T, result api.CompletionResult, outcome, code string, sum
 }
 
 func TestEveryV1PrimitiveIsRegistered(t *testing.T) {
-	names := []string{"service.control", "service.wait-http", "docker.container.exec", "filesystem.acl.read",
+	names := []string{"service.control", "service.wait-http", "docker.container.exec", "docker.container.control", "filesystem.acl.read",
 		"filesystem.assert-readable", "file.write-pipeline", "file.retention"}
 	primitives := New(Options{})
 	if len(primitives) != len(names) {

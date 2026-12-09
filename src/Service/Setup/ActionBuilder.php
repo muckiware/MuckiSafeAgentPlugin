@@ -52,10 +52,7 @@ final class ActionBuilder
     private function preSteps(AliasNames $names, SetupInput $input): array
     {
         $blueprint = $input->blueprint;
-        $steps = [];
-        if ($blueprint->runtime->stopDuringBackup) {
-            $steps[] = $this->serviceControl($names, 'stop');
-        }
+        $steps = $blueprint->runtime->stopsService() ? [$this->serviceControl($names, 'stop')] : [];
         if ($blueprint->containerCommand !== null) {
             $steps[] = [
                 'primitive' => 'docker.container.exec',
@@ -64,9 +61,7 @@ final class ActionBuilder
                 'arguments' => new \stdClass(),
             ];
         }
-        if ($blueprint->database->hasDump()) {
-            array_push($steps, ...$this->dumpSteps($names, $input));
-        }
+        array_push($steps, ...$this->dumpAndContainerStopSteps($names, $input));
         foreach ($blueprint->folders as $folder) {
             if ($folder->grantRead) {
                 $steps[] = [
@@ -78,6 +73,26 @@ final class ActionBuilder
         }
 
         return array_merge($steps, $this->checkSteps($names, $input));
+    }
+
+    /**
+     * The app container stops after its own container command and, to keep
+     * the dump consistent, before a dump of a separate database container.
+     * If the database runs in the app container itself, the dump needs it
+     * running, so the container stops after the dump.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function dumpAndContainerStopSteps(AliasNames $names, SetupInput $input): array
+    {
+        $dump = $input->blueprint->database->hasDump() ? $this->dumpSteps($names, $input) : [];
+        if (!$input->blueprint->runtime->stopsContainer()) {
+            return $dump;
+        }
+        $stop = $this->containerControl($names, 'stop');
+        $dbContainer = $input->values['dbContainer'] ?? null;
+
+        return $dbContainer === $input->values['appContainer'] ? [...$dump, $stop] : [$stop, ...$dump];
     }
 
     /** @return list<array<string, mixed>> */
@@ -144,10 +159,11 @@ final class ActionBuilder
     /** @return list<array<string, mixed>> */
     private function finallySteps(AliasNames $names, SetupInput $input): array
     {
-        if (!$input->blueprint->runtime->stopDuringBackup) {
+        $runtime = $input->blueprint->runtime;
+        if (!$runtime->stopDuringBackup) {
             return [];
         }
-        $steps = [$this->serviceControl($names, 'start')];
+        $steps = [$runtime->stopsContainer() ? $this->containerControl($names, 'start') : $this->serviceControl($names, 'start')];
         $health = $input->blueprint->healthCheck;
         if ($health !== null && $health->phase === HealthCheck::PHASE_FINALLY) {
             $steps[] = $this->waitHttp($names, $health);
@@ -160,6 +176,12 @@ final class ActionBuilder
     private function serviceControl(AliasNames $names, string $operation): array
     {
         return ['primitive' => 'service.control', 'serviceAlias' => $names->service(), 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    private function containerControl(AliasNames $names, string $operation): array
+    {
+        return ['primitive' => 'docker.container.control', 'containerAlias' => $names->appContainer(), 'operation' => $operation];
     }
 
     /** @return array<string, mixed> */

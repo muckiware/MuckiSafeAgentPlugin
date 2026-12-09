@@ -105,6 +105,34 @@ final class ActionBuilderTest extends TestCase
         );
     }
 
+    public function testDockerStopStopsTheAppBeforeTheDumpOfASeparateDatabase(): void
+    {
+        $actions = (new ActionBuilder())->build('nextcloud', self::dockerStopInput('nextcloud-app-1'));
+
+        self::assertSame(['pre', 'finally'], array_keys($actions));
+        $pre = $this->decode($actions['pre']->definition)['steps'];
+        self::assertSame(['primitive' => 'docker.container.control', 'containerAlias' => 'nextcloud-app', 'operation' => 'stop'], $pre[0]);
+        self::assertSame(
+            ['docker.container.control', 'file.write-pipeline', 'file.retention', 'filesystem.acl.read', 'filesystem.acl.read',
+                'filesystem.assert-readable', 'filesystem.assert-readable', 'filesystem.assert-readable'],
+            array_column($pre, 'primitive')
+        );
+        self::assertSame($this->shape($this->example('nextcloud-app-stop-finally.json')), $this->shape($this->decode($actions['finally']->definition)));
+        self::assertSame('nextcloud-app', $this->decode($actions['finally']->definition)['steps'][0]['containerAlias']);
+        self::assertSame(IdempotencyClass::NonRetryable, $actions['pre']->idempotencyClass);
+        self::assertSame(IdempotencyClass::Safe, $actions['finally']->idempotencyClass);
+    }
+
+    public function testDockerStopFollowsTheDumpWhenTheDatabaseRunsInTheAppContainer(): void
+    {
+        $actions = (new ActionBuilder())->build('nextcloud', self::dockerStopInput('nextcloud-db-1'));
+
+        self::assertSame(
+            ['file.write-pipeline', 'file.retention', 'docker.container.control'],
+            array_slice(array_column($this->decode($actions['pre']->definition)['steps'], 'primitive'), 0, 3)
+        );
+    }
+
     public function testIdempotencyClass(): void
     {
         $builder = new ActionBuilder();
@@ -218,6 +246,17 @@ final class ActionBuilderTest extends TestCase
     private static function input(string $template): SetupInput
     {
         return (new SetupValuesValidator())->validate(self::blueprint($template), self::values($template), []);
+    }
+
+    /** Nextcloud with stopDuringBackup: the app container stops, the health check moves to finally. */
+    private static function dockerStopInput(string $appContainer): SetupInput
+    {
+        $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/nextcloud.json'), true, 512, JSON_THROW_ON_ERROR);
+        $data['blueprint']['runtime']['stopDuringBackup'] = true;
+        $data['blueprint']['healthCheck']['phase'] = 'finally';
+        $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
+
+        return (new SetupValuesValidator())->validate($blueprint, ['appContainer' => $appContainer] + self::values('nextcloud'), []);
     }
 
     private static function blueprint(string $template): Blueprint

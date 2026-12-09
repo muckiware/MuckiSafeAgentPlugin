@@ -68,6 +68,10 @@ export default {
             return this.state.runtimeKind === 'systemd';
         },
 
+        stopsDuringBackup() {
+            return Builder.buildBlueprint(this.state).runtime.stopDuringBackup;
+        },
+
         isSqlite() {
             return this.state.dbChoice === 'sqlite';
         },

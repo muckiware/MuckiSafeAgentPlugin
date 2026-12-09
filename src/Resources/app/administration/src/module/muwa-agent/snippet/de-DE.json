@@ -529,7 +529,8 @@
         "dumpDirectory": "1. Dump-Verzeichnis anlegen",
         "credentials": "2. Zugangsdatei für die Datenbank anlegen (Passwort selbst eintragen) und read-only in den DB-Container mounten",
         "countEntries": "3. Große Ordner zählen und ggf. maxEntries im Assistenten anpassen",
-        "install": "4. Policy installieren",
+        "containerControl": "4. Agent-Version und Restart-Policy des App-Containers prüfen",
+        "install": "5. Policy installieren",
         "sources": "Diese Host-Verzeichnisse müssen Quellen des Facility-Repositorys sein und im MuckiSafe-Container erreichbar"
       },
       "builder": {
@@ -551,9 +552,11 @@
           "systemd": "systemd-Dienst"
         },
         "dockerHint": "Container werden nicht gestoppt. Die Container-Namen trägt später der Assistent ein.",
+        "dockerStopHint": "Der Agent stoppt den Container vor der Sicherung und startet ihn danach wieder. Dafür braucht er Version 0.7.0 oder neuer. Die Container-Namen trägt später der Assistent ein.",
         "unitLabel": "Vorgabe für die Unit",
         "unitHint": "Zum Beispiel jellyfin.service. Im Assistenten kann der Name noch angepasst werden.",
         "stopLabel": "Dienst während der Sicherung stoppen",
+        "stopContainerLabel": "Container der Anwendung während der Sicherung stoppen",
         "databaseTitle": "2. Datenbank?",
         "databaseLabel": "Datenbank",
         "database": {
@@ -605,7 +608,7 @@
         "healthStatusLabel": "Erwartete Status (kommagetrennt)",
         "redirectLabel": "Redirect-Ziel (optional)",
         "healthPhasePost": "Die Prüfung läuft am Ende der Sicherung.",
-        "healthPhaseFinally": "Die Prüfung läuft nach dem Start des Dienstes.",
+        "healthPhaseFinally": "Die Prüfung läuft nach dem Start des Dienstes bzw. Containers.",
         "previewTitle": "Vorschau",
         "previewEmpty": "Noch nichts zu tun. Wählen Sie Ordner, eine Datenbank oder ein Kommando.",
         "previewInvalid": "Die Angaben sind noch nicht gültig. Fehler stehen an den Feldern.",
@@ -618,7 +621,8 @@
       "step": {
         "docker": {
           "container": {
-            "exec": "Befehl im Container ausführen"
+            "exec": "Befehl im Container ausführen",
+            "control": "Container stoppen bzw. wieder starten"
           }
         },
         "filesystem": {

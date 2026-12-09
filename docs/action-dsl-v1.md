@@ -1,6 +1,6 @@
 # Action DSL V1
 
-Task 10B freezes the action envelope and the seven primitive shapes in
+Task 10B freezes the action envelope and the primitive shapes in
 `resources/schema/action/v1/action.schema.json`. The executable validators are
 `src/Service/Action/` and `agent/internal/action/`; shared acceptance, canonical
 JSON and SHA-256 vectors are in `tests/Fixtures/action-dsl-v1.json`.
@@ -48,6 +48,20 @@ In particular:
 - `docker.container.exec` resolves both container and complete argv locally.
   Its required V1 `arguments` object is empty; typed arguments require a later
   schema revision.
+- `docker.container.control` takes a container alias and the closed
+  `start`/`stop`/`restart` operation. Timeouts and the health condition come
+  only from the alias' policy `control` block, whose absence forbids the step.
+
+## Additive primitives
+
+V1 started with seven primitives; `docker.container.control` (agent 0.7.0)
+is the first addition. The envelope stays `version: 1`: an additive primitive
+cannot change the meaning of an existing action, and an agent that does not
+know it never receives it. The agent reports its primitives as heartbeat
+capabilities, the server derives `requiredCapabilities` from the steps, and a
+hook can only be assigned to an agent whose capabilities cover them
+(`capability_missing`). An older agent would also reject the unknown primitive
+when validating the job.
 
 ## Parameters
 

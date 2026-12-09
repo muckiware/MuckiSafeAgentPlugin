@@ -16,6 +16,12 @@
         margin: -8px 0 20px;
         color: var(--color-darkgray-200, #52667a);
         font-size: 13px;
+
+        // A checkbox field, unlike text fields and selects, brings no bottom
+        // margin the default -8px could pull into.
+        &--after-checkbox {
+            margin-top: 12px;
+        }
     }
 
     &__phase {

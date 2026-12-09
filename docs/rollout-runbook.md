@@ -330,6 +330,23 @@ Paperless has no working legacy hook (`docs/reference-services.md`, *Frozen
 decision for the broken legacy hook*); its snapshot records whatever is
 configured, the rollback restores exactly that.
 
+## Updating the agent for a new primitive
+
+A new primitive (for example `docker.container.control`, agent 0.7.0) needs
+the order **agent → policy → action**:
+
+1. Update the agent on the host and wait for its next heartbeat; the agent
+   host in the administration must list the new primitive under
+   *Capabilities*.
+2. Extend the policy (for `docker.container.control`: the `control` block of
+   the container) and reload. An older agent rejects the new keys and keeps
+   its previous policy, so this step fails loudly if step 1 was skipped.
+3. Save the action and assign its hook. The administration refuses the hook
+   with `capability_missing` while the agent does not report the primitive.
+
+Run one backup manually afterwards and check that a stopped service or
+container is running again (`finally`).
+
 ## Rollback
 
 The rollback ends agent hook execution without dropping a running job and

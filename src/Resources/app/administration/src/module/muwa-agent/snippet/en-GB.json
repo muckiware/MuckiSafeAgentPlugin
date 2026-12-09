@@ -529,7 +529,8 @@
         "dumpDirectory": "1. Create the dump directory",
         "credentials": "2. Create the database credentials file (enter the password yourself) and mount it read-only into the DB container",
         "countEntries": "3. Count large folders and adjust maxEntries in the wizard if needed",
-        "install": "4. Install the policy",
+        "containerControl": "4. Check the agent version and the restart policy of the app container",
+        "install": "5. Install the policy",
         "sources": "These host directories must be sources of the Facility repository and reachable in the MuckiSafe container"
       },
       "builder": {
@@ -551,9 +552,11 @@
           "systemd": "systemd service"
         },
         "dockerHint": "Containers are not stopped. The wizard asks for the container names later.",
+        "dockerStopHint": "The agent stops the container before the backup and starts it again afterwards. This needs agent version 0.7.0 or later. The wizard asks for the container names later.",
         "unitLabel": "Default unit",
         "unitHint": "For example jellyfin.service. The wizard can still change the name.",
         "stopLabel": "Stop the service during the backup",
+        "stopContainerLabel": "Stop the application container during the backup",
         "databaseTitle": "2. Database?",
         "databaseLabel": "Database",
         "database": {
@@ -605,7 +608,7 @@
         "healthStatusLabel": "Expected statuses (comma separated)",
         "redirectLabel": "Redirect target (optional)",
         "healthPhasePost": "The check runs at the end of the backup.",
-        "healthPhaseFinally": "The check runs after the service has started.",
+        "healthPhaseFinally": "The check runs after the service or container has started.",
         "previewTitle": "Preview",
         "previewEmpty": "Nothing to do yet. Choose folders, a database or a command.",
         "previewInvalid": "The input is not valid yet. Errors are shown at the fields.",
@@ -618,7 +621,8 @@
       "step": {
         "docker": {
           "container": {
-            "exec": "Run command in the container"
+            "exec": "Run command in the container",
+            "control": "Stop or restart the container"
           }
         },
         "filesystem": {

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "primitive": "docker.container.control",
+      "containerAlias": "nextcloud-app",
+      "operation": "start"
+    },
+    {
+      "primitive": "service.wait-http",
+      "endpointAlias": "nextcloud-status",
+      "expectedStatuses": [
+        200
+      ]
+    }
+  ]
+}

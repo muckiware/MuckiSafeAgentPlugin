@@ -1,0 +1,17 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "docker.container.control",
+            "containerAlias": "ncstop-app",
+            "operation": "start"
+        },
+        {
+            "primitive": "service.wait-http",
+            "endpointAlias": "ncstop-health",
+            "expectedStatuses": [
+                200
+            ]
+        }
+    ]
+}

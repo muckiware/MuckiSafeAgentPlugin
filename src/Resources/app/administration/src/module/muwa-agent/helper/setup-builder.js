@@ -2,7 +2,8 @@
  * Pure helpers of the template builder ("Baukasten"): builder state <->
  * Blueprint JSON (version 1) and server field paths -> builder controls.
  * SQLite is no engine: it becomes `engine: none` + systemd + stop (the
- * database file lies in a folder); with Docker it blocks saving.
+ * database file lies in a folder); with Docker it blocks saving. Stopping
+ * works for both runtimes: systemd stops the unit, Docker the app container.
  */
 export const RESERVED_FOLDER_KEYS = ['reader', 'db', 'app', 'db-dump', 'db-dumps', 'dumps', 'backup', 'health'];
 export const FOLDER_KEY_MAX_LENGTH = 12;
@@ -89,7 +90,8 @@ function folderToBlueprint(folder) {
 
 function runtimeToBlueprint(state) {
     const systemd = state.runtimeKind === 'systemd';
-    const runtime = { kind: state.runtimeKind, stopDuringBackup: systemd && (state.stopDuringBackup || state.dbChoice === 'sqlite') };
+    const stop = state.stopDuringBackup || (systemd && state.dbChoice === 'sqlite');
+    const runtime = { kind: state.runtimeKind, stopDuringBackup: stop };
     if (systemd && state.defaultUnit.trim() !== '') {
         runtime.defaultUnit = state.defaultUnit.trim();
     }

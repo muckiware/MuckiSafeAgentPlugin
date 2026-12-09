@@ -25,6 +25,11 @@ use PHPUnit\Framework\TestCase;
  * agent/internal/primitives/testdata/setup/ feed the Go cross test, so they
  * must stay identical to the fixtures. MUWA_UPDATE_SNAPSHOTS=1 rewrites both
  * places; it is the only way to change a snapshot.
+ *
+ * Besides one fixture per template there are variants: their input.json names
+ * the "template" and "blueprintOverrides" merged into its blueprint, so a
+ * wizard choice no built-in template makes (e.g. stopping a Docker app) is
+ * frozen and cross-checked by the agent as well.
  */
 final class SetupSnapshotTest extends TestCase
 {
@@ -46,16 +51,43 @@ final class SetupSnapshotTest extends TestCase
         return $names;
     }
 
+    /** @return array<string, array{string}> */
+    public static function snapshots(): array
+    {
+        $names = self::templates();
+        foreach (self::variants() as $variant) {
+            $names[$variant] = [$variant];
+        }
+        ksort($names);
+
+        return $names;
+    }
+
+    /** @return list<string> fixture directories whose input.json names a template */
+    private static function variants(): array
+    {
+        $variants = [];
+        foreach (glob(self::FIXTURES . '/*/input.json') ?: [] as $file) {
+            $input = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+            if (isset($input['template'])) {
+                $variants[] = basename(dirname($file));
+            }
+        }
+
+        return $variants;
+    }
+
     public function testEveryTemplateHasAFixture(): void
     {
         $fixtures = array_map('basename', glob(self::FIXTURES . '/*', GLOB_ONLYDIR) ?: []);
         sort($fixtures);
 
-        self::assertSame(array_keys(self::templates()), $fixtures);
-        self::assertCount(6, $fixtures);
+        self::assertSame(array_keys(self::snapshots()), $fixtures);
+        self::assertCount(6, self::templates());
+        self::assertSame(['nextcloud-docker-stop'], self::variants());
     }
 
-    #[DataProvider('templates')]
+    #[DataProvider('snapshots')]
     public function testGeneratedOutputMatchesSnapshot(string $template): void
     {
         $expected = $this->generate($template);
@@ -92,8 +124,9 @@ final class SetupSnapshotTest extends TestCase
     private function preview(string $template, \DateTimeImmutable $at, bool $pathsChanged): array
     {
         $fixture = $this->fixture($template);
-        $data = json_decode((string) file_get_contents(self::TEMPLATES . '/' . $template . '.json'), true, 512, JSON_THROW_ON_ERROR);
-        $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
+        $source = $fixture['template'] ?? $template;
+        $data = json_decode((string) file_get_contents(self::TEMPLATES . '/' . $source . '.json'), true, 512, JSON_THROW_ON_ERROR);
+        $blueprint = (new BlueprintValidator())->validate(array_replace_recursive($data['blueprint'], $fixture['blueprintOverrides'] ?? []));
         $input = (new SetupValuesValidator())->validate($blueprint, $fixture['values'], $fixture['options']);
         $preview = new SetupPreview(new PolicyBuilder(), new PolicyYamlRenderer(), new ActionBuilder(), new HostInstructionsBuilder());
 
@@ -160,7 +193,7 @@ final class SetupSnapshotTest extends TestCase
         return $file === 'policy.yaml' ? $template . '.yaml' : $template . '-' . $file;
     }
 
-    /** @return array{shortName: string, name: string, values: array<string, mixed>, options: array<string, mixed>} */
+    /** @return array{shortName: string, name: string, values: array<string, mixed>, options: array<string, mixed>, template?: string, blueprintOverrides?: array<string, mixed>} */
     private function fixture(string $template): array
     {
         $raw = (string) file_get_contents(self::FIXTURES . '/' . $template . '/input.json');
