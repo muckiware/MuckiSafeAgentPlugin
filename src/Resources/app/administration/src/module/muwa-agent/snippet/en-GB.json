@@ -25,7 +25,9 @@
           "action": "Create an action in the \"Actions\" tab that describes the required steps in the right order, and validate the definition.",
           "hook": "Assign the action to a Facility repository, a phase and the agent in the \"Repository hooks\" tab.",
           "monitor": "After the next backup, check in the \"Runs & jobs\" tab that all jobs succeeded."
-        }
+        },
+        "wizardHint": "Shortcut: for common services the wizard takes care of steps 3 to 5. Based on a template it generates the policy file including the commands for the host, creates the actions and, if requested, the hooks. Steps 1, 2 and 6 stay the same.",
+        "wizardLink": "Open the wizard in the \"Setups\" tab"
       },
       "hosts": {
         "text": "An agent is a service on a Linux host that authenticates against Shopware with key ID and secret, fetches jobs and runs the actions locally.",
@@ -60,6 +62,15 @@
           "runs": "The list shows start, status, duration and the primary error of every run.",
           "jobs": "\"Show jobs\" lists status, attempt and result of each job per phase.",
           "output": "The error output (stdout/stderr) of failed jobs is only visible with the \"Executor\" role."
+        }
+      },
+      "setups": {
+        "text": "A setup bundles everything needed to back up one service: host values, policy file, actions and hooks. It is created with the wizard.",
+        "items": {
+          "wizard": "\"Set up with wizard\" guides you step by step through template, basics, host values and options. A saved setup can be reopened and adjusted at any time.",
+          "result": "In the result step, \"Save\" creates the actions. Then download the policy file (YAML) and install it as root on the agent host using the commands shown. Until then, actions with new paths will fail.",
+          "hooks": "Optionally the wizard creates one hook per phase on the Facility repository. If the repository already has hooks of another setup or legacy commands, nothing is written.",
+          "templates": "Built-in templates are read-only and can be duplicated. Own templates are created in the builder and can be exported and imported. The wizard requires the \"Edit\" permission for \"Mucki Agent\"."
         }
       },
       "systemBackup": {

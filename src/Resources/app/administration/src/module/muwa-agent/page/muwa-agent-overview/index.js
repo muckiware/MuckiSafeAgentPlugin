@@ -21,6 +21,7 @@ export default {
                 { key: 'actions', items: ['what', 'definition', 'idempotency', 'timeout'] },
                 { key: 'hooks', items: ['what', 'phases', 'failOnError', 'legacy'] },
                 { key: 'runs', items: ['runs', 'jobs', 'output'] },
+                { key: 'setups', items: ['wizard', 'result', 'hooks', 'templates'] },
                 { key: 'systemBackup', items: ['what', 'modes', 'switch', 'restore'] },
                 { key: 'rollback', items: ['what', 'drain', 'stop'] },
             ].map((section) => ({

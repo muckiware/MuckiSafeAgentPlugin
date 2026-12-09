@@ -25,7 +25,9 @@
           "action": "Im Tab „Actions“ eine Action anlegen, die die nötigen Schritte in der richtigen Reihenfolge beschreibt, und die Definition prüfen lassen.",
           "hook": "Im Tab „Repository-Hooks“ die Action einem Facility-Repository, einer Phase und dem Agenten zuordnen.",
           "monitor": "Nach dem nächsten Backup im Tab „Runs & Jobs“ prüfen, ob alle Jobs erfolgreich waren."
-        }
+        },
+        "wizardHint": "Abkürzung: Für gängige Dienste nimmt der Assistent die Schritte 3 bis 5 ab. Er erzeugt aus einer Vorlage die Policy-Datei samt Befehlen für den Host, legt die Actions an und auf Wunsch auch die Hooks. Schritte 1, 2 und 6 bleiben gleich.",
+        "wizardLink": "Zum Assistenten im Tab „Einrichtungen“"
       },
       "hosts": {
         "text": "Ein Agent ist ein Dienst auf einem Linux-Host, der sich mit Key-ID und Secret bei Shopware anmeldet, Jobs abholt und die Actions lokal ausführt.",
@@ -60,6 +62,15 @@
           "runs": "Die Liste zeigt Start, Status, Dauer und den Primärfehler jedes Runs.",
           "jobs": "Über „Jobs anzeigen“ sieht man pro Phase Status, Versuch und Ergebnis der einzelnen Jobs.",
           "output": "Die Fehlerausgabe (stdout/stderr) fehlgeschlagener Jobs ist nur mit der Rolle „Executor“ sichtbar."
+        }
+      },
+      "setups": {
+        "text": "Eine Einrichtung bündelt alles, was für die Sicherung eines Dienstes nötig ist: Host-Werte, Policy-Datei, Actions und Hooks. Angelegt wird sie mit dem Assistenten.",
+        "items": {
+          "wizard": "„Mit Assistent einrichten“ führt in Schritten durch Vorlage, Grunddaten, Host-Werte und Optionen. Eine gespeicherte Einrichtung lässt sich jederzeit wieder öffnen und anpassen.",
+          "result": "Im Ergebnis-Schritt legt „Speichern“ die Actions an. Danach die Policy-Datei (YAML) herunterladen und mit den angezeigten Befehlen als root auf dem Agent-Host installieren. Bis dahin schlagen Actions mit neuen Pfaden fehl.",
+          "hooks": "Optional legt der Assistent je Phase einen Hook am Facility-Repository an. Hat das Repository schon Hooks einer anderen Einrichtung oder Legacy-Kommandos, wird nichts geschrieben.",
+          "templates": "Mitgelieferte Vorlagen sind schreibgeschützt und lassen sich duplizieren. Eigene Vorlagen entstehen im Baukasten und können exportiert und importiert werden. Für den Assistenten ist bei „Mucki Agent“ das Recht „Bearbeiten“ nötig."
         }
       },
       "systemBackup": {
