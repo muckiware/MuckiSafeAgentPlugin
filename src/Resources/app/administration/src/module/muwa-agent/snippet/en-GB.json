@@ -458,7 +458,7 @@
         "maximumKeepLabel": "Maximum dumps kept",
         "maximumGibLabel": "Maximum size of one dump (GiB)",
         "maxEntriesLabel": "Maximum entries in “{folder}”",
-        "maxEntriesHint": "Upper limit of files and directories the agent checks in large folders. The command in the result step counts them.",
+        "maxEntriesHint": "Upper limit of files and directories the agent walks per folder (default 100,000, at most 10,000,000). Raise it when the agent reports “walk limit exceeded”. Count on the host: du -s --inodes <folder> (for large folders the result step also shows the command).",
         "failOnErrorLabel": "Fail backup on error",
         "defaultTimeoutLabel": "Default timeout (seconds)",
         "maxTimeoutLabel": "Maximum timeout (seconds)",

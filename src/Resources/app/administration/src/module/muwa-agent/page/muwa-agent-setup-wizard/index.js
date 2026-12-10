@@ -126,8 +126,9 @@ export default {
             },
         },
 
-        largeFolders() {
-            return this.folders.filter((folder) => folder.largeTree);
+        /** The walk limit applies to every recursive path, not only to folders marked as large. */
+        recursiveFolders() {
+            return this.folders.filter((folder) => folder.recursive);
         },
 
         /**

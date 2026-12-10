@@ -332,6 +332,20 @@ final class SetupAdministrationTest extends TestCase
         self::assertStringNotContainsString('password', strtolower($script . $template . $hooks));
     }
 
+    /**
+     * The walk limit applies to every recursive path (acl.read, assert-readable), not only to folders
+     * a template marks as large; a setup copies its blueprint, so the mark cannot be added later.
+     */
+    public function testMaxEntriesEditableForEveryRecursiveFolder(): void
+    {
+        $script = $this->read(self::MODULE . self::WIZARD . 'index.js');
+        $template = $this->read(self::MODULE . self::WIZARD . 'muwa-agent-setup-wizard.html.twig');
+
+        self::assertMatchesRegularExpression('/recursiveFolders\(\) \{\s*return this\.folders\.filter\(\(folder\) => folder\.recursive\);/', $script);
+        self::assertStringNotContainsString('largeFolders', $script . $template);
+        self::assertStringContainsString('v-for="folder in recursiveFolders"', $template);
+    }
+
     public function testErrorHelperMapsFieldsAndBlobBodies(): void
     {
         $helper = $this->read(self::MODULE . 'helper/setup-error.js');
