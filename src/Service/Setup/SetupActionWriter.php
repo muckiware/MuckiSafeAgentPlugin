@@ -103,18 +103,89 @@ final class SetupActionWriter
         ]));
     }
 
+    /**
+     * Prepare action of a setup (only ACL grant and readability checks), kept
+     * outside the phase actions. Saves/updates it (active) or, without an
+     * action, deactivates the current one.
+     *
+     * @return string|null id of the active prepare action
+     */
+    public function syncPrepare(SetupIdentity $setup, SetupInput $input, ?PhaseAction $action, ?string $currentId): ?string
+    {
+        if ($action === null) {
+            if ($currentId !== null) {
+                $this->deactivate($currentId);
+            }
+
+            return null;
+        }
+
+        return $this->persist($this->identity($setup->shortName, 'prepare', $currentId), $this->label($setup->name, 'prepare'), $action, $input);
+    }
+
+    /**
+     * A prepare job in flight blocks removing the prepare action or changing its definition.
+     *
+     * @throws SetupException job_running with field `phase.prepare`
+     */
+    public function assertPrepareEditable(?string $currentId, ?PhaseAction $action): void
+    {
+        if ($currentId === null) {
+            return;
+        }
+        if ($action !== null && $this->sameDefinition($currentId, $action->definition)) {
+            return;
+        }
+        $this->assertNoActiveJobs(['prepare' => $currentId]);
+    }
+
+    private function sameDefinition(string $actionId, string $definition): bool
+    {
+        $stored = $this->connection->fetchOne('SELECT `definition` FROM `muwa_agent_action` WHERE `id` = UNHEX(:id)', ['id' => $actionId]);
+
+        return is_string($stored)
+            && self::sortKeys(json_decode($stored, true)) === self::sortKeys(json_decode($definition, true));
+    }
+
+    /** Key order is irrelevant: the stored definition is canonical (sorted keys), the builder output is not. */
+    private static function sortKeys(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        $value = array_map(self::sortKeys(...), $value);
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
+    }
+
     private function savePhase(SetupDraft $draft, SetupInput $input, PhaseAction $action, ?string $currentId): string
+    {
+        $part = $action->phase->value;
+
+        return $this->persist($this->identity($draft->shortName, $part, $currentId), $this->label($draft->name, $part), $action, $input);
+    }
+
+    /** @return array{id?: string, technicalName: string} */
+    private function identity(string $shortName, string $part, ?string $currentId): array
     {
         $technicalName = $currentId === null ? false : $this->connection->fetchOne(
             'SELECT `technical_name` FROM `muwa_agent_action` WHERE `id` = UNHEX(:id)',
             ['id' => $currentId]
         );
-        $identity = is_string($technicalName)
-            ? ['id' => $currentId, 'technicalName' => $technicalName]
-            : ['technicalName' => $this->allocator->allocate($draft->shortName, $action->phase->value)];
 
+        return is_string($technicalName)
+            ? ['id' => $currentId, 'technicalName' => $technicalName]
+            : ['technicalName' => $this->allocator->allocate($shortName, $part)];
+    }
+
+    /** @param array{id?: string, technicalName: string} $identity */
+    private function persist(array $identity, string $label, PhaseAction $action, SetupInput $input): string
+    {
         return $this->actions->save(ActionDraft::fromPayload($identity + [
-            'label' => $this->label($draft->name, $action->phase->value),
+            'label' => $label,
             'enabled' => true,
             'definition' => $action->definition,
             'defaultTimeoutSeconds' => $input->options['defaultTimeoutSeconds'],

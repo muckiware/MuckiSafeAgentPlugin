@@ -55,6 +55,16 @@ export default class MuwaAgentSetupApiService extends ApiService {
         return this.post(`${this.getApiBasePath()}/template/import`, document);
     }
 
+    prepare(setupId, agentHostId) {
+        return this.post(`${this.getApiBasePath()}/${setupId}/prepare`, { agentHostId });
+    }
+
+    prepareStatus(jobId) {
+        return this.httpClient
+            .get(`${this.getApiBasePath()}/prepare-job/${jobId}`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
     post(url, payload) {
         return this.httpClient
             .post(url, payload, { headers: this.getBasicHeaders() })

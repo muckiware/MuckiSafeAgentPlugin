@@ -151,7 +151,9 @@ export default {
                 const setups = await this.repositoryFactory
                     .create('muwa_agent_setup')
                     .search(new Criteria(1, 500), Shopware.Context.api);
-                this.managingSetup = setups.find((setup) => Object.values(setup.actionIds || {}).includes(this.actionId)) || null;
+                this.managingSetup = setups.find((setup) => (
+                    Object.values(setup.actionIds || {}).includes(this.actionId) || setup.prepareActionId === this.actionId
+                )) || null;
             } catch {
                 this.managingSetup = null;
             }

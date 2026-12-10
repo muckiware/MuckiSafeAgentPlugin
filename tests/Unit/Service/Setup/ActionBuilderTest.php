@@ -11,6 +11,7 @@
 namespace MuckiSafeAgentPlugin\tests\Unit\Service\Setup;
 
 use MuckiSafeAgentPlugin\Core\Job\IdempotencyClass;
+use MuckiSafeAgentPlugin\Core\Job\JobPhase;
 use MuckiSafeAgentPlugin\Service\Action\ActionDefinitionValidator;
 use MuckiSafeAgentPlugin\Service\Setup\ActionBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
@@ -68,6 +69,57 @@ final class ActionBuilderTest extends TestCase
             'version' => 1,
             'steps' => [['primitive' => 'service.wait-http', 'endpointAlias' => 'nextcloud-health', 'expectedStatuses' => [200]]],
         ], json_decode($actions['post']->definition, true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    public function testBuildPrepareContainsOnlyAclAndChecks(): void
+    {
+        $action = (new ActionBuilder())->buildPrepare('nextcloud', self::input('nextcloud'));
+
+        self::assertNotNull($action);
+        self::assertSame(JobPhase::Pre, $action->phase);
+        self::assertSame([
+            'version' => 1,
+            'steps' => [
+                ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-data', 'principalAlias' => 'nextcloud-reader'],
+                ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-config', 'principalAlias' => 'nextcloud-reader'],
+                ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-data-readable'],
+                ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-config-readable'],
+            ],
+        ], $this->decode($action->definition));
+    }
+
+    public function testBuildPrepareOmitsContainerCommandSteps(): void
+    {
+        $action = (new ActionBuilder())->buildPrepare('bitwarden', self::input('bitwarden'));
+
+        self::assertNotNull($action);
+        self::assertStringNotContainsString('docker.container.exec', $action->definition);
+        self::assertStringNotContainsString('bitwarden-backup-output', $action->definition);
+        self::assertCount(2, $this->decode($action->definition)['steps']);
+    }
+
+    public function testBuildPrepareSkipsFoldersWithoutGrantRead(): void
+    {
+        $action = (new ActionBuilder())->buildPrepare('nextcloud', self::inputWithConfigNotGranted());
+
+        self::assertNotNull($action);
+        self::assertSame([
+            ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-data', 'principalAlias' => 'nextcloud-reader'],
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-data-readable'],
+        ], $this->decode($action->definition)['steps']);
+    }
+
+    public function testBuildPrepareReturnsNullWithoutGrantRead(): void
+    {
+        self::assertNull((new ActionBuilder())->buildPrepare('paperless', self::input('paperless-ngx')));
+    }
+
+    public function testBuildPrepareIsSafe(): void
+    {
+        $action = (new ActionBuilder())->buildPrepare('nextcloud', self::input('nextcloud'));
+
+        self::assertNotNull($action);
+        self::assertSame(IdempotencyClass::Safe, $action->idempotencyClass);
     }
 
     public function testJellyfinHasStopPreAndStartFinally(): void
@@ -257,6 +309,20 @@ final class ActionBuilderTest extends TestCase
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
 
         return (new SetupValuesValidator())->validate($blueprint, ['appContainer' => $appContainer] + self::values('nextcloud'), []);
+    }
+
+    private static function inputWithConfigNotGranted(): SetupInput
+    {
+        $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/nextcloud.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($data['blueprint']['folders'] as &$folder) {
+            if ($folder['key'] === 'config') {
+                $folder['grantRead'] = false;
+            }
+        }
+        unset($folder);
+        $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
+
+        return (new SetupValuesValidator())->validate($blueprint, self::values('nextcloud'), []);
     }
 
     private static function blueprint(string $template): Blueprint

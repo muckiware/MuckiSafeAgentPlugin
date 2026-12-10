@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.0]
+
+- Setup: "Set read access now" ("Leserechte jetzt setzen") in the setup list and in wizard step 6.
+  Sends the chosen agent one job that only sets the read ACLs (`filesystem.acl.read`) and verifies
+  them (`filesystem.assert-readable`) for the folders marked "grant read access". It needs no
+  backup run and no Facility repository, so the folders become selectable in the Facility folder
+  browser before the first backup. Requires the privilege `muwa_agent.executor`; rejected while the
+  agent has any open job (`agent_busy`), while a prepare job of the setup runs or a rollback is
+  active. The dialog keeps polling through short network errors, and "Agent not reachable?" shows
+  only after the setup's time budget (default timeout, 600 s by default) has elapsed. Each setup gets a generated action `setup-<short name>-prepare` (never a hook).
+- Schema: `muwa_agent_job.kind` (`hook` or `prepare`), `backup_run_id` and
+  `facility_repository_id` are nullable for prepare jobs (consistency enforced by triggers),
+  new column `muwa_agent_setup.prepare_action_id`.
+- Agent unchanged: prepare jobs reach it as phase `pre`, agent 0.7.0 is sufficient.
+- Fix setup wizard: a field error from the server ("Value is missing or invalid.", e.g. at
+  "Application container") now disappears as soon as the field is edited instead of staying until
+  the next "Next"/"Back".
+
 ## [0.7.0]
 
 - Action primitive `docker.container.control` (agent 0.7.0): stops, starts or restarts one Docker

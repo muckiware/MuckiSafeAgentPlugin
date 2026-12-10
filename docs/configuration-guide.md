@@ -818,6 +818,29 @@ There is one hook per repository and phase. A repository that still has
 legacy commands (*pre/post backup command* in the Facility module) cannot get
 agent hooks: set those to *No execution* first.
 
+### 5.2a Setting read access before the first backup
+
+The Facility folder browser greys out folders `www-data` cannot read, and a hook needs a finished
+repository, so the first read rights cannot come from a backup run. The setup therefore offers
+**Set read access now**:
+
+1. Create the setup in the wizard and download the policy.
+2. Install the policy on the host (`sudo ./install.sh`, or `sudo systemctl reload mucki-agent`).
+3. In the setup list (context menu) or wizard step 6, choose **Set read access now**, select the
+   agent and wait for the result. This needs the privilege `muwa_agent.executor` and a folder with
+   "grant read access". The job runs only `filesystem.acl.read` and `filesystem.assert-readable`
+   (action `setup-<short name>-prepare`); it needs no backup run and no repository.
+4. In the Facility repository, select the path in the folder browser.
+5. Assign the hooks (wizard step 6) and run the first backup.
+
+If it fails: "Is the current policy installed on the host and reloaded?" (policy or alias not
+known to the agent: step 2), "Agent not reachable?" (agent down or not reporting; shown only after
+the setup's time budget, its default timeout of 600 seconds by default, has elapsed without the
+agent picking up the job, so wait for it instead of aborting early), "Agent is busy
+right now, please try again later." (the agent has an open job; also refused while a rollback is
+active or a prepare job of this setup runs). The action is repeatable, for example after a policy
+change.
+
 ### 5.3 The Facility side
 
 The agent prepares; the **Facility repository still does the backup**. Make

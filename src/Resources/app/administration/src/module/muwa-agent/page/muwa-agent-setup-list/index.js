@@ -1,6 +1,7 @@
 import template from './muwa-agent-setup-list.html.twig';
 import './muwa-agent-setup-list.scss';
 import { setupErrorMessage, resolveBlobError } from '../../helper/setup-error';
+import { hasGrantReadFolder } from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 const { Mixin } = Shopware;
@@ -29,6 +30,7 @@ export default {
             isLoading: false,
             isBusy: false,
             deleteSetup: null,
+            prepareSetup: null,
             deleteTemplate: null,
             duplicateSource: null,
             duplicateForm: { technicalName: '', label: '' },
@@ -96,6 +98,10 @@ export default {
             }).finally(() => {
                 this.isLoading = false;
             });
+        },
+
+        canPrepare(setup) {
+            return this.acl.can('muwa_agent.executor') && hasGrantReadFolder(setup);
         },
 
         templateLabel(setup) {

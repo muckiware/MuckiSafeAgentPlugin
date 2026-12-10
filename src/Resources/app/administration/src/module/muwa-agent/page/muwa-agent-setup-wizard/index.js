@@ -45,6 +45,7 @@ export default {
             options: {},
             stepIndex: Draft.STEP_TEMPLATE,
             fieldErrors: {},
+            fieldErrorValues: {},
             preview: null,
             storedYaml: null,
             isSaved: false,
@@ -73,6 +74,21 @@ export default {
             }
 
             return blueprint;
+        },
+
+        /** Saved setup for "Leserechte jetzt setzen" (only once it has an id). */
+        prepareSetup() {
+            if (!this.isExisting) {
+                return null;
+            }
+
+            return {
+                id: this.setupId,
+                name: this.form.name,
+                agentHostId: this.form.agentHostId,
+                blueprint: this.draftBlueprint,
+                values: this.values,
+            };
         },
 
         templateFolderKeys() {
@@ -112,6 +128,21 @@ export default {
 
         largeFolders() {
             return this.folders.filter((folder) => folder.largeTree);
+        },
+
+        /**
+         * Server field errors stay visible only while the field still holds
+         * the value they were reported for; editing the field clears them.
+         */
+        activeFieldErrors() {
+            const active = {};
+            Object.entries(this.fieldErrors).forEach(([field, error]) => {
+                if (this.fieldSnapshot(field) === this.fieldErrorValues[field]) {
+                    active[field] = error;
+                }
+            });
+
+            return active;
         },
     },
 
@@ -232,8 +263,8 @@ export default {
         },
 
         fieldError(field) {
-            if (this.fieldErrors[field]) {
-                return this.fieldErrors[field];
+            if (this.activeFieldErrors[field]) {
+                return this.activeFieldErrors[field];
             }
             if (field !== 'shortName' || this.isExisting || this.form.shortName === '') {
                 return null;
@@ -261,7 +292,7 @@ export default {
         },
 
         handleStepError(exception) {
-            this.fieldErrors = setupFieldErrors(this, exception);
+            this.setFieldErrors(setupFieldErrors(this, exception));
             const fields = Object.keys(this.fieldErrors);
             const blocking = fields.filter((field) => (Draft.stepOfField(field) ?? this.stepIndex) <= this.stepIndex);
             if (fields.length > 0 && blocking.length === 0 && this.stepIndex < Draft.STEP_OPTIONS) {
@@ -269,6 +300,21 @@ export default {
                 return;
             }
             this.notifyError(exception);
+        },
+
+        setFieldErrors(errors) {
+            this.fieldErrors = errors;
+            this.fieldErrorValues = Object.fromEntries(
+                Object.keys(errors).map((field) => [field, this.fieldSnapshot(field)]),
+            );
+        },
+
+        /** Current value of a field path (`name`, `values.folders.x.path`, ...) as comparable string. */
+        fieldSnapshot(field) {
+            const root = { ...this.form, values: this.values, options: this.options };
+            const value = field.split('.').reduce((node, key) => node?.[key], root);
+
+            return JSON.stringify(value ?? null);
         },
 
         onBack() {
@@ -292,7 +338,7 @@ export default {
                 this.fieldErrors = {};
                 this.notifySuccess('muwa-agent.setup.wizard.saveSuccess');
             } catch (exception) {
-                this.fieldErrors = setupFieldErrors(this, exception);
+                this.setFieldErrors(setupFieldErrors(this, exception));
                 this.notifyError(exception);
             } finally {
                 this.isBusy = false;

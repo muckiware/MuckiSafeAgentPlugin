@@ -358,6 +358,19 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupCompiler"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupActionWriter"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupHookWriter"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ActionBuilder"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupPrepareExecutor" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Job\JobCreator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Wakeup\WakeupWriter"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Job\JobReaper"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\SetupPrepareController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupPrepareExecutor"/>
+            <tag name="controller.service_arguments"/>
         </service>
         <service id="MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
