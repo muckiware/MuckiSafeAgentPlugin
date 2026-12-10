@@ -458,7 +458,7 @@
         "maximumKeepLabel": "Höchstens behaltene Dumps",
         "maximumGibLabel": "Maximalgröße eines Dumps (GiB)",
         "maxEntriesLabel": "Maximale Einträge in „{folder}“",
-        "maxEntriesHint": "Obergrenze der Dateien und Verzeichnisse, die der Agent in großen Ordnern prüft. Die Zahl liefert der Befehl im Ergebnis-Schritt.",
+        "maxEntriesHint": "Obergrenze der Dateien und Verzeichnisse, die der Agent je Ordner durchläuft (Standard 100.000, höchstens 10.000.000). Meldet der Agent „walk limit exceeded“, hier erhöhen. Zählen auf dem Host: du -s --inodes <Ordner> (für große Ordner steht der Befehl auch im Ergebnis-Schritt).",
         "failOnErrorLabel": "Backup bei Fehler abbrechen",
         "defaultTimeoutLabel": "Standard-Timeout (Sekunden)",
         "maxTimeoutLabel": "Maximales Timeout (Sekunden)",
