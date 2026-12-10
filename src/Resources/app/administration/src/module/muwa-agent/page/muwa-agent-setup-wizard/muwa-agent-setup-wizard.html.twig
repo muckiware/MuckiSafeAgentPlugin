@@ -203,6 +203,7 @@
                             v-if="stepIndex === 5"
                             :action-ids="actionIds"
                             :hook-target="hookTarget"
+                            :prepare-setup="prepareSetup"
                             :default-agent-host-id="form.agentHostId"
                             :error="hooksError"
                             :is-saving="isBusy"

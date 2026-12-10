@@ -52,7 +52,8 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
                 'muwa_agent.viewer',
             ],
         },
-        // Reads stdout/stderr failure tails through the dedicated output route.
+        // Reads stdout/stderr failure tails through the dedicated output route and starts the
+        // prepare job ("Leserechte jetzt setzen") that makes the host agent grant read ACLs.
         executor: {
             privileges: [],
             dependencies: [

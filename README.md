@@ -128,6 +128,18 @@ Rules to know:
   or destinations, rerun `install.sh` (it regenerates the systemd drop-in with the writable
   paths); if only values inside existing paths changed, a policy reload is enough. The wizard
   tells which one applies.
+* **Setting read access before the first backup.** A host folder that `www-data` cannot read yet
+  is greyed out in the Facility folder browser, and a hook needs a finished repository. So, after
+  installing the policy on the host (`sudo ./install.sh` or `sudo systemctl reload mucki-agent`),
+  use **Set read access now** (context menu of the setup, or wizard step 6; needs the privilege
+  `muwa_agent.executor` and at least one folder with "grant read access"). Choose the agent and
+  wait for the result; the job only sets the ACLs and checks readability, without a backup run.
+  Then pick the folder in the Facility repository and assign the hooks (step 6). Messages: "Is the
+  current policy installed on the host and reloaded?" (policy or alias unknown), "Agent not
+  reachable?" and "Agent is busy right now, please try again later." (agent has an open job).
+  "Agent not reachable?" appears only after the setup's time budget (its default timeout, 600
+  seconds by default) has run out, so do not abort early; the modal keeps polling and survives
+  short network errors. Repeatable after policy changes. Needs agent 0.7.0 or later.
 * **Folder browser only with "same host".** The host folder browser appears only when you confirm
   that the shop runs on the same host as the data and you have the privilege
   `muwa_agent.system_backup`; otherwise paths are typed in.

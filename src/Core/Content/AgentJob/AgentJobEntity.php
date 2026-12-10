@@ -19,10 +19,11 @@ final class AgentJobEntity extends Entity
 {
     use EntityIdTrait;
 
-    protected string $backupRunId;
+    protected ?string $backupRunId = null;
     protected string $agentActionId;
-    protected string $facilityRepositoryId;
+    protected ?string $facilityRepositoryId = null;
     protected string $phase;
+    protected string $kind = 'hook';
     protected string $actionDefinition;
     protected string $actionHash;
     protected string $payload;
@@ -49,14 +50,24 @@ final class AgentJobEntity extends Entity
     protected ?string $stdoutTail = null;
     protected ?string $stderrTail = null;
 
-    public function getBackupRunId(): string
+    public function getBackupRunId(): ?string
     {
         return $this->backupRunId;
     }
 
-    public function setBackupRunId(string $backupRunId): void
+    public function setBackupRunId(?string $backupRunId): void
     {
         $this->backupRunId = $backupRunId;
+    }
+
+    public function getKind(): string
+    {
+        return $this->kind;
+    }
+
+    public function setKind(string $kind): void
+    {
+        $this->kind = $kind;
     }
 
     public function getAgentActionId(): string
@@ -69,12 +80,12 @@ final class AgentJobEntity extends Entity
         $this->agentActionId = $agentActionId;
     }
 
-    public function getFacilityRepositoryId(): string
+    public function getFacilityRepositoryId(): ?string
     {
         return $this->facilityRepositoryId;
     }
 
-    public function setFacilityRepositoryId(string $facilityRepositoryId): void
+    public function setFacilityRepositoryId(?string $facilityRepositoryId): void
     {
         $this->facilityRepositoryId = $facilityRepositoryId;
     }

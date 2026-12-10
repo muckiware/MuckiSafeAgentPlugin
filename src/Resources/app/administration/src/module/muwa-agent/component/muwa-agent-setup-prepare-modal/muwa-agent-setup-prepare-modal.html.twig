@@ -1,0 +1,134 @@
+{% block muwa_agent_setup_prepare_modal %}
+    {# No tooltips inside this modal: in 6.7 mt-tooltip breaks the next render after the modal closes. #}
+    <sw-modal
+        class="muwa-agent-setup-prepare-modal"
+        :title="$t('muwa-agent.setup.prepare.title', { name: setup.name })"
+        variant="default"
+        @modal-close="$emit('close')"
+    >
+        {% block muwa_agent_setup_prepare_modal_intro %}
+            <p>{{ $t('muwa-agent.setup.prepare.intro') }}</p>
+        {% endblock %}
+
+        {% block muwa_agent_setup_prepare_modal_folders %}
+            <h4>{{ $t('muwa-agent.setup.prepare.foldersTitle') }}</h4>
+            <ul class="muwa-agent-setup-prepare-modal__folders">
+                <li
+                    v-for="folder in folders"
+                    :key="folder.key"
+                >
+                    {{ folder.label }}: <code>{{ folder.path || '–' }}</code>
+                </li>
+            </ul>
+        {% endblock %}
+
+        {% block muwa_agent_setup_prepare_modal_agent %}
+            <sw-single-select
+                v-model:value="agentHostId"
+                :options="hostOptions"
+                :label="$t('muwa-agent.hook.agentLabel')"
+                :disabled="jobId !== null || isStarting"
+                required
+            />
+        {% endblock %}
+
+        {% block muwa_agent_setup_prepare_modal_status %}
+            <sw-alert
+                v-if="startError"
+                variant="error"
+            >
+                {{ startErrorText }}
+            </sw-alert>
+
+            <sw-alert
+                v-if="pollFatal"
+                variant="error"
+            >
+                {{ pollFatalText }}
+            </sw-alert>
+
+            <sw-alert
+                v-if="pollWarning"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.prepare.pollRetrying') }}
+            </sw-alert>
+
+            <p
+                v-if="isPolling"
+                class="muwa-agent-setup-prepare-modal__running"
+            >
+                {{ $t('muwa-agent.setup.prepare.running', { status: $t(`muwa-agent.job.statuses.${jobStatus.status}`) }) }}
+            </p>
+
+            <sw-alert
+                v-if="outcome === 'success'"
+                variant="success"
+            >
+                {{ $t('muwa-agent.setup.prepare.success') }}
+            </sw-alert>
+
+            <sw-alert
+                v-else-if="outcome === 'policy'"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.prepare.policyHint') }}
+                <template v-if="jobStatus.resultSummary"> {{ jobStatus.resultSummary }}</template>
+            </sw-alert>
+
+            <sw-alert
+                v-else-if="outcome === 'unreachable'"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.prepare.unreachable') }}
+            </sw-alert>
+
+            <sw-alert
+                v-else-if="outcome === 'failed'"
+                variant="error"
+            >
+                {{ jobStatus.resultSummary || $t('muwa-agent.errors.operation_failed') }}
+            </sw-alert>
+        {% endblock %}
+
+        {% block muwa_agent_setup_prepare_modal_output %}
+            <template v-if="canShowOutputLink">
+                <a
+                    v-if="!output"
+                    class="muwa-agent-setup-prepare-modal__output-link"
+                    href="#"
+                    @click.prevent="onShowOutput"
+                >
+                    {{ isLoadingOutput ? '…' : $t('muwa-agent.setup.prepare.showOutput') }}
+                </a>
+                <div v-else>
+                    <p v-if="output.error">{{ $t('muwa-agent.errors.operation_failed') }}</p>
+                    <template v-else>
+                        <div>stdout</div>
+                        <pre>{{ output.stdoutTail || $t('muwa-agent.job.noOutput') }}</pre>
+                        <div>stderr</div>
+                        <pre>{{ output.stderrTail || $t('muwa-agent.job.noOutput') }}</pre>
+                    </template>
+                </div>
+            </template>
+        {% endblock %}
+
+        <template #modal-footer>
+            <sw-button
+                size="small"
+                @click="$emit('close')"
+            >
+                {{ $t('global.default.close') }}
+            </sw-button>
+            <sw-button
+                size="small"
+                variant="primary"
+                :disabled="!canStart"
+                :is-loading="isStarting || isPolling"
+                @click="onStart"
+            >
+                {{ $t('muwa-agent.setup.prepare.start') }}
+            </sw-button>
+        </template>
+    </sw-modal>
+{% endblock %}

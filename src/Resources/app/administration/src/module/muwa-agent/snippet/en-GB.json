@@ -174,7 +174,12 @@
       "job_running": "A job of this setup is currently running. Please try again later.",
       "setup_not_found": "The setup no longer exists.",
       "template_not_found": "The template no longer exists.",
-      "template_read_only": "Built-in templates cannot be changed or deleted."
+      "template_read_only": "Built-in templates cannot be changed or deleted.",
+      "agent_busy": "The agent is busy right now, please try again later.",
+      "prepare_running": "A prepare job is already running for this setup.",
+      "rollback_active": "The controlled rollback is active. Please try again later.",
+      "prepare_not_available": "This setup has no folder that needs read access.",
+      "prepare_job_not_found": "The prepare job no longer exists."
     },
     "action": {
       "createButton": "Create action",
@@ -653,7 +658,22 @@
         }
       },
       "managedBy": "Managed by setup {name}.",
-      "managedWarning": "Manual changes to this action are overwritten the next time the setup is saved."
+      "managedWarning": "Manual changes to this action are overwritten the next time the setup is saved.",
+      "prepare": {
+        "action": "Set read access now",
+        "title": "Set read access: {name}",
+        "intro": "The agent grants read access on the following folders so they can be read as backup source.",
+        "foldersTitle": "Folders",
+        "start": "Start",
+        "running": "The job is running (status: {status}).",
+        "success": "Read access granted. The folder can now be selected in the Facility repository.",
+        "policyHint": "Is the current policy installed on the host and reloaded?",
+        "unreachable": "Agent not reachable?",
+        "showOutput": "Show output",
+        "pollFailed": "The job status could not be retrieved.",
+        "pollRetrying": "The job status could not be retrieved recently. Retrying.",
+        "blockHint": "Then select the folder as backup path in the Facility repository."
+      }
     }
   },
   "sw-privileges": {

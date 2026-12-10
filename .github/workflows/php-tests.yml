@@ -52,9 +52,9 @@ jobs:
       max-parallel: 15
       fail-fast: false
       matrix:
-        php-versions: [ '8.3', '8.4', '8.5' ]
+        php-versions: [ '8.4', '8.5' ]
         mysql-versions: [ '8.0', '8.4' ]
-        shopware-versions: [ 'v6.6.10.32', 'v6.7.16.1' ]
+        shopware-versions: [ 'v6.7.17.0' ]
     services:
       mysql:
         image: mysql:${{ matrix.mysql-versions }}

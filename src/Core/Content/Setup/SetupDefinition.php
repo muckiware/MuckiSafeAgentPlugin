@@ -53,6 +53,7 @@ final class SetupDefinition extends EntityDefinition
             (new JsonField('options', 'options'))->addFlags(new Required()),
             (new JsonField('action_ids', 'actionIds'))->addFlags(new Required()),
             (new JsonField('hook_ids', 'hookIds'))->addFlags(new Required()),
+            new IdField('prepare_action_id', 'prepareActionId'),
             new IdField('facility_repository_id', 'facilityRepositoryId'),
             new IdField('agent_host_id', 'agentHostId'),
             new StringField('policy_hash', 'policyHash', 64),

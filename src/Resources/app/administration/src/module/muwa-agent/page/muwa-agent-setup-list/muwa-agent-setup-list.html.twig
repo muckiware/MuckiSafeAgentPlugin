@@ -55,6 +55,12 @@
                             {{ $t('muwa-agent.setup.yamlAction') }}
                         </sw-context-menu-item>
                         <sw-context-menu-item
+                            v-if="canPrepare(item)"
+                            @click="prepareSetup = item"
+                        >
+                            {{ $t('muwa-agent.setup.prepare.action') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
                             variant="danger"
                             :disabled="!canEdit"
                             @click="deleteSetup = item"
@@ -140,6 +146,14 @@
                     </template>
                 </sw-data-grid>
             </sw-card>
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_prepare_modal %}
+            <muwa-agent-setup-prepare-modal
+                v-if="prepareSetup"
+                :setup="prepareSetup"
+                @close="prepareSetup = null"
+            />
         {% endblock %}
 
         {% block muwa_agent_setup_list_delete_setup_modal %}

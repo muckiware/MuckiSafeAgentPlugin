@@ -75,6 +75,21 @@ export default {
             return blueprint;
         },
 
+        /** Saved setup for "Leserechte jetzt setzen" (only once it has an id). */
+        prepareSetup() {
+            if (!this.isExisting) {
+                return null;
+            }
+
+            return {
+                id: this.setupId,
+                name: this.form.name,
+                agentHostId: this.form.agentHostId,
+                blueprint: this.draftBlueprint,
+                values: this.values,
+            };
+        },
+
         templateFolderKeys() {
             return (this.template?.blueprint?.folders ?? []).map((folder) => folder.key);
         },

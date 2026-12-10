@@ -56,10 +56,11 @@ final class AgentJobDefinition extends EntityDefinition
     {
         return new FieldCollection([
             (new IdField('id', 'id'))->addFlags(new PrimaryKey(), new Required()),
-            (new FkField('backup_run_id', 'backupRunId', AgentBackupRunDefinition::class))->addFlags(new Required(), new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new FkField('backup_run_id', 'backupRunId', AgentBackupRunDefinition::class))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
             (new FkField('agent_action_id', 'agentActionId', AgentActionDefinition::class))->addFlags(new Required(), new WriteProtected(Context::SYSTEM_SCOPE)),
-            (new IdField('facility_repository_id', 'facilityRepositoryId'))->addFlags(new Required(), new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new IdField('facility_repository_id', 'facilityRepositoryId'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
             (new StringField('phase', 'phase'))->addFlags(new Required(), new Immutable(), new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new StringField('kind', 'kind'))->addFlags(new Immutable(), new WriteProtected(Context::SYSTEM_SCOPE)),
             (new LongTextField('action_definition', 'actionDefinition'))->addFlags(new Required(), new Immutable(), new WriteProtected(Context::SYSTEM_SCOPE)),
             // Raw hash bytes cannot be JSON-encoded by the API.
             (new BlobField('action_hash', 'actionHash'))->addFlags(new Required(), new Immutable(), new WriteProtected(Context::SYSTEM_SCOPE))->removeFlag(ApiAware::class),

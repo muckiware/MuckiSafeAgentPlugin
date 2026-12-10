@@ -24,6 +24,7 @@ final class SetupEntity extends Entity
     protected ?string $facilityRepositoryId = null;
     protected ?string $agentHostId = null;
     protected ?string $policyHash = null;
+    protected ?string $prepareActionId = null;
 
     /** @var array<mixed> */
     protected array $blueprint = [];
@@ -158,5 +159,15 @@ final class SetupEntity extends Entity
     public function setHookIds(array $hookIds): void
     {
         $this->hookIds = $hookIds;
+    }
+
+    public function getPrepareActionId(): ?string
+    {
+        return $this->prepareActionId;
+    }
+
+    public function setPrepareActionId(?string $prepareActionId): void
+    {
+        $this->prepareActionId = $prepareActionId;
     }
 }

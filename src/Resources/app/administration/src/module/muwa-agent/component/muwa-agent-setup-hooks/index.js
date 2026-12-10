@@ -1,5 +1,6 @@
 import template from './muwa-agent-setup-hooks.html.twig';
 import { setupErrorCode, setupErrorFields } from '../../helper/setup-error';
+import { hasGrantReadFolder } from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 
@@ -15,13 +16,14 @@ export default {
 
     compatConfig: Shopware.compatConfig,
 
-    inject: ['repositoryFactory'],
+    inject: ['repositoryFactory', 'acl'],
 
     emits: ['save-hooks', 'remove-hooks', 'finish'],
 
     props: {
         actionIds: { type: Object, required: true },
         hookTarget: { type: Object, required: false, default: null },
+        prepareSetup: { type: Object, required: false, default: null },
         defaultAgentHostId: { type: String, required: false, default: null },
         error: { type: [Object, Error], required: false, default: null },
         isSaving: { type: Boolean, required: false, default: false },
@@ -35,6 +37,7 @@ export default {
             actions: [],
             facilityUnavailable: false,
             conflictOwners: {},
+            showPrepare: false,
             form: {
                 facilityRepositoryId: this.hookTarget?.facilityRepositoryId ?? null,
                 agentHostId: this.hookTarget?.agentHostId ?? this.defaultAgentHostId ?? null,
@@ -76,6 +79,10 @@ export default {
             const required = this.actions.flatMap((action) => action.requiredCapabilities ?? []);
 
             return [...new Set(required)].filter((capability) => !available.includes(capability));
+        },
+
+        canPrepare() {
+            return this.acl.can('muwa_agent.executor') && Boolean(this.prepareSetup?.id) && hasGrantReadFolder(this.prepareSetup);
         },
 
         errorFields() {
