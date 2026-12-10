@@ -55,7 +55,7 @@ func grantTree(fd int, path pathEntry, principal principalEntry) error {
 	if kind := st.Mode & unix.S_IFMT; kind != unix.S_IFDIR && kind != unix.S_IFREG {
 		return errNotFileOrDirectory
 	}
-	if err := grantRead(fd, &st, principal.UID); err != nil {
+	if err := grantRead(fd, &st, principal); err != nil {
 		return err
 	}
 	if !path.Recursive || st.Mode&unix.S_IFMT != unix.S_IFDIR {
@@ -63,7 +63,7 @@ func grantTree(fd int, path pathEntry, principal principalEntry) error {
 	}
 	w := &walker{maxDepth: path.MaxDepth, maxEntries: path.MaxEntries, entries: 1,
 		visit: func(fd int, st *unix.Stat_t, relative string) error {
-			if err := grantRead(fd, st, principal.UID); err != nil {
+			if err := grantRead(fd, st, principal); err != nil {
 				return &walkError{relative: relative, err: err}
 			}
 			return nil
