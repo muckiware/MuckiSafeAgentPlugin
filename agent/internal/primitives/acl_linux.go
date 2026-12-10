@@ -120,22 +120,75 @@ func (a accessACL) grantUser(uid uint32, perm uint16) (accessACL, bool) {
 	return a, changed
 }
 
-// grantRead gives uid read access (and search for directories and
-// executable files, like setfacl's rX) to the object of fd.
-func grantRead(fd int, st *unix.Stat_t, uid int) error {
+// canRead reports whether uid with the single group gid (the principal
+// keeps no supplementary groups) may read an object owned by st.Uid and
+// st.Gid, following the POSIX ACL access check: owner, named user, owning
+// or named group, other; named entries and groups are limited by the mask.
+func (a accessACL) canRead(st *unix.Stat_t, uid, gid int) bool {
+	mask, groupMatched, groupRead := uint16(7), false, false
+	var user, other *aclEntry
+	for i := range a {
+		switch a[i].tag {
+		case aclMask:
+			mask = a[i].perm
+		case aclUser:
+			if a[i].id == uint32(uid) {
+				user = &a[i]
+			}
+		case aclOther:
+			other = &a[i]
+		}
+	}
+	if st.Uid == uint32(uid) {
+		return a.ownerRead()
+	}
+	if user != nil {
+		return user.perm&mask&aclPermRead != 0
+	}
+	for _, entry := range a {
+		owningGroup := entry.tag == aclGroupObj && st.Gid == uint32(gid)
+		if owningGroup || (entry.tag == aclGroup && entry.id == uint32(gid)) {
+			groupMatched = true
+			groupRead = groupRead || entry.perm&mask&aclPermRead != 0
+		}
+	}
+	if groupMatched {
+		return groupRead
+	}
+	return other != nil && other.perm&aclPermRead != 0
+}
+
+func (a accessACL) ownerRead() bool {
+	for _, entry := range a {
+		if entry.tag == aclUserObj {
+			return entry.perm&aclPermRead != 0
+		}
+	}
+	return false
+}
+
+// grantRead gives the principal read access (and search for directories
+// and executable files, like setfacl's rX) to the object of fd. The ACL of
+// a hard-linked file is never changed: it would also apply to the file's
+// other names, which may lie outside the root. Such a file is accepted
+// unchanged when the principal can already read it.
+func grantRead(fd int, st *unix.Stat_t, principal principalEntry) error {
 	kind := st.Mode & unix.S_IFMT
+	acl, err := readACL(fd, st.Mode)
+	if err != nil {
+		return fmt.Errorf("read ACL: %w", err)
+	}
 	if kind == unix.S_IFREG && st.Nlink != 1 {
-		return errors.New("refusing to change the ACL of a hard-linked file")
+		if acl.canRead(st, principal.UID, principal.GID) {
+			return nil
+		}
+		return errors.New("refusing to change the ACL of a hard-linked file the principal cannot read")
 	}
 	perm := uint16(aclPermRead)
 	if kind == unix.S_IFDIR || st.Mode&0o111 != 0 {
 		perm |= aclPermExec
 	}
-	acl, err := readACL(fd, st.Mode)
-	if err != nil {
-		return fmt.Errorf("read ACL: %w", err)
-	}
-	acl, changed := acl.grantUser(uint32(uid), perm)
+	acl, changed := acl.grantUser(uint32(principal.UID), perm)
 	if !changed {
 		return nil
 	}

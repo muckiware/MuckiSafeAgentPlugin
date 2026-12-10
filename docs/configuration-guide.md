@@ -713,8 +713,12 @@ path alias is `recursive`, to every directory and regular file below. Existing
 permissions are kept; already sufficient entries are left unchanged.
 
 * Symlinks and special files are skipped and never followed.
-* A regular file with more than one hard link is refused (its ACL would change
-  elsewhere too).
+* The ACL of a regular file with more than one hard link is never changed (it
+  would change for the file's other names too, possibly outside the root). If
+  the backup user can already read the file (e.g. mode `0644`, an existing ACL
+  entry or the owning group), it is accepted unchanged; otherwise the step
+  fails. Package managers such as `uv` hard-link installed files from their
+  cache, so this typically affects Python environments inside a volume.
 * The file system must support ACLs (ext4, xfs and btrfs do by default).
 
 Because new files appear between runs (uploads, documents), put this step
@@ -1133,7 +1137,7 @@ Error messages appear in the job result in the administration and in
 | `… : permission denied` in a check | backup user cannot read a file | add/order `filesystem.acl.read` before the check |
 | `more than 100000 entries` | tree larger than `maxEntries` | raise `maxEntries` on the path |
 | `refused to follow a symlink or leave the alias root` | root or a checked path is a symlink | point the alias at the real directory |
-| `refusing to change the ACL of a hard-linked file` | hard links below a recursive root | exclude that tree or remove the hard link |
+| `refusing to change the ACL of a hard-linked file the principal cannot read` | hard-linked file below a recursive root that the backup user cannot read yet | exclude that tree, make the file readable (e.g. `chmod o+r`) or remove the hard link (`find <root> -xdev -samefile <file>`) |
 | `this run recorded no output in X` | destination check without a preceding write-pipeline in the same action | dump first, then check |
 | `resolves to …, outside the allowed address ranges` | DNS result not in `allowedIpRanges` | add the host's IP/range |
 | `redirects to …; redirects are not followed` | endpoint redirects | probe the final URL or pin it in `locations` |
