@@ -39,7 +39,8 @@ final class SetupConfigurator
         private readonly Connection $connection,
         private readonly SetupCompiler $compiler,
         private readonly SetupActionWriter $actions,
-        private readonly SetupHookWriter $hooks
+        private readonly SetupHookWriter $hooks,
+        private readonly ActionBuilder $builder
     ) {
     }
 
@@ -55,14 +56,44 @@ final class SetupConfigurator
     {
         $this->connection->transactional(function () use ($id, $context): void {
             $stored = $this->load($id);
-            $this->actions->assertNoActiveJobs($stored['actionIds']);
+            $guarded = $stored['actionIds'];
+            if ($stored['prepareActionId'] !== null) {
+                $guarded['prepare'] = $stored['prepareActionId'];
+            }
+            $this->actions->assertNoActiveJobs($guarded);
             foreach ($stored['hookIds'] as $phase => $hookId) {
                 $this->hooks->detach((string) $phase, $hookId, $stored['actionIds'], $context);
             }
             foreach ($stored['actionIds'] as $actionId) {
                 $this->actions->deactivate($actionId);
             }
+            if ($stored['prepareActionId'] !== null) {
+                $this->actions->deactivate($stored['prepareActionId']);
+            }
             $this->connection->delete(self::TABLE, ['id' => Uuid::fromHexToBytes($id)]);
+        });
+    }
+
+    /**
+     * Prepare action of an existing setup (legacy setups have none yet):
+     * created or brought up to date from the stored definition. Null when the
+     * setup has no folder with read access.
+     */
+    public function ensurePrepareAction(string $setupId): ?string
+    {
+        return $this->connection->transactional(function () use ($setupId): ?string {
+            $stored = $this->load($setupId);
+            $input = $this->compiler->storedInput($stored['blueprint'], $stored['values'], $stored['options']);
+            $action = $this->builder->buildPrepare($stored['shortName'], $input);
+            $this->actions->assertPrepareEditable($stored['prepareActionId'], $action);
+            $setup = new SetupIdentity($stored['shortName'], $stored['name']);
+            $id = $this->actions->syncPrepare($setup, $input, $action, $stored['prepareActionId']);
+            if ($id !== $stored['prepareActionId']) {
+                $bytes = $id === null ? null : Uuid::fromHexToBytes($id);
+                $this->connection->update(self::TABLE, ['`prepare_action_id`' => $bytes], ['id' => Uuid::fromHexToBytes($setupId)]);
+            }
+
+            return $id;
         });
     }
 
@@ -98,12 +129,16 @@ final class SetupConfigurator
         $target = $draft->hooksGiven ? $draft->hooks : ($stored['target'] ?? null);
         $retarget = $stored !== null && $stored['target'] !== $target;
         $this->assertNoActiveJobs($stored, $removed, $retarget);
+        $prepare = $this->builder->buildPrepare($draft->shortName, $compiled['input']);
+        $this->actions->assertPrepareEditable($stored['prepareActionId'] ?? null, $prepare);
         if ($target !== null) {
             $owner = ['hookIds' => $stored['hookIds'] ?? [], 'actionIds' => $stored['actionIds'] ?? []];
             $this->hooks->assertNoConflict($target, array_keys($phaseActions), $owner, $context);
         }
 
         $actionIds = $this->actions->sync($draft, $compiled['input'], $phaseActions, $stored['actionIds'] ?? []);
+        $setup = new SetupIdentity($draft->shortName, $draft->name);
+        $prepareId = $this->actions->syncPrepare($setup, $compiled['input'], $prepare, $stored['prepareActionId'] ?? null);
         $storedActionIds = $stored['actionIds'] ?? [];
         $hookIds = $this->detachRemoved($removed, $stored['hookIds'] ?? [], $context);
         if ($retarget) {
@@ -112,7 +147,7 @@ final class SetupConfigurator
         if ($target !== null) {
             $hookIds = $this->hooks->attach($target, $actionIds, $compiled['input']->options, $context);
         }
-        $id = $this->writeRow($draft, $stored, $compiled, ['actionIds' => $actionIds, 'hookIds' => $hookIds, 'target' => $target]);
+        $id = $this->writeRow($draft, $stored, $compiled, ['actionIds' => $actionIds, 'hookIds' => $hookIds, 'target' => $target, 'prepareId' => $prepareId]);
 
         return ['id' => $id, 'actionIds' => $actionIds, 'hookIds' => $hookIds, 'preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']];
     }
@@ -249,7 +284,7 @@ final class SetupConfigurator
     /**
      * @param array{id: string}|null $stored
      * @param array{input: SetupInput, preview: array{policyHash: string}} $compiled
-     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null} $ids
+     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null, prepareId: string|null} $ids
      */
     private function writeRow(SetupDraft $draft, ?array $stored, array $compiled, array $ids): string
     {
@@ -262,6 +297,7 @@ final class SetupConfigurator
             'options' => json_encode($input->options, self::JSON_FLAGS),
             'action_ids' => json_encode((object) $ids['actionIds'], self::JSON_FLAGS),
             'hook_ids' => json_encode((object) $ids['hookIds'], self::JSON_FLAGS),
+            'prepare_action_id' => $ids['prepareId'] === null ? null : Uuid::fromHexToBytes($ids['prepareId']),
             'facility_repository_id' => $ids['target'] === null ? null : Uuid::fromHexToBytes($ids['target']['facilityRepositoryId']),
             'agent_host_id' => $ids['target'] === null ? null : Uuid::fromHexToBytes($ids['target']['agentHostId']),
             'policy_hash' => $compiled['preview']['policyHash'],
@@ -283,12 +319,12 @@ final class SetupConfigurator
     }
 
     /**
-     * @return array{id: string, shortName: string, templateId: string|null, blueprint: array<mixed>, values: array<mixed>, options: array<mixed>, actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null}
+     * @return array{id: string, name: string, prepareActionId: string|null, shortName: string, templateId: string|null, blueprint: array<mixed>, values: array<mixed>, options: array<mixed>, actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null}
      */
     private function load(string $id): array
     {
         $row = preg_match('/^[0-9a-f]{32}$/D', $id) !== 1 ? false : $this->connection->fetchAssociative(
-            'SELECT `short_name`, `blueprint`, `values`, `options`, `action_ids`, `hook_ids`, '
+            'SELECT `name`, LOWER(HEX(`prepare_action_id`)) AS `prepare`, `short_name`, `blueprint`, `values`, `options`, `action_ids`, `hook_ids`, '
             . 'LOWER(HEX(`facility_repository_id`)) AS `repository`, LOWER(HEX(`agent_host_id`)) AS `host`, LOWER(HEX(`template_id`)) AS `template` '
             . 'FROM `' . self::TABLE . '` WHERE `id` = UNHEX(:id) FOR UPDATE',
             ['id' => $id]
@@ -299,6 +335,8 @@ final class SetupConfigurator
 
         return [
             'id' => $id,
+            'name' => (string) $row['name'],
+            'prepareActionId' => $row['prepare'] === null ? null : (string) $row['prepare'],
             'shortName' => (string) $row['short_name'],
             'templateId' => $row['template'] === null ? null : (string) $row['template'],
             'blueprint' => self::decode($row['blueprint']),

@@ -1,5 +1,25 @@
 {% block muwa_agent_setup_hooks %}
     <div class="muwa-agent-setup-hooks">
+        {% block muwa_agent_setup_hooks_prepare %}
+            <div
+                v-if="canPrepare"
+                class="muwa-agent-setup-hooks__prepare"
+            >
+                <sw-button
+                    size="small"
+                    @click="showPrepare = true"
+                >
+                    {{ $t('muwa-agent.setup.prepare.action') }}
+                </sw-button>
+                <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.prepare.blockHint') }}</p>
+            </div>
+            <muwa-agent-setup-prepare-modal
+                v-if="showPrepare"
+                :setup="prepareSetup"
+                @close="showPrepare = false"
+            />
+        {% endblock %}
+
         <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.hooks.intro') }}</p>
 
         {% block muwa_agent_setup_hooks_unavailable %}

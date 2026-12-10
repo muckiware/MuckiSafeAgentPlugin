@@ -11,8 +11,13 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Integration\Service\Setup;
 
+require_once dirname(__DIR__, 4) . '/src/Migration/Migration1795478400CreateRollbackState.php';
+
 use Doctrine\DBAL\Connection;
+use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
 use MuckiSafeAgentPlugin\Service\Hook\HookConfigurationException;
+use MuckiSafeAgentPlugin\Service\Job\JobCreator;
+use MuckiSafeAgentPlugin\Service\Job\PrepareWindow;
 use MuckiSafeAgentPlugin\Service\Hook\RepositoryHookConfigurator;
 use MuckiSafeAgentPlugin\Service\Hook\RepositoryHookDraft;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
@@ -53,6 +58,7 @@ final class SetupConfiguratorTest extends TestCase
         SetupTables::drop($connection);
         $this->dropAgentSchema();
         SetupTables::restore($connection);
+        (new Migration1795478400CreateRollbackState())->update($connection);
         $this->repositoryId = $this->insertFacilityRepository();
         $this->hostId = $this->insertHost();
     }
@@ -109,7 +115,7 @@ final class SetupConfiguratorTest extends TestCase
         self::assertStringContainsString('"keep":7', (string) $after['definition']);
         self::assertSame('setup-nextcloud-pre', $after['technical_name']);
         self::assertSame('Cloud (pre)', $after['label']);
-        self::assertSame(2, $this->actionCount('setup-nextcloud%'));
+        self::assertSame(3, $this->actionCount('setup-nextcloud%'));
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup`'));
         self::assertSame('Cloud', $this->setupRow($first['id'])['name']);
     }
@@ -503,7 +509,7 @@ final class SetupConfiguratorTest extends TestCase
             ['blueprint'],
             fn () => $this->configurator()->save($this->draft('nextcloud', ['id' => $first['id'], 'blueprint' => $blueprint]), $this->context)
         );
-        self::assertSame(2, $this->actionCount('setup-%'));
+        self::assertSame(3, $this->actionCount('setup-%'));
     }
 
     public function testBlueprintKeyOrderDoesNotMatter(): void
@@ -606,6 +612,149 @@ final class SetupConfiguratorTest extends TestCase
         self::assertSame(0, $this->actionCount('setup-%'));
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup`'));
         self::assertSame(0, $this->hookCount($legacyRepository));
+    }
+
+    public function testSaveCreatesPrepareAction(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+
+        $prepareId = $this->prepareActionId($result['id']);
+        self::assertNotNull($prepareId);
+        $action = $this->actionRow($prepareId);
+        self::assertSame('setup-nextcloud-prepare', $action['technical_name']);
+        self::assertSame('Nextcloud (prepare)', $action['label']);
+        self::assertSame(1, (int) $action['enabled']);
+        self::assertSame('safe', $action['idempotency_class']);
+        self::assertNotContains($prepareId, $result['actionIds']);
+        self::assertNotContains($prepareId, json_decode((string) $this->setupRow($result['id'])['action_ids'], true));
+    }
+
+    public function testSaveWithHooksDoesNotAttachPrepare(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud', ['hooks' => $this->hooks()]), $this->context);
+
+        self::assertSame(['pre', 'post'], array_keys($result['hookIds']));
+        self::assertSame(2, $this->hookCount($this->repositoryId));
+        self::assertNotNull($this->prepareActionId($result['id']));
+    }
+
+    public function testReopenKeepsPrepareActionInPlace(): void
+    {
+        $first = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+        $second = $this->configurator()->save($this->draft('nextcloud', ['id' => $first['id'], 'name' => 'Cloud']), $this->context);
+
+        $prepareId = $this->prepareActionId($first['id']);
+        self::assertSame($prepareId, $this->prepareActionId($second['id']));
+        self::assertSame('Cloud (prepare)', $this->actionRow((string) $prepareId)['label']);
+        self::assertSame(1, $this->actionCount('setup-nextcloud-prepare%'));
+    }
+
+    public function testRemovingGrantReadDeactivatesPrepareAction(): void
+    {
+        $first = $this->configurator()->save($this->draft('database-folders'), $this->context);
+        $prepareId = (string) $this->prepareActionId($first['id']);
+        $this->insertPrepareJob($prepareId, 'succeeded');
+
+        $this->configurator()->save($this->withoutGrantRead($first['id']), $this->context);
+
+        self::assertSame(0, (int) $this->actionRow($prepareId)['enabled']);
+        self::assertNull($this->prepareActionId($first['id']));
+    }
+
+    public function testRemovingGrantReadBlockedByRunningPrepareJob(): void
+    {
+        $first = $this->configurator()->save($this->draft('database-folders'), $this->context);
+        $prepareId = (string) $this->prepareActionId($first['id']);
+        $this->insertPrepareJob($prepareId, 'running');
+
+        $this->assertSetupException(SetupException::JOB_RUNNING, ['phase.prepare'], fn () => $this->configurator()->save(
+            $this->withoutGrantRead($first['id']),
+            $this->context
+        ));
+        self::assertSame(1, (int) $this->actionRow($prepareId)['enabled']);
+        self::assertSame($prepareId, $this->prepareActionId($first['id']));
+    }
+
+    public function testChangedDefinitionBlockedByRunningPrepareJob(): void
+    {
+        $first = $this->configurator()->save($this->draft('database-folders'), $this->context);
+        $prepareId = (string) $this->prepareActionId($first['id']);
+        $definition = $this->actionRow($prepareId)['definition'];
+        $this->insertPrepareJob($prepareId, 'queued');
+        $values = $this->draft('database-folders')->values;
+        $values['folders']['logs'] = ['label' => 'Logs', 'path' => '/srv/dbfolders/logs'];
+
+        $this->assertSetupException(SetupException::JOB_RUNNING, ['phase.prepare'], fn () => $this->configurator()->save(
+            $this->draft('database-folders', ['id' => $first['id'], 'values' => $values]),
+            $this->context
+        ));
+        self::assertSame($definition, $this->actionRow($prepareId)['definition']);
+        self::assertSame($prepareId, $this->prepareActionId($first['id']));
+    }
+
+    public function testDeleteBlockedByRunningPrepareJob(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+        $this->insertPrepareJob((string) $this->prepareActionId($result['id']), 'running');
+
+        $this->assertSetupException(SetupException::JOB_RUNNING, ['phase.prepare'], fn () => $this->configurator()->delete($result['id'], $this->context));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup`'));
+    }
+
+    public function testDeleteDeactivatesPrepareAction(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+        $prepareId = (string) $this->prepareActionId($result['id']);
+
+        $this->configurator()->delete($result['id'], $this->context);
+
+        self::assertSame(0, (int) $this->actionRow($prepareId)['enabled']);
+    }
+
+    public function testEnsurePrepareActionForLegacySetup(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+        $this->connection->executeStatement('UPDATE `muwa_agent_action` SET `enabled` = 0 WHERE `id` = UNHEX(:id)', ['id' => $this->prepareActionId($result['id'])]);
+        $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `prepare_action_id` = NULL WHERE `id` = UNHEX(:id)', ['id' => $result['id']]);
+
+        $id = $this->configurator()->ensurePrepareAction($result['id']);
+
+        self::assertNotNull($id);
+        self::assertSame(1, (int) $this->actionRow($id)['enabled']);
+        self::assertSame($id, $this->prepareActionId($result['id']));
+        self::assertSame($id, $this->configurator()->ensurePrepareAction($result['id']));
+    }
+
+    public function testEnsurePrepareActionUnknownSetup(): void
+    {
+        $this->assertSetupException(SetupException::SETUP_NOT_FOUND, [], fn () => $this->configurator()->ensurePrepareAction(Uuid::randomHex()));
+    }
+
+    /** Reopen of a database-folders setup whose only folder has no read grant (extra folders dropped). */
+    private function withoutGrantRead(string $id): SetupDraft
+    {
+        $blueprint = $this->draft('database-folders')->blueprint;
+        $blueprint['folders'][0]['grantRead'] = false;
+        $values = $this->draft('database-folders')->values;
+        unset($values['folders']['uploads']);
+
+        return $this->draft('database-folders', ['id' => $id, 'blueprint' => $blueprint, 'values' => $values]);
+    }
+
+    private function prepareActionId(string $setupId): ?string
+    {
+        $id = $this->connection->fetchOne('SELECT LOWER(HEX(`prepare_action_id`)) FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)', ['id' => $setupId]);
+
+        return is_string($id) ? $id : null;
+    }
+
+    private function insertPrepareJob(string $actionId, string $status): void
+    {
+        $utc = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $creator = self::getContainer()->get(JobCreator::class);
+        self::assertInstanceOf(JobCreator::class, $creator);
+        $jobId = $creator->createPrepare($actionId, $this->hostId, new PrepareWindow($utc->modify('-1 second'), $utc->modify('+10 minutes')), Uuid::randomHex());
+        $this->connection->update('muwa_agent_job', ['status' => $status], ['id' => Uuid::fromHexToBytes($jobId)]);
     }
 
     /**
@@ -872,7 +1021,7 @@ final class SetupConfiguratorTest extends TestCase
     private function dropAgentSchema(): void
     {
         $this->connection->executeStatement(
-            'DROP TABLE IF EXISTS `muwa_agent_nonce`, `muwa_agent_job`, `muwa_agent_backup_run`, '
+            'DROP TABLE IF EXISTS `muwa_agent_rollback`, `muwa_agent_nonce`, `muwa_agent_job`, `muwa_agent_backup_run`, '
             . '`muwa_agent_repository_hook`, `muwa_agent_action`, `muwa_agent_host`'
         );
     }

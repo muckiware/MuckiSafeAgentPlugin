@@ -42,6 +42,7 @@ Shopware.Component.register('muwa-agent-setup-builder-folders', () => import('./
 Shopware.Component.register('muwa-agent-setup-values', () => import('./component/muwa-agent-setup-values'));
 Shopware.Component.register('muwa-agent-setup-result', () => import('./component/muwa-agent-setup-result'));
 Shopware.Component.register('muwa-agent-setup-hooks', () => import('./component/muwa-agent-setup-hooks'));
+Shopware.Component.register('muwa-agent-setup-prepare-modal', () => import('./component/muwa-agent-setup-prepare-modal'));
 Shopware.Component.register('muwa-agent-system-backup', () => import('./page/muwa-agent-system-backup'));
 Shopware.Component.register('muwa-agent-system-backup-set', () => import('./component/muwa-agent-system-backup-set'));
 Shopware.Component.extend('muwa-agent-path-field', 'muwa-backup-repository-path-field', () => import('./component/muwa-agent-path-field'));

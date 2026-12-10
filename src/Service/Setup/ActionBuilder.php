@@ -48,6 +48,26 @@ final class ActionBuilder
         return $result;
     }
 
+    /**
+     * Read-access-only action: ACL grants plus readability checks for the
+     * folders with grantRead. Null if no folder needs read access.
+     */
+    public function buildPrepare(string $shortName, SetupInput $input): ?PhaseAction
+    {
+        $names = new AliasNames($shortName);
+        $folders = array_values(array_filter($input->blueprint->folders, static fn ($folder): bool => $folder->grantRead));
+        if ($folders === []) {
+            return null;
+        }
+        $keys = array_map(static fn ($folder): string => $folder->key, $folders);
+        $steps = [
+            ...array_map(fn (string $key): array => $this->aclReadStep($names, $key), $keys),
+            ...array_map(fn (string $key): array => $this->assertReadableStep($names->folderCheck($key)), $keys),
+        ];
+
+        return new PhaseAction(JobPhase::Pre, $this->encode($steps), IdempotencyClass::Safe);
+    }
+
     /** @return list<array<string, mixed>> */
     private function preSteps(AliasNames $names, SetupInput $input): array
     {
@@ -64,11 +84,7 @@ final class ActionBuilder
         array_push($steps, ...$this->dumpAndContainerStopSteps($names, $input));
         foreach ($blueprint->folders as $folder) {
             if ($folder->grantRead) {
-                $steps[] = [
-                    'primitive' => 'filesystem.acl.read',
-                    'pathAlias' => $names->folderPath($folder->key),
-                    'principalAlias' => $names->principal(),
-                ];
+                $steps[] = $this->aclReadStep($names, $folder->key);
             }
         }
 
@@ -140,9 +156,25 @@ final class ActionBuilder
         }
 
         return array_map(
-            static fn (string $alias): array => ['primitive' => 'filesystem.assert-readable', 'checkAlias' => $alias],
+            fn (string $alias): array => $this->assertReadableStep($alias),
             $aliases
         );
+    }
+
+    /** @return array<string, mixed> */
+    private function aclReadStep(AliasNames $names, string $folderKey): array
+    {
+        return [
+            'primitive' => 'filesystem.acl.read',
+            'pathAlias' => $names->folderPath($folderKey),
+            'principalAlias' => $names->principal(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function assertReadableStep(string $checkAlias): array
+    {
+        return ['primitive' => 'filesystem.assert-readable', 'checkAlias' => $checkAlias];
     }
 
     /** @return list<array<string, mixed>> */

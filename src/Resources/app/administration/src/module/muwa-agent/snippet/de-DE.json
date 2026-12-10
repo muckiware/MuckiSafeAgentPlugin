@@ -174,7 +174,12 @@
       "job_running": "Für diese Einrichtung läuft gerade ein Job. Bitte später erneut versuchen.",
       "setup_not_found": "Die Einrichtung existiert nicht mehr.",
       "template_not_found": "Die Vorlage existiert nicht mehr.",
-      "template_read_only": "Mitgelieferte Vorlagen können nicht geändert oder gelöscht werden."
+      "template_read_only": "Mitgelieferte Vorlagen können nicht geändert oder gelöscht werden.",
+      "agent_busy": "Agent ist gerade beschäftigt, bitte später erneut.",
+      "prepare_running": "Für diese Einrichtung läuft bereits ein Vorbereitungs-Job.",
+      "rollback_active": "Der kontrollierte Rollback ist aktiv. Bitte später erneut versuchen.",
+      "prepare_not_available": "Für diese Einrichtung ist kein Ordner mit Leserechten vorgesehen.",
+      "prepare_job_not_found": "Der Vorbereitungs-Job existiert nicht mehr."
     },
     "action": {
       "createButton": "Action anlegen",
@@ -653,7 +658,22 @@
         }
       },
       "managedBy": "Verwaltet von Einrichtung {name}.",
-      "managedWarning": "Manuelle Änderungen an dieser Action werden beim nächsten Speichern der Einrichtung überschrieben."
+      "managedWarning": "Manuelle Änderungen an dieser Action werden beim nächsten Speichern der Einrichtung überschrieben.",
+      "prepare": {
+        "action": "Leserechte jetzt setzen",
+        "title": "Leserechte setzen: {name}",
+        "intro": "Der Agent setzt Leserechte auf den folgenden Ordnern, damit sie als Backup-Quelle gelesen werden können.",
+        "foldersTitle": "Ordner",
+        "start": "Starten",
+        "running": "Der Job läuft (Status: {status}).",
+        "success": "Leserechte gesetzt. Der Ordner kann jetzt im Facility-Repository ausgewählt werden.",
+        "policyHint": "Ist die aktuelle Policy auf dem Host installiert und neu geladen?",
+        "unreachable": "Agent nicht erreichbar?",
+        "showOutput": "Ausgabe anzeigen",
+        "pollFailed": "Der Status des Jobs konnte nicht abgefragt werden.",
+        "pollRetrying": "Der Status des Jobs konnte zuletzt nicht abgefragt werden. Es wird weiter versucht.",
+        "blockHint": "Danach den Ordner im Facility-Repository als Backup-Pfad auswählen."
+      }
     }
   },
   "sw-privileges": {

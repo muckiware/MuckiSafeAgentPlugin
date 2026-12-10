@@ -16,6 +16,7 @@ final class SetupAdministrationTest extends TestCase
     private const VALUES = 'component/muwa-agent-setup-values/';
     private const BUILDER = 'page/muwa-agent-setup-builder/';
     private const BUILDER_FOLDERS = 'component/muwa-agent-setup-builder-folders/';
+    private const PREPARE_MODAL = 'component/muwa-agent-setup-prepare-modal/';
     private const HOST_TITLES = ['dumpDirectory', 'credentials', 'countEntries', 'containerControl', 'install', 'sources'];
 
     private const STEP_PRIMITIVES = [
@@ -59,6 +60,9 @@ final class SetupAdministrationTest extends TestCase
             self::MODULE . 'helper/setup-error.js',
             self::MODULE . self::PAGE . 'index.js',
             self::MODULE . self::PAGE . 'muwa-agent-setup-list.html.twig',
+            self::MODULE . 'helper/setup-prepare.js',
+            self::MODULE . self::PREPARE_MODAL . 'index.js',
+            self::MODULE . self::PREPARE_MODAL . 'muwa-agent-setup-prepare-modal.html.twig',
         ];
     }
 
@@ -86,6 +90,79 @@ final class SetupAdministrationTest extends TestCase
             self::assertStringContainsString($route, $service);
         }
         self::assertStringContainsString("responseType: 'blob'", $service);
+    }
+
+    public function testPrepareModalRegistered(): void
+    {
+        $index = $this->read(self::MODULE . 'index.js');
+
+        self::assertStringContainsString("Component.register('muwa-agent-setup-prepare-modal', () => import('./component/muwa-agent-setup-prepare-modal'))", $index);
+        self::assertFileExists(self::MODULE . self::PREPARE_MODAL . 'index.js');
+        self::assertFileExists(self::MODULE . self::PREPARE_MODAL . 'muwa-agent-setup-prepare-modal.html.twig');
+    }
+
+    public function testPrepareApiServiceRoutes(): void
+    {
+        $service = $this->read(self::MODULE . 'service/muwa-agent-setup-api.service.js');
+
+        self::assertMatchesRegularExpression('/^\s+prepare\(setupId, agentHostId\)/m', $service);
+        self::assertMatchesRegularExpression('/^\s+prepareStatus\(jobId\)/m', $service);
+        self::assertStringContainsString('/${setupId}/prepare`', $service);
+        self::assertStringContainsString('/prepare-job/${jobId}`', $service);
+    }
+
+    public function testPrepareEntriesAreExecutorGated(): void
+    {
+        $list = $this->read(self::MODULE . self::PAGE . 'index.js');
+        $hooks = $this->read(self::MODULE . 'component/muwa-agent-setup-hooks/index.js');
+
+        foreach ([$list, $hooks] as $script) {
+            self::assertStringContainsString("acl.can('muwa_agent.executor')", $script);
+            self::assertStringContainsString('hasGrantReadFolder', $script);
+        }
+        self::assertStringContainsString('v-if="canPrepare(item)"', $this->read(self::MODULE . self::PAGE . 'muwa-agent-setup-list.html.twig'));
+        self::assertStringContainsString('v-if="canPrepare"', $this->read(self::MODULE . 'component/muwa-agent-setup-hooks/muwa-agent-setup-hooks.html.twig'));
+        self::assertStringContainsString('this.prepareSetup?.id', $hooks);
+        self::assertStringContainsString('if (!this.isExisting)', $this->read(self::MODULE . self::WIZARD . 'index.js'));
+        self::assertMatchesRegularExpression("/prepare job[^\\n]*\\n\\s+executor: \\{/", $this->read(self::MODULE . 'acl/index.js'));
+    }
+
+    public function testPrepareModalMapsHints(): void
+    {
+        $script = $this->read(self::MODULE . self::PREPARE_MODAL . 'index.js');
+        $helper = $this->read(self::MODULE . 'helper/setup-prepare.js');
+        $template = $this->read(self::MODULE . self::PREPARE_MODAL . 'muwa-agent-setup-prepare-modal.html.twig');
+
+        foreach (['action_rejected', 'policy_rejected', 'policy_unavailable'] as $code) {
+            self::assertStringContainsString("'" . $code . "'", $helper);
+        }
+        foreach (['succeeded', 'failed', 'timed_out', 'expired', 'unknown'] as $status) {
+            self::assertStringContainsString("'" . $status . "'", $helper);
+        }
+        self::assertStringContainsString('claimed === false', $script);
+        self::assertStringContainsString('resultSummary', $template);
+        self::assertStringContainsString('jobOutput', $script);
+        self::assertStringContainsString('POLL_INTERVAL_MS = 2000', $script);
+        self::assertMatchesRegularExpression('/beforeUnmount\(\) \{.*?stopPolling\(\)/s', $script);
+        self::assertStringContainsString('<sw-modal', $template);
+        self::assertStringContainsString('v-model:value="agentHostId"', $template);
+    }
+
+    public function testPrepareModalSurvivesTransientPollErrors(): void
+    {
+        $script = $this->read(self::MODULE . self::PREPARE_MODAL . 'index.js');
+        $template = $this->read(self::MODULE . self::PREPARE_MODAL . 'muwa-agent-setup-prepare-modal.html.twig');
+
+        self::assertStringContainsString('POLL_FAILURE_WARNING_THRESHOLD = 3', $script);
+        self::assertStringContainsString('pollFailures', $script);
+        self::assertStringContainsString("'prepare_job_not_found'", $script);
+        self::assertStringContainsString('[401, 403]', $script);
+        self::assertStringContainsString("'muwa-agent.setup.prepare.pollRetrying'", $template);
+        self::assertStringContainsString('pollWarning', $template);
+        self::assertStringContainsString('pollFatal', $script);
+        // A transient error must not end polling: it counts the failure and reschedules.
+        self::assertMatchesRegularExpression('/onPollError\(exception\) \{.*?this\.pollFailures \+= 1;\s+this\.schedulePoll\(\)/s', $script);
+        self::assertStringNotContainsString('pollError', $script . $template);
     }
 
     public function testListShowsSetupsAndTemplates(): void
@@ -141,6 +218,7 @@ final class SetupAdministrationTest extends TestCase
 
         self::assertStringContainsString("create('muwa_agent_setup')", $script);
         self::assertStringContainsString('actionIds', $script);
+        self::assertStringContainsString('setup.prepareActionId === this.actionId', $script);
         self::assertStringContainsString('managingSetup', $template);
         self::assertStringContainsString('muwa.agent.setup.wizard', $template);
         self::assertStringContainsString("\$t('muwa-agent.setup.managedBy'", $template);
@@ -292,7 +370,8 @@ final class SetupAdministrationTest extends TestCase
     {
         $files = [self::MODULE . 'helper/line-diff.js', self::MODULE . 'helper/setup-draft.js', self::MODULE . 'helper/setup-error.js'];
         $files[] = self::MODULE . 'helper/setup-builder.js';
-        foreach ([self::WIZARD, self::VALUES, 'component/muwa-agent-setup-result/', 'component/muwa-agent-setup-hooks/', self::BUILDER, self::BUILDER_FOLDERS] as $directory) {
+        $files[] = self::MODULE . 'helper/setup-prepare.js';
+        foreach ([self::WIZARD, self::VALUES, 'component/muwa-agent-setup-result/', 'component/muwa-agent-setup-hooks/', self::BUILDER, self::BUILDER_FOLDERS, self::PREPARE_MODAL] as $directory) {
             $name = basename($directory);
             $files[] = self::MODULE . $directory . 'index.js';
             $files[] = self::MODULE . $directory . $name . '.html.twig';
@@ -320,6 +399,12 @@ final class SetupAdministrationTest extends TestCase
         }
         foreach ($this->usedSetupKeys() as $key) {
             self::assertNotEmpty($root['setup'][$key] ?? null, $locale . ' setup.' . $key);
+        }
+        foreach (['agent_busy', 'prepare_running', 'rollback_active', 'prepare_not_available', 'prepare_job_not_found', 'agent_unavailable'] as $code) {
+            self::assertNotEmpty($root['errors'][$code] ?? null, $locale . ' errors.' . $code);
+        }
+        foreach (['action', 'title', 'intro', 'foldersTitle', 'start', 'running', 'success', 'policyHint', 'unreachable', 'showOutput', 'pollFailed', 'blockHint'] as $key) {
+            self::assertNotEmpty($root['setup']['prepare'][$key] ?? null, $locale . ' setup.prepare.' . $key);
         }
         foreach (['sqliteDockerHint', 'sqliteSystemdHint'] as $hint) {
             self::assertNotEmpty($root['setup']['builder'][$hint] ?? null, $locale . ' setup.builder.' . $hint);

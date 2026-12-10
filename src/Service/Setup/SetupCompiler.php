@@ -99,6 +99,18 @@ final class SetupCompiler
     }
 
     /**
+     * Input of a stored setup (blueprint/values/options as persisted).
+     *
+     * @param array<mixed> $blueprint
+     * @param array<mixed> $values
+     * @param array<mixed> $options
+     */
+    public function storedInput(array $blueprint, array $values, array $options): SetupInput
+    {
+        return $this->input($blueprint, $values, $options);
+    }
+
+    /**
      * @param array<mixed> $blueprint
      * @param array<mixed> $values
      * @param array<mixed> $options
