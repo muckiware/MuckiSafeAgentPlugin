@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.1]
+
+- Agent `filesystem.acl.read`: a hard-linked regular file below the path no longer aborts the step
+  when the backup user can already read it (mode bits, an existing ACL entry or the owning group,
+  evaluated like the kernel's POSIX ACL check). Its ACL is still never changed, because it would
+  also apply to the file's other names. A hard-linked file the backup user cannot read still fails
+  the step, now with `refusing to change the ACL of a hard-linked file the principal cannot read`.
+  Applies both to "Set read access now" and to the regular backup hooks. Typical trigger: Python
+  packages hard-linked by `uv` inside a container volume.
+
 ## [0.8.0]
 
 - Setup: "Set read access now" ("Leserechte jetzt setzen") in the setup list and in wizard step 6.

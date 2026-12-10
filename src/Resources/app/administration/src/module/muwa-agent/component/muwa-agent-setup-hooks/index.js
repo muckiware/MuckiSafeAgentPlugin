@@ -1,4 +1,5 @@
 import template from './muwa-agent-setup-hooks.html.twig';
+import './muwa-agent-setup-hooks.scss';
 import { setupErrorCode, setupErrorFields } from '../../helper/setup-error';
 import { hasGrantReadFolder } from '../../helper/setup-prepare';
 

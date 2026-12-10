@@ -204,7 +204,13 @@ func TestACLWalkLimitsAndHardLinksFailClosed(t *testing.T) {
 	expect(t, h.run(context.Background(), aclStep("tiny")), "failed", codeVerification, "walk limit exceeded")
 	expect(t, h.run(context.Background(), aclStep("shallow")), "failed", codeVerification, "deeper than 1")
 
-	if err := os.Link(filepath.Join(root, "a.txt"), filepath.Join(root, "sub", "a-link.txt")); err != nil {
+	// a.txt may already be granted by the runs above; link a fresh,
+	// unreadable file instead
+	secret := filepath.Join(root, "secret.txt")
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(secret, filepath.Join(root, "sub", "secret-link.txt")); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h.run(context.Background(), aclStep("data")), "failed", codeVerification, "hard-linked")
@@ -256,5 +262,105 @@ func swapper(t *testing.T, dir, target string) func() int {
 		done.Store(true)
 		wg.Wait()
 		return int(swaps.Load())
+	}
+}
+
+// TestACLSkipsAHardLinkThePrincipalCanAlreadyRead leaves a hard-linked
+// file untouched when its existing permissions already let the principal
+// read it, and still grants the rest of the tree.
+func TestACLSkipsAHardLinkThePrincipalCanAlreadyRead(t *testing.T) {
+	root, _ := tree(t)
+	public := filepath.Join(root, "public.txt")
+	if err := os.WriteFile(public, []byte("public"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(public, 0o644)
+	if err := os.Link(public, filepath.Join(root, "sub", "public-link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	var before, after unix.Stat_t
+	unix.Stat(public, &before)
+	h := newHarness(t, aclPolicy(root))
+
+	expect(t, h.run(context.Background(), aclStep("data")), "succeeded", "ok")
+	unix.Stat(public, &after)
+	if before.Ctim != after.Ctim {
+		t.Fatal("the ACL of a hard-linked file was rewritten")
+	}
+	if _, ok := userPerm(t, public, backupUID); ok {
+		t.Fatal("a hard-linked file got a named entry")
+	}
+	for _, relative := range []string{"public.txt", "sub/public-link.txt", "a.txt", "sub/deeper/c.txt"} {
+		if err := readableAs(t, root, relative); err != nil {
+			t.Errorf("%s is not readable as the principal: %v", relative, err)
+		}
+	}
+}
+
+func TestACLSkipsAHardLinkReadableThroughANamedEntry(t *testing.T) {
+	root, _ := tree(t)
+	file := filepath.Join(root, "a.txt")
+	fd, _ := unix.Open(file, unix.O_RDONLY, 0)
+	granted := accessACL{{tag: aclUserObj, perm: 6, id: aclUndefined}, {tag: aclUser, perm: 4, id: backupUID},
+		{tag: aclGroupObj, perm: 4, id: aclUndefined}, {tag: aclMask, perm: 4, id: aclUndefined}, {tag: aclOther, perm: 0, id: aclUndefined}}
+	if err := unix.Fsetxattr(fd, aclXattr, granted.encode(), 0); err != nil {
+		t.Fatalf("the test file system needs POSIX ACLs: %v", err)
+	}
+	unix.Close(fd)
+	if err := os.Link(file, filepath.Join(root, "sub", "a-link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, aclPolicy(root))
+
+	expect(t, h.run(context.Background(), aclStep("data")), "succeeded", "ok")
+}
+
+func TestACLHardLinkThePrincipalCannotReadStillFails(t *testing.T) {
+	root, _ := tree(t)
+	if err := os.Link(filepath.Join(root, "sub", "deeper", "c.txt"), filepath.Join(root, "c-link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, aclPolicy(root))
+
+	expect(t, h.run(context.Background(), aclStep("data")), "failed", codeVerification,
+		"hard-linked file the principal cannot read")
+	if _, ok := userPerm(t, filepath.Join(root, "c-link.txt"), backupUID); ok {
+		t.Fatal("a hard-linked file was changed")
+	}
+}
+
+// TestCanReadEvaluatesTheACLLikeTheKernel follows the POSIX access check:
+// owner, named user (masked), owning or named group (masked), other.
+func TestCanReadEvaluatesTheACLLikeTheKernel(t *testing.T) {
+	const uid, gid = 33, 33
+	entry := func(tag uint16, perm uint16, id uint32) aclEntry { return aclEntry{tag: tag, perm: perm, id: id} }
+	base := func(owner, group, other uint16, more ...aclEntry) accessACL {
+		return append(accessACL{entry(aclUserObj, owner, aclUndefined), entry(aclGroupObj, group, aclUndefined),
+			entry(aclOther, other, aclUndefined)}, more...)
+	}
+	cases := []struct {
+		name         string
+		acl          accessACL
+		owner, group uint32
+		want         bool
+	}{
+		{"other may read", base(6, 0, 4), 0, 0, true},
+		{"nobody else may read", base(6, 4, 0), 0, 0, false},
+		{"owner bits decide for the owner", base(0, 4, 4), uid, 0, false},
+		{"owner may read", base(4, 0, 0), uid, 0, true},
+		{"named user", base(6, 0, 0, entry(aclUser, 4, uid), entry(aclMask, 4, aclUndefined)), 0, 0, true},
+		{"named user masked", base(6, 0, 4, entry(aclUser, 4, uid), entry(aclMask, 0, aclUndefined)), 0, 0, false},
+		{"owning group", base(6, 4, 0), 0, gid, true},
+		{"owning group decides over other", base(6, 0, 4), 0, gid, false},
+		{"owning group masked", base(6, 4, 0, entry(aclMask, 0, aclUndefined)), 0, gid, false},
+		{"named group", base(6, 0, 0, entry(aclGroup, 4, gid), entry(aclMask, 4, aclUndefined)), 0, 0, true},
+		{"named group decides over other", base(6, 0, 4, entry(aclGroup, 0, gid), entry(aclMask, 4, aclUndefined)), 0, 0, false},
+		{"another named user does not count", base(6, 0, 0, entry(aclUser, 4, 1000), entry(aclMask, 4, aclUndefined)), 0, 0, false},
+	}
+	for _, c := range cases {
+		st := &unix.Stat_t{Uid: c.owner, Gid: c.group}
+		if got := c.acl.canRead(st, uid, gid); got != c.want {
+			t.Errorf("%s: canRead = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
