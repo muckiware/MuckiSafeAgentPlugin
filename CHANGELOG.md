@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `facility_repository_id` are nullable for prepare jobs (consistency enforced by triggers),
   new column `muwa_agent_setup.prepare_action_id`.
 - Agent unchanged: prepare jobs reach it as phase `pre`, agent 0.7.0 is sufficient.
+- Fix setup wizard: a field error from the server ("Value is missing or invalid.", e.g. at
+  "Application container") now disappears as soon as the field is edited instead of staying until
+  the next "Next"/"Back".
 
 ## [0.7.0]
 
