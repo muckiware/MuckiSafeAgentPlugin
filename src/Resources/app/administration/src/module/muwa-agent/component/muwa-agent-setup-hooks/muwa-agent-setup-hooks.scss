@@ -1,0 +1,15 @@
+.muwa-agent-setup-hooks {
+    // "Set read access now" and its hint stacked with room in between; the
+    // button and the paragraph bring no margin of their own and overlapped.
+    &__prepare {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+        margin-bottom: 20px;
+
+        .muwa-agent-setup-hooks__hint {
+            margin: 0;
+        }
+    }
+}
