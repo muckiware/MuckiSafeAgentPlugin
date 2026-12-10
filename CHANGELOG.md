@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.2]
+
+- Setup wizard, step "Options": "Maximum entries in …" is now shown for every recursive folder, not
+  only for folders the template marks as "large folder tree". A setup keeps its own copy of the
+  template, so the mark could not be added later and a folder with more than 100,000 entries
+  ("walk limit exceeded" from `filesystem.acl.read`) could not be fixed in the admin. The hint names
+  the default, the maximum and a command to count the entries.
+- Fix setup wizard step 6: the button "Set read access now" and the hint below it no longer
+  overlap.
+
 ## [0.8.1]
 
 - Agent `filesystem.acl.read`: a hard-linked regular file below the path no longer aborts the step

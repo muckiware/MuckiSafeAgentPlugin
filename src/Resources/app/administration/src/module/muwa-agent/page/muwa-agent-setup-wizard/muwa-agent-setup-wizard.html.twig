@@ -141,7 +141,7 @@
                                 :disabled="!canEdit"
                             />
                             <sw-number-field
-                                v-for="folder in largeFolders"
+                                v-for="folder in recursiveFolders"
                                 :key="folder.key"
                                 v-model:value="options.maxEntries[folder.key]"
                                 number-type="int"
@@ -151,7 +151,7 @@
                                 :disabled="!canEdit"
                             />
                             <p
-                                v-if="largeFolders.length > 0"
+                                v-if="recursiveFolders.length > 0"
                                 class="muwa-agent-setup-wizard__hint"
                             >
                                 {{ $t('muwa-agent.setup.wizard.maxEntriesHint') }}
