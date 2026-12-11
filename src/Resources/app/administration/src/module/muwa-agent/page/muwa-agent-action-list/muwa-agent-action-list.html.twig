@@ -45,7 +45,7 @@
                         :show-selection="false"
                         :show-settings="true"
                         :allow-inline-edit="false"
-                        :allow-delete="false"
+                        :allow-delete="canEdit"
                         detail-route="muwa.agent.actionDetail"
                         identifier="muwa-agent-action-list"
                     >
@@ -75,9 +75,48 @@
                         <template #column-requiredCapabilities="{ item }">
                             {{ formatCapabilities(item) }}
                         </template>
+
+                        <template #delete-action="{ item }">
+                            <sw-context-menu-item
+                                variant="danger"
+                                :disabled="!canEdit"
+                                @click="deleteAction = item"
+                            >
+                                {{ $t('global.default.delete') }}
+                            </sw-context-menu-item>
+                        </template>
                     </sw-entity-listing>
                 </template>
             </sw-card>
+
+            <sw-modal
+                v-if="deleteAction"
+                :title="$t('muwa-agent.action.deleteConfirmTitle')"
+                variant="small"
+                @modal-close="deleteAction = null"
+            >
+                <p>{{ $t('muwa-agent.action.deleteConfirmText', { label: deleteAction.label }) }}</p>
+                <p>{{ $t('muwa-agent.action.deleteHint') }}</p>
+
+                <template #modal-footer>
+                    <sw-button
+                        size="small"
+                        :disabled="isDeleting"
+                        @click="deleteAction = null"
+                    >
+                        {{ $t('global.default.cancel') }}
+                    </sw-button>
+                    <sw-button
+                        size="small"
+                        variant="danger"
+                        :disabled="!canEdit"
+                        :is-loading="isDeleting"
+                        @click="onConfirmDelete"
+                    >
+                        {{ $t('global.default.delete') }}
+                    </sw-button>
+                </template>
+            </sw-modal>
 
             <sw-empty-state
                 v-else-if="actions && !isLoading"
