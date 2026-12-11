@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.8.3]
 
 - Actions list: "Delete" in the context menu is now active for `muwa_agent.editor`. The new route
   `DELETE /api/_action/muwa/agent/action/{id}` deletes an action only while no repository hook, no
