@@ -36,6 +36,12 @@ export default class MuwaAgentApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
+    deleteAction(actionId) {
+        return this.httpClient
+            .delete(`${this.getApiBasePath()}/action/${actionId}`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
     saveHook(payload) {
         return this.httpClient
             .post(`${this.getApiBasePath()}/repository-hook`, payload, { headers: this.getBasicHeaders() })

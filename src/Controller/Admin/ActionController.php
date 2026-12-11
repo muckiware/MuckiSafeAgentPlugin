@@ -35,6 +35,7 @@ final class ActionController
         ActionConfigurationException::INVALID_DEFINITION => Response::HTTP_UNPROCESSABLE_ENTITY,
         ActionConfigurationException::TECHNICAL_NAME_TAKEN => Response::HTTP_CONFLICT,
         ActionConfigurationException::ACTION_NOT_FOUND => Response::HTTP_NOT_FOUND,
+        ActionConfigurationException::ACTION_IN_USE => Response::HTTP_CONFLICT,
     ];
 
     public function __construct(
@@ -61,6 +62,16 @@ final class ActionController
             }
 
             return $this->configurator->validate($payload['definition']);
+        });
+    }
+
+    #[Route(path: '/api/_action/muwa/agent/action/{id}', name: 'api.action.muwa.agent.action.delete', requirements: ['id' => '[0-9a-f]{32}'], defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.editor']], methods: ['DELETE'])]
+    public function delete(string $id): JsonResponse
+    {
+        return $this->handle(function () use ($id): array {
+            $this->configurator->delete($id);
+
+            return ['id' => $id];
         });
     }
 

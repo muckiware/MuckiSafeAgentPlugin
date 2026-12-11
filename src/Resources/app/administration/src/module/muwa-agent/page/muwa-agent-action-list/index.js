@@ -1,22 +1,34 @@
 import template from './muwa-agent-action-list.html.twig';
 
 const { Criteria } = Shopware.Data;
+const { Mixin } = Shopware;
+
+/** Order in which the references of an action in use are named. */
+const USAGES = ['repositoryHooks', 'jobs', 'setups'];
 
 /**
  * Actions: technical name, status, idempotency class, timeouts and the
  * server-derived required capabilities. Editing happens on the detail page.
+ * Deleting goes through the action route, which refuses actions that are
+ * still referenced by a repository hook, a job or a setup.
  */
 export default {
     template,
 
     compatConfig: Shopware.compatConfig,
 
-    inject: ['repositoryFactory', 'acl'],
+    inject: ['repositoryFactory', 'acl', 'muwaAgentApiService'],
+
+    mixins: [
+        Mixin.getByName('notification'),
+    ],
 
     data() {
         return {
             actions: null,
             isLoading: false,
+            isDeleting: false,
+            deleteAction: null,
         };
     },
 
@@ -85,6 +97,43 @@ export default {
             }).finally(() => {
                 this.isLoading = false;
             });
+        },
+
+        onConfirmDelete() {
+            const action = this.deleteAction;
+            this.isDeleting = true;
+
+            return this.muwaAgentApiService.deleteAction(action.id).then(() => {
+                this.deleteAction = null;
+                this.createNotificationSuccess({
+                    title: this.$t('global.default.success'),
+                    message: this.$t('muwa-agent.action.deleteSuccess', { label: action.label }),
+                });
+
+                return this.getList();
+            }).catch((exception) => {
+                this.deleteAction = null;
+                this.createNotificationError({
+                    title: this.$t('global.default.error'),
+                    message: this.deleteErrorMessage(exception),
+                });
+            }).finally(() => {
+                this.isDeleting = false;
+            });
+        },
+
+        deleteErrorMessage(exception) {
+            const data = exception?.response?.data ?? {};
+            if (data.error !== 'action_in_use') {
+                return this.$t(data.error === 'action_not_found'
+                    ? 'muwa-agent.action.deleteNotFound'
+                    : 'muwa-agent.action.deleteFailed');
+            }
+            const fields = Array.isArray(data.fields) ? data.fields : [];
+            const usages = USAGES.filter((usage) => fields.includes(usage))
+                .map((usage) => this.$t(`muwa-agent.action.usages.${usage}`));
+
+            return this.$t('muwa-agent.action.deleteInUse', { usages: usages.join(', ') });
         },
 
         formatCapabilities(action) {

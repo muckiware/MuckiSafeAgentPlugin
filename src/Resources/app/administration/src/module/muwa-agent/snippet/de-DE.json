@@ -223,6 +223,18 @@
         "maxTimeoutSeconds": "Muss zwischen 45 und 1800 Sekunden liegen.",
         "idempotencyClass": "Ungültige Idempotenzklasse.",
         "id": "Ungültige Action-ID."
+      },
+      "deleteConfirmTitle": "Action löschen",
+      "deleteConfirmText": "Soll die Action „{label}“ endgültig gelöscht werden?",
+      "deleteHint": "Gelöscht werden kann nur eine Action, die von keinem Repository-Hook, keinem Job und keiner Einrichtung mehr verwendet wird. Das wird beim Löschen geprüft.",
+      "deleteSuccess": "Die Action „{label}“ wurde gelöscht.",
+      "deleteInUse": "Die Action wird noch verwendet und wurde nicht gelöscht. Verwendet von: {usages}. Deaktiviere sie stattdessen.",
+      "deleteNotFound": "Die Action existiert nicht mehr.",
+      "deleteFailed": "Die Action konnte nicht gelöscht werden.",
+      "usages": {
+        "repositoryHooks": "Repository-Hooks",
+        "jobs": "Jobs (Ausführungshistorie)",
+        "setups": "Einrichtungen"
       }
     },
     "hook": {
@@ -604,7 +616,9 @@
         "outputDirectoryLabel": "Unterverzeichnis der Ausgabe",
         "outputSuffixLabel": "Dateiendung der Ausgabe",
         "foldersTitle": "4. Ordner",
-        "foldersHint": "Ordner, die gesichert werden. Der Schlüssel hat höchstens 12 Zeichen (Kleinbuchstaben, Ziffern, Bindestriche).",
+        "foldersHint": "Hier legen Sie fest, welche Ordner eine Anwendung dieser Art hat – noch ohne konkreten Pfad. Jeder Eintrag ist ein Platzhalter: Erst beim Einrichten einer konkreten Anwendung tragen Sie für jeden Platzhalter den tatsächlichen Pfad auf dem Server ein.",
+        "foldersKeyHint": "Schlüssel: Technischer Name des Platzhalters, z. B. „data“ oder „config“. Über ihn wird der Ordner in der Sicherung und beim Wiederherstellen eindeutig zugeordnet. Höchstens 12 Zeichen (Kleinbuchstaben, Ziffern, Bindestriche).",
+        "foldersLabelHint": "Bezeichnung: Lesbarer Name, z. B. „Nutzdaten“. Er wird beim Einrichten neben dem Pfad-Feld angezeigt, damit klar ist, welcher Ordner dort einzutragen ist.",
         "folderKeyLabel": "Schlüssel",
         "folderLabelLabel": "Bezeichnung",
         "removeFolder": "Entfernen",

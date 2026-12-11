@@ -1,7 +1,7 @@
 {
 	"name" : "muckiware/mucki-safe-agent-plugin",
 	"description" : "MuckiSafe Agent plugin for Shopware 6 - agent control plane for MuckiSafe host actions",
-	"version": "v0.8.2",
+	"version": "v0.8.3",
 	"keywords": [
 		"shopware6",
 		"muckisafe",
