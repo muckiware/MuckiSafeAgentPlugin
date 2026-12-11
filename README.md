@@ -111,6 +111,12 @@ Rules to know:
   a repository that already has hooks for a phase, or legacy pre/post commands, is rejected.
 * **Actions are deactivated, never deleted.** Deselecting a step (for example the health check) and
   saving again deactivates the action of that phase and removes its hook.
+* **Deleting an action by hand.** In the Actions list, "Delete" in the context menu (role
+  `muwa_agent.editor`) removes an action for good, but only while nothing references it: no
+  repository hook, no job (the run history keeps its action) and no setup (phase or prepare
+  action). This is checked on deletion; an action in use is kept and the message names what still
+  uses it — deactivate it instead. Typical candidates are the deactivated actions of deleted setups
+  that never ran.
 * **Deleting a setup** removes its repository hooks and deactivates its actions (they are kept,
   not deleted). A hook that was meanwhile re-pointed to another action in the hook dialog is no
   longer the setup's and stays untouched. The policy file on the host is not removed by the shop;

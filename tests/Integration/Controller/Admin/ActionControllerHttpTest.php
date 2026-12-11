@@ -18,6 +18,7 @@ use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
 use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
 use MuckiSafeAgentPlugin\Service\Action\CanonicalJson;
+use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Test\TestCaseBase\AdminApiTestBehaviour;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelLifecycleManager;
@@ -40,6 +41,7 @@ final class ActionControllerHttpTest extends TestCase
 
     private const SAVE_URL = '/api/_action/muwa/agent/action';
     private const VALIDATE_URL = '/api/_action/muwa/agent/action/validate';
+    private const DELETE_URL = '/api/_action/muwa/agent/action/';
     private const EDITOR = ['muwa_agent.editor', 'muwa_agent_action:read'];
 
     private Connection $connection;
@@ -49,13 +51,16 @@ final class ActionControllerHttpTest extends TestCase
         $connection = self::getContainer()->get(Connection::class);
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
+        SetupTables::drop($this->connection);
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($this->connection);
         (new Migration1795305600CreateSecretState())->update($this->connection);
+        SetupTables::restore($this->connection);
     }
 
     protected function tearDown(): void
     {
+        SetupTables::drop($this->connection);
         $this->dropSchema();
     }
 
@@ -253,6 +258,71 @@ final class ActionControllerHttpTest extends TestCase
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_action`'));
     }
 
+    public function testEditorDeletesUnusedAction(): void
+    {
+        $browser = $this->browserWithPermissions(self::EDITOR);
+        $browser->jsonRequest('POST', self::SAVE_URL, $this->payload());
+        $id = (string) $this->decoded($browser, Response::HTTP_OK)['id'];
+
+        $browser->jsonRequest('DELETE', self::DELETE_URL . $id);
+
+        self::assertSame(['id' => $id], $this->decoded($browser, Response::HTTP_OK));
+        self::assertStringContainsString('no-store', (string) $browser->getResponse()->headers->get('Cache-Control'));
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_action`'));
+
+        $browser->jsonRequest('POST', self::SAVE_URL, $this->payload());
+        $this->decoded($browser, Response::HTTP_OK);
+    }
+
+    public function testActionInUseIsNotDeletedAndNamesEveryUsage(): void
+    {
+        $browser = $this->browserWithPermissions(self::EDITOR);
+        $cases = [
+            'repositoryHooks' => fn (string $id) => $this->insertHook($id),
+            'jobs' => fn (string $id) => $this->insertJob($id),
+            'setups' => fn (string $id) => $this->insertSetup('{"pre":"' . $id . '"}', null),
+            'setups (prepare)' => fn (string $id) => $this->insertSetup('{}', $id),
+        ];
+        foreach ($cases as $case => $use) {
+            $browser->jsonRequest('POST', self::SAVE_URL, $this->payload(['technicalName' => 'action-' . count($cases) . '-' . md5($case)]));
+            $id = (string) $this->decoded($browser, Response::HTTP_OK)['id'];
+            $use($id);
+
+            $browser->jsonRequest('DELETE', self::DELETE_URL . $id);
+
+            $body = $this->decoded($browser, Response::HTTP_CONFLICT);
+            self::assertSame('action_in_use', $body['error'], $case);
+            self::assertSame([explode(' ', $case)[0]], $body['fields'], $case);
+            self::assertSame(1, $this->actionCount($id), $case);
+        }
+    }
+
+    public function testDeleteRejectsUnknownAndMalformedIds(): void
+    {
+        $browser = $this->browserWithPermissions(self::EDITOR);
+
+        $browser->jsonRequest('DELETE', self::DELETE_URL . Uuid::randomHex());
+        self::assertSame('action_not_found', $this->decoded($browser, Response::HTTP_NOT_FOUND)['error']);
+
+        $browser->jsonRequest('DELETE', self::DELETE_URL . 'not-an-id');
+        self::assertContains($browser->getResponse()->getStatusCode(), [Response::HTTP_BAD_REQUEST, Response::HTTP_NOT_FOUND]);
+    }
+
+    public function testRolesWithoutEditorPrivilegeCannotDelete(): void
+    {
+        $browser = $this->browserWithPermissions(self::EDITOR);
+        $browser->jsonRequest('POST', self::SAVE_URL, $this->payload());
+        $id = (string) $this->decoded($browser, Response::HTTP_OK)['id'];
+
+        foreach ([['muwa_agent.viewer', 'muwa_agent_action:read'], ['muwa_agent_action:read', 'muwa_agent_action:delete']] as $permissions) {
+            $other = $this->browserWithPermissions($permissions);
+            $other->jsonRequest('DELETE', self::DELETE_URL . $id);
+            self::assertContains($other->getResponse()->getStatusCode(), [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN]);
+        }
+
+        self::assertSame(1, $this->actionCount($id));
+    }
+
     /**
      * @param array<string, mixed> $overrides
      * @return array<string, mixed>
@@ -319,6 +389,82 @@ final class ActionControllerHttpTest extends TestCase
         self::assertIsArray($row);
 
         return $row;
+    }
+
+    private function actionCount(string $id): int
+    {
+        return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_action` WHERE `id` = UNHEX(:id)', ['id' => $id]);
+    }
+
+    private function insertHook(string $actionId): void
+    {
+        $this->withoutForeignKeys(fn () => $this->connection->insert('muwa_agent_repository_hook', [
+            'id' => Uuid::randomBytes(),
+            'facility_repository_id' => Uuid::randomBytes(),
+            'phase' => 'pre',
+            'agent_host_id' => Uuid::randomBytes(),
+            'agent_action_id' => Uuid::fromHexToBytes($actionId),
+            'parameters' => '{}',
+            'timeout_seconds' => 60,
+            'created_at' => self::now(),
+        ]));
+    }
+
+    private function insertJob(string $actionId): void
+    {
+        $phaseDeadline = new \DateTimeImmutable('+10 minutes');
+        $at = static fn (string $offset): string => $phaseDeadline->modify($offset)->format('Y-m-d H:i:s.v');
+        $this->withoutForeignKeys(fn () => $this->connection->insert('muwa_agent_job', [
+            'id' => Uuid::randomBytes(),
+            'backup_run_id' => Uuid::randomBytes(),
+            'agent_action_id' => Uuid::fromHexToBytes($actionId),
+            'facility_repository_id' => Uuid::randomBytes(),
+            'phase' => 'pre',
+            'action_definition' => '{}',
+            'action_hash' => random_bytes(32),
+            'payload' => '{}',
+            'idempotency_class' => 'safe',
+            'idempotency_key' => Uuid::randomHex(),
+            'status' => 'succeeded',
+            'target_agent_id' => Uuid::randomBytes(),
+            'max_attempts' => 1,
+            'available_at' => self::now(),
+            'phase_deadline' => $at('+0 seconds'),
+            'execution_deadline' => $at('-15 seconds'),
+            'stop_deadline' => $at('-10 seconds'),
+            'created_at' => self::now(),
+        ]));
+    }
+
+    private function insertSetup(string $actionIds, ?string $prepareActionId): void
+    {
+        $this->connection->insert('muwa_agent_setup', [
+            'id' => Uuid::randomBytes(),
+            'name' => 'Setup',
+            'short_name' => substr(Uuid::randomHex(), 0, 12),
+            'blueprint' => '{}',
+            '`values`' => '{}',
+            'options' => '{}',
+            'action_ids' => $actionIds,
+            'hook_ids' => '{}',
+            'prepare_action_id' => $prepareActionId === null ? null : Uuid::fromHexToBytes($prepareActionId),
+            'created_at' => self::now(),
+        ]);
+    }
+
+    private function withoutForeignKeys(\Closure $insert): void
+    {
+        $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=0');
+        try {
+            $insert();
+        } finally {
+            $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=1');
+        }
+    }
+
+    private static function now(): string
+    {
+        return (new \DateTimeImmutable())->format('Y-m-d H:i:s.v');
     }
 
     private function dropSchema(): void

@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+- Actions list: "Delete" in the context menu is now active for `muwa_agent.editor`. The new route
+  `DELETE /api/_action/muwa/agent/action/{id}` deletes an action only while no repository hook, no
+  job and no setup (phase or prepare action) references it; otherwise it answers `409
+  action_in_use` with the references in `fields` (`repositoryHooks`, `jobs`, `setups`) and the
+  admin shows them. Setups still only deactivate their actions; the generic DAL API stays
+  read-only for actions.
+
 ## [0.8.2]
 
 - Setup wizard, step "Options": "Maximum entries in …" is now shown for every recursive folder, not

@@ -223,6 +223,18 @@
         "maxTimeoutSeconds": "Must be between 45 and 1800 seconds.",
         "idempotencyClass": "Invalid idempotency class.",
         "id": "Invalid action ID."
+      },
+      "deleteConfirmTitle": "Delete action",
+      "deleteConfirmText": "Permanently delete the action \"{label}\"?",
+      "deleteHint": "Only an action that is no longer used by any repository hook, job or setup can be deleted. This is checked when deleting.",
+      "deleteSuccess": "The action \"{label}\" has been deleted.",
+      "deleteInUse": "The action is still in use and was not deleted. Used by: {usages}. Deactivate it instead.",
+      "deleteNotFound": "The action no longer exists.",
+      "deleteFailed": "The action could not be deleted.",
+      "usages": {
+        "repositoryHooks": "repository hooks",
+        "jobs": "jobs (execution history)",
+        "setups": "setups"
       }
     },
     "hook": {
@@ -604,7 +616,9 @@
         "outputDirectoryLabel": "Output subdirectory",
         "outputSuffixLabel": "Output file extension",
         "foldersTitle": "4. Folders",
-        "foldersHint": "Folders that are backed up. The key has at most 12 characters (lowercase letters, digits, hyphens).",
+        "foldersHint": "Define which folders an application of this kind has – without a concrete path yet. Each entry is a placeholder: the actual path on the server is entered for each placeholder only when a concrete application is set up.",
+        "foldersKeyHint": "Key: technical name of the placeholder, e.g. “data” or “config”. It uniquely identifies the folder in the backup and on restore. At most 12 characters (lowercase letters, digits, hyphens).",
+        "foldersLabelHint": "Label: human-readable name, e.g. “User data”. It is shown next to the path field during setup so it is clear which folder belongs there.",
         "folderKeyLabel": "Key",
         "folderLabelLabel": "Label",
         "removeFolder": "Remove",
