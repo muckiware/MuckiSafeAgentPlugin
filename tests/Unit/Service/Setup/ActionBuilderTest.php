@@ -16,6 +16,8 @@ use MuckiSafeAgentPlugin\Service\Action\ActionDefinitionValidator;
 use MuckiSafeAgentPlugin\Service\Setup\ActionBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
+use MuckiSafeAgentPlugin\Service\Setup\MaintenancePurpose;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupInput;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -71,9 +73,66 @@ final class ActionBuilderTest extends TestCase
         ], json_decode($actions['post']->definition, true, 512, JSON_THROW_ON_ERROR));
     }
 
+    public function testCapabilityModeHasNoAclReadAndCapabilityChecks(): void
+    {
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::values('nextcloud'), [], ReadMode::Capability);
+
+        $actions = (new ActionBuilder())->build('nextcloud', $input);
+
+        $steps = $this->decode($actions['pre']->definition)['steps'];
+        self::assertSame([], array_values(array_filter($steps, static fn (array $step): bool => $step['primitive'] === 'filesystem.acl.read')));
+        self::assertSame([
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-data-readable'],
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-config-readable'],
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-db-dump-readable'],
+        ], array_slice($steps, -3));
+        self::assertCount(5, $steps);
+    }
+
+    public function testCapabilityModeIgnoresWidenMode(): void
+    {
+        $options = ['widenMode' => ['data' => true, 'config' => true]];
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::values('nextcloud'), $options, ReadMode::Capability);
+
+        $definition = (new ActionBuilder())->build('nextcloud', $input)['pre']->definition;
+
+        self::assertStringNotContainsString('widenMode', $definition);
+        self::assertStringNotContainsString('filesystem.acl.read', $definition);
+    }
+
+    public function testAclModeWidenModeOnlyForOptedFolders(): void
+    {
+        $input = (new SetupValuesValidator())->validate(
+            self::blueprint('nextcloud'),
+            self::values('nextcloud'),
+            ['widenMode' => ['config' => true, 'data' => false]],
+            ReadMode::Acl
+        );
+
+        $actions = (new ActionBuilder())->build('nextcloud', $input);
+
+        $aclSteps = array_values(array_filter(
+            $this->decode($actions['pre']->definition)['steps'],
+            static fn (array $step): bool => $step['primitive'] === 'filesystem.acl.read'
+        ));
+        self::assertSame([
+            ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-data', 'principalAlias' => 'nextcloud-reader'],
+            ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-config', 'principalAlias' => 'nextcloud-reader', 'widenMode' => true],
+        ], $aclSteps);
+        (new ActionDefinitionValidator())->validate(json_decode($actions['pre']->definition, false, 512, JSON_THROW_ON_ERROR));
+    }
+
+    public function testAclModeWithoutWidenModeOptionOmitsTheKey(): void
+    {
+        $definition = (new ActionBuilder())->build('nextcloud', self::input('nextcloud'))['pre']->definition;
+
+        self::assertSame(ReadMode::Acl, self::input('nextcloud')->readMode);
+        self::assertStringNotContainsString('widenMode', $definition);
+    }
+
     public function testBuildPrepareContainsOnlyAclAndChecks(): void
     {
-        $action = (new ActionBuilder())->buildPrepare('nextcloud', self::input('nextcloud'));
+        $action = (new ActionBuilder())->buildMaintenance('nextcloud', self::input('nextcloud'), MaintenancePurpose::Prepare);
 
         self::assertNotNull($action);
         self::assertSame(JobPhase::Pre, $action->phase);
@@ -90,7 +149,7 @@ final class ActionBuilderTest extends TestCase
 
     public function testBuildPrepareOmitsContainerCommandSteps(): void
     {
-        $action = (new ActionBuilder())->buildPrepare('bitwarden', self::input('bitwarden'));
+        $action = (new ActionBuilder())->buildMaintenance('bitwarden', self::input('bitwarden'), MaintenancePurpose::Prepare);
 
         self::assertNotNull($action);
         self::assertStringNotContainsString('docker.container.exec', $action->definition);
@@ -100,7 +159,7 @@ final class ActionBuilderTest extends TestCase
 
     public function testBuildPrepareSkipsFoldersWithoutGrantRead(): void
     {
-        $action = (new ActionBuilder())->buildPrepare('nextcloud', self::inputWithConfigNotGranted());
+        $action = (new ActionBuilder())->buildMaintenance('nextcloud', self::inputWithConfigNotGranted(), MaintenancePurpose::Prepare);
 
         self::assertNotNull($action);
         self::assertSame([
@@ -109,17 +168,102 @@ final class ActionBuilderTest extends TestCase
         ], $this->decode($action->definition)['steps']);
     }
 
-    public function testBuildPrepareReturnsNullWithoutGrantRead(): void
+    public function testBuildPrepareReturnsNullWithoutGrantReadInAclMode(): void
     {
-        self::assertNull((new ActionBuilder())->buildPrepare('paperless', self::input('paperless-ngx')));
+        self::assertNull((new ActionBuilder())->buildMaintenance('paperless', self::input('paperless-ngx'), MaintenancePurpose::Prepare));
     }
 
     public function testBuildPrepareIsSafe(): void
     {
-        $action = (new ActionBuilder())->buildPrepare('nextcloud', self::input('nextcloud'));
+        $action = (new ActionBuilder())->buildMaintenance('nextcloud', self::input('nextcloud'), MaintenancePurpose::Prepare);
 
         self::assertNotNull($action);
         self::assertSame(IdempotencyClass::Safe, $action->idempotencyClass);
+    }
+
+    public function testPrepareInCapabilityModeOnlyChecks(): void
+    {
+        $builder = new ActionBuilder();
+
+        $nextcloud = $builder->buildMaintenance('nextcloud', self::capabilityInput('nextcloud'), MaintenancePurpose::Prepare);
+        $paperless = $builder->buildMaintenance('paperless', self::capabilityInput('paperless-ngx'), MaintenancePurpose::Prepare);
+
+        self::assertNotNull($nextcloud);
+        self::assertSame([
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-data-readable'],
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'nextcloud-config-readable'],
+        ], $this->decode($nextcloud->definition)['steps']);
+        self::assertNotNull($paperless);
+        self::assertSame(
+            ['paperless-data-readable', 'paperless-media-readable', 'paperless-export-readable', 'paperless-consume-readable'],
+            array_column($this->decode($paperless->definition)['steps'], 'checkAlias')
+        );
+        self::assertSame(IdempotencyClass::Safe, $paperless->idempotencyClass);
+    }
+
+    public function testGapCheckOnlyInAclMode(): void
+    {
+        $builder = new ActionBuilder();
+        $options = ['widenMode' => ['config' => true]];
+        $acl = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::values('nextcloud'), $options, ReadMode::Acl);
+        $capability = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::values('nextcloud'), $options, ReadMode::Capability);
+
+        $action = $builder->buildMaintenance('nextcloud', $acl, MaintenancePurpose::GapCheck);
+
+        self::assertNotNull($action);
+        self::assertSame(JobPhase::Pre, $action->phase);
+        self::assertSame(IdempotencyClass::Safe, $action->idempotencyClass);
+        self::assertSame([
+            ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-data', 'principalAlias' => 'nextcloud-reader', 'dryRun' => true],
+            ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'nextcloud-config', 'principalAlias' => 'nextcloud-reader',
+                'widenMode' => true, 'dryRun' => true],
+        ], $this->decode($action->definition)['steps']);
+        (new ActionDefinitionValidator())->validate(json_decode($action->definition, false, 512, JSON_THROW_ON_ERROR));
+        self::assertNull($builder->buildMaintenance('nextcloud', $capability, MaintenancePurpose::GapCheck));
+        self::assertNull($builder->buildMaintenance('paperless', self::input('paperless-ngx'), MaintenancePurpose::GapCheck));
+    }
+
+    public function testRevokeActionCoversAllFoldersRegardlessOfGrantRead(): void
+    {
+        $builder = new ActionBuilder();
+
+        $revoke = $builder->buildMaintenance('paperless', self::input('paperless-ngx'), MaintenancePurpose::Revoke);
+        $preview = $builder->buildMaintenance('paperless', self::capabilityInput('paperless-ngx'), MaintenancePurpose::RevokePreview);
+
+        self::assertNotNull($revoke);
+        self::assertSame(IdempotencyClass::Safe, $revoke->idempotencyClass);
+        self::assertSame(array_map(
+            static fn (string $key): array => ['primitive' => 'filesystem.acl.revoke', 'pathAlias' => 'paperless-' . $key, 'principalAlias' => 'paperless-reader'],
+            ['data', 'media', 'export', 'consume']
+        ), $this->decode($revoke->definition)['steps']);
+        self::assertNotNull($preview);
+        self::assertSame(array_map(
+            static fn (string $key): array => ['primitive' => 'filesystem.acl.revoke', 'pathAlias' => 'paperless-' . $key,
+                'principalAlias' => 'paperless-reader', 'dryRun' => true],
+            ['data', 'media', 'export', 'consume']
+        ), $this->decode($preview->definition)['steps']);
+        foreach ([$revoke, $preview] as $action) {
+            (new ActionDefinitionValidator())->validate(json_decode($action->definition, false, 512, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function testRevokeIncludesOwnDumpPathOnly(): void
+    {
+        $builder = new ActionBuilder();
+
+        $nextcloud = $builder->buildMaintenance('nextcloud', self::capabilityInput('nextcloud'), MaintenancePurpose::Revoke);
+        $immich = $builder->buildMaintenance('immich', self::input('immich'), MaintenancePurpose::Revoke);
+
+        self::assertNotNull($nextcloud);
+        self::assertSame(
+            ['nextcloud-data', 'nextcloud-config', 'nextcloud-dumps'],
+            array_column($this->decode($nextcloud->definition)['steps'], 'pathAlias')
+        );
+        self::assertNotNull($immich);
+        self::assertSame(
+            ['immich-upload', 'immich-thumbs', 'immich-video', 'immich-profile'],
+            array_column($this->decode($immich->definition)['steps'], 'pathAlias')
+        );
     }
 
     public function testJellyfinHasStopPreAndStartFinally(): void
@@ -298,6 +442,11 @@ final class ActionBuilderTest extends TestCase
     private static function input(string $template): SetupInput
     {
         return (new SetupValuesValidator())->validate(self::blueprint($template), self::values($template), []);
+    }
+
+    private static function capabilityInput(string $template): SetupInput
+    {
+        return (new SetupValuesValidator())->validate(self::blueprint($template), self::values($template), [], ReadMode::Capability);
     }
 
     /** Nextcloud with stopDuringBackup: the app container stops, the health check moves to finally. */

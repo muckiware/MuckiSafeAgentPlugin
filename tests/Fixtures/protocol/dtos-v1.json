@@ -1094,6 +1094,60 @@
     },
     {
       "schema": "job-complete-request",
+      "name": "succeeded with step reports",
+      "valid": true,
+      "document": {
+        "claimToken": "Tx3IBqFEOrmbYYXG-3ry1Cq-8GW8waH3hgKndGrL-dw",
+        "leaseVersion": 1,
+        "outcome": "succeeded",
+        "resultCode": "ok",
+        "summary": "Done.",
+        "stepReports": [
+          {
+            "step": 1,
+            "primitive": "filesystem.acl.read",
+            "dryRun": false,
+            "visited": 10,
+            "changed": 7,
+            "skipped": 2,
+            "modeChanged": 1,
+            "foreignKept": 0,
+            "paths": [
+              "/srv/data/a"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "job-complete-request",
+      "name": "step report with an unknown field",
+      "valid": false,
+      "violation": "additionalProperties",
+      "document": {
+        "claimToken": "Tx3IBqFEOrmbYYXG-3ry1Cq-8GW8waH3hgKndGrL-dw",
+        "leaseVersion": 1,
+        "outcome": "succeeded",
+        "resultCode": "ok",
+        "summary": "Done.",
+        "stepReports": [
+          {
+            "step": 1,
+            "primitive": "filesystem.acl.read",
+            "dryRun": false,
+            "visited": 0,
+            "changed": 0,
+            "skipped": 0,
+            "modeChanged": 0,
+            "foreignKept": 0,
+            "paths": [],
+            "extra": true
+          }
+        ]
+      }
+    },
+    {
+      "schema": "job-complete-request",
       "name": "failed with tails",
       "valid": true,
       "document": {

@@ -353,12 +353,21 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Hook\RepositoryHookConfigurator"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Hook\LegacyHookConflictGuard"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupSourceWriter">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver">
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment"/>
+        </service>
         <service id="MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator" public="true">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupCompiler"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupActionWriter"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupHookWriter"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ActionBuilder"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupSourceWriter"/>
         </service>
         <service id="MuckiSafeAgentPlugin\Service\Setup\SetupPrepareExecutor" public="true">
             <argument type="service" id="Doctrine\DBAL\Connection"/>

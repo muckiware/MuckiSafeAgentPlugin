@@ -282,6 +282,7 @@ final class ActionControllerHttpTest extends TestCase
             'jobs' => fn (string $id) => $this->insertJob($id),
             'setups' => fn (string $id) => $this->insertSetup('{"pre":"' . $id . '"}', null),
             'setups (prepare)' => fn (string $id) => $this->insertSetup('{}', $id),
+            'setups (maintenance)' => fn (string $id) => $this->insertSetup('{}', null, '{"gapCheck":null,"revoke":"' . $id . '"}'),
         ];
         foreach ($cases as $case => $use) {
             $browser->jsonRequest('POST', self::SAVE_URL, $this->payload(['technicalName' => 'action-' . count($cases) . '-' . md5($case)]));
@@ -436,7 +437,7 @@ final class ActionControllerHttpTest extends TestCase
         ]));
     }
 
-    private function insertSetup(string $actionIds, ?string $prepareActionId): void
+    private function insertSetup(string $actionIds, ?string $prepareActionId, ?string $maintenanceActionIds = null): void
     {
         $this->connection->insert('muwa_agent_setup', [
             'id' => Uuid::randomBytes(),
@@ -448,6 +449,7 @@ final class ActionControllerHttpTest extends TestCase
             'action_ids' => $actionIds,
             'hook_ids' => '{}',
             'prepare_action_id' => $prepareActionId === null ? null : Uuid::fromHexToBytes($prepareActionId),
+            'maintenance_action_ids' => $maintenanceActionIds,
             'created_at' => self::now(),
         ]);
     }

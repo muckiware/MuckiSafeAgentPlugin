@@ -320,7 +320,7 @@ func TestHostHeartbeatReportsVersionAndPrimitivesAsCapabilities(t *testing.T) {
 	defer plane.mu.Unlock()
 	beat := plane.heartbeats[0]
 	want := []string{"docker.container.control", "docker.container.exec", "file.retention", "file.write-pipeline", "filesystem.acl.read",
-		"filesystem.assert-readable", "service.control", "service.wait-http"}
+		"filesystem.acl.revoke", "filesystem.assert-readable", "service.control", "service.wait-http"}
 	if beat.AgentVersion != version.Version || beat.Platform != "linux" || strings.Join(beat.Capabilities, ",") != strings.Join(want, ",") {
 		t.Fatalf("heartbeat %+v", beat)
 	}

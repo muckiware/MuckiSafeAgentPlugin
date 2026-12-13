@@ -71,8 +71,41 @@ final class JobCompleteRequestDecoder
             $this->optionalString($payload, 'stdoutTail'),
             $this->optionalString($payload, 'stderrTail'),
             $this->optionalString($payload, 'stdoutEncoding'),
-            $this->optionalString($payload, 'stderrEncoding')
+            $this->optionalString($payload, 'stderrEncoding'),
+            $this->stepReports($payload)
         );
+    }
+
+    /**
+     * The schema already pinned the shape; this only converts the decoded objects into plain lists.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function stepReports(\stdClass $payload): array
+    {
+        $reports = $payload->stepReports ?? [];
+        if (!is_array($reports)) {
+            throw new JobCompletePayloadException(AgentErrorCode::PayloadInvalid);
+        }
+        $result = [];
+        foreach ($reports as $report) {
+            if (!$report instanceof \stdClass) {
+                throw new JobCompletePayloadException(AgentErrorCode::PayloadInvalid);
+            }
+            $result[] = [
+                'step' => $report->step,
+                'primitive' => $report->primitive,
+                'dryRun' => $report->dryRun,
+                'visited' => $report->visited,
+                'changed' => $report->changed,
+                'skipped' => $report->skipped,
+                'modeChanged' => $report->modeChanged,
+                'foreignKept' => $report->foreignKept,
+                'paths' => $report->paths,
+            ];
+        }
+
+        return $result;
     }
 
     private function optionalString(\stdClass $payload, string $member): ?string

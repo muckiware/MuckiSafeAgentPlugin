@@ -18,6 +18,8 @@ type manifestStore struct {
 
 type aclRead struct{}
 
+type aclRevoke struct{}
+
 type assertReadable struct {
 	manifests *manifestStore
 }
@@ -36,6 +38,7 @@ func unsupported() error {
 }
 
 func (*aclRead) Run(context.Context, executor.StepContext) error        { return unsupported() }
+func (*aclRevoke) Run(context.Context, executor.StepContext) error      { return unsupported() }
 func (*assertReadable) Run(context.Context, executor.StepContext) error { return unsupported() }
 func (*writePipeline) Run(context.Context, executor.StepContext) error  { return unsupported() }
 func (*retention) Run(context.Context, executor.StepContext) error      { return unsupported() }

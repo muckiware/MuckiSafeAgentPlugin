@@ -11,11 +11,14 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Integration\Controller\Admin;
 
+require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796600000AddCapabilityReadAccess.php';
+
 require_once dirname(__DIR__, 4) . '/src/Migration/Migration1795132800CreateAgentSchema.php';
 require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796500000AddPrepareJobs.php';
 
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
+use MuckiSafeAgentPlugin\Migration\Migration1796600000AddCapabilityReadAccess;
 use MuckiSafeAgentPlugin\Migration\Migration1796500000AddPrepareJobs;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
@@ -54,6 +57,7 @@ final class JobOutputControllerHttpTest extends TestCase
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($connection);
         (new Migration1796500000AddPrepareJobs())->update($connection);
+        (new Migration1796600000AddCapabilityReadAccess())->update($connection);
         $this->seedParents();
     }
 

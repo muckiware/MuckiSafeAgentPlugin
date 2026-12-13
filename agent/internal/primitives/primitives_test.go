@@ -315,7 +315,7 @@ func expect(t *testing.T, result api.CompletionResult, outcome, code string, sum
 
 func TestEveryV1PrimitiveIsRegistered(t *testing.T) {
 	names := []string{"service.control", "service.wait-http", "docker.container.exec", "docker.container.control", "filesystem.acl.read",
-		"filesystem.assert-readable", "file.write-pipeline", "file.retention"}
+		"filesystem.acl.revoke", "filesystem.assert-readable", "file.write-pipeline", "file.retention"}
 	primitives := New(Options{})
 	if len(primitives) != len(names) {
 		t.Fatalf("registered %d primitives", len(primitives))

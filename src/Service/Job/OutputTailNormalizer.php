@@ -47,7 +47,8 @@ final class OutputTailNormalizer
             $stdoutTail,
             $stderrTail,
             $stdoutEncoding,
-            $stderrEncoding
+            $stderrEncoding,
+            $request->stepReports
         );
     }
 

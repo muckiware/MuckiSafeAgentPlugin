@@ -11,6 +11,9 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Integration\Service\Job;
 
+require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796600000AddCapabilityReadAccess.php';
+require_once dirname(__DIR__, 2) . '/Migration/SetupTables.php';
+
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Api\JobCompleteRequest;
 use MuckiSafeAgentPlugin\Service\Action\CanonicalJson;
@@ -21,6 +24,8 @@ use MuckiSafeAgentPlugin\Service\Job\JobCompletion;
 use MuckiSafeAgentPlugin\Service\Job\JobTransitionGuard;
 use MuckiSafeAgentPlugin\Service\Job\OutputTailNormalizer;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
+use MuckiSafeAgentPlugin\Migration\Migration1796600000AddCapabilityReadAccess;
+use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
@@ -56,6 +61,7 @@ final class JobCompletionTest extends TestCase
         $this->connection = $connection;
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($connection);
+        (new Migration1796600000AddCapabilityReadAccess())->update($connection);
         $this->now = new \DateTimeImmutable('2030-01-02 03:04:05.000', new \DateTimeZone('UTC'));
         $this->hostId = $this->insertHost('completion-host');
         $this->otherHostId = $this->insertHost('other-host');
@@ -123,6 +129,81 @@ final class JobCompletionTest extends TestCase
         yield 'ambiguous journal_started without tails' => [
             'ambiguous', 'journal_started', 'Journal exists.', null, null, null, null, 'unknown', null, null,
         ];
+    }
+
+    public function testCompletionStoresStepReportsAndGapCount(): void
+    {
+        // Only one active job per agent: the second job of the same run belongs to the other host.
+        $otherJobId = $this->insertLeasedJob('running', $this->otherHostId);
+
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$this->report(3)]));
+        $this->completion()->complete($this->otherHostId, $this->wireUuid($otherJobId), $this->requestWithReports([$this->report(2), $this->report(7, true)]));
+
+        // MySQL JSON columns do not keep the key order.
+        self::assertEquals([$this->report(3)], json_decode((string) $this->row()['step_reports'], true, 8, JSON_THROW_ON_ERROR));
+        self::assertSame(5, (int) $this->runGapCount());
+    }
+
+    public function testDryRunReportsDoNotCountAsGaps(): void
+    {
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$this->report(4, true)]));
+
+        self::assertNull($this->runGapCount());
+        self::assertNotNull($this->row()['step_reports']);
+    }
+
+    public function testRevokeReportsDoNotCountAsGaps(): void
+    {
+        $report = ['primitive' => 'filesystem.acl.revoke'] + $this->report(4);
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$report]));
+
+        self::assertNull($this->runGapCount());
+    }
+
+    public function testCompletionWithoutStepReportsStillAccepted(): void
+    {
+        $response = $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->failedRequest());
+
+        self::assertSame('failed', $response->terminalStatus);
+        $row = $this->row();
+        self::assertNull($row['step_reports']);
+        self::assertNull($this->runGapCount());
+        // Fixed expectation: the fingerprint of a report-less completion must not change.
+        $expected = hex2bin(CanonicalJson::hash((object) [
+            'outcome' => 'failed',
+            'resultCode' => 'step_failed',
+            'summary' => 'Step 2 failed.',
+            'stdoutEncoding' => 'utf-8',
+            'stdoutTail' => 'out',
+            'stderrEncoding' => 'base64',
+            'stderrTail' => 'err',
+        ]));
+        self::assertSame($expected, (string) $row['completion_fingerprint']);
+        self::assertSame(
+            '{"outcome":"failed","resultCode":"step_failed","stderrEncoding":"base64","stderrTail":"err",'
+            . '"stdoutEncoding":"utf-8","stdoutTail":"out","summary":"Step 2 failed."}',
+            CanonicalJson::encode((object) [
+                'outcome' => 'failed', 'resultCode' => 'step_failed', 'summary' => 'Step 2 failed.',
+                'stdoutEncoding' => 'utf-8', 'stdoutTail' => 'out', 'stderrEncoding' => 'base64', 'stderrTail' => 'err',
+            ])
+        );
+    }
+
+    public function testRetryWithStepReportsIsIdenticalAndDoesNotCountGapsTwice(): void
+    {
+        $request = fn (): JobCompleteRequest => $this->requestWithReports([$this->report(3)]);
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $request());
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $request());
+
+        self::assertSame(3, (int) $this->runGapCount());
+    }
+
+    public function testDifferentStepReportsConflictWithAcceptedCompletion(): void
+    {
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$this->report(3)]));
+
+        $this->expectException(ClaimConflict::class);
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$this->report(4)]));
     }
 
     public function testIdenticalRetryAfterLostResponseReturnsStoredStatusWithoutRewritingTheRow(): void
@@ -381,6 +462,31 @@ final class JobCompletionTest extends TestCase
         );
     }
 
+    /** @return array<string, mixed> */
+    private function report(int $skipped, bool $dryRun = false): array
+    {
+        return [
+            'step' => 1, 'primitive' => 'filesystem.acl.read', 'dryRun' => $dryRun, 'visited' => 10, 'changed' => 4,
+            'skipped' => $skipped, 'modeChanged' => 0, 'foreignKept' => 0, 'paths' => ['/var/www/a'],
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $reports */
+    private function requestWithReports(array $reports): JobCompleteRequest
+    {
+        return new JobCompleteRequest(self::TOKEN, self::VERSION, 'succeeded', 'ok', 'Done.', null, null, null, null, $reports);
+    }
+
+    private function runGapCount(): ?string
+    {
+        $value = $this->connection->fetchOne(
+            'SELECT `read_gap_count` FROM `muwa_agent_backup_run` WHERE `id` = UNHEX(:id)',
+            ['id' => $this->runId]
+        );
+
+        return $value === null || $value === false ? null : (string) $value;
+    }
+
     private function failedRequest(): JobCompleteRequest
     {
         return $this->request('failed', 'step_failed', 'Step 2 failed.', 'out', 'utf-8', base64_encode('err'), 'base64');
@@ -562,6 +668,8 @@ final class JobCompletionTest extends TestCase
 
     private function dropSchema(): void
     {
+        // The setup tables reference the host table (FK) and must go first.
+        SetupTables::drop($this->connection);
         $this->connection->executeStatement(
             'DROP TABLE IF EXISTS `muwa_agent_nonce`, `muwa_agent_job`, `muwa_agent_backup_run`, '
             . '`muwa_agent_repository_hook`, `muwa_agent_action`, `muwa_agent_host`'

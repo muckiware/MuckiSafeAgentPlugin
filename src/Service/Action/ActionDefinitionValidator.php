@@ -75,12 +75,10 @@ final class ActionDefinitionValidator
                 $this->controlStep($step, 'containerAlias', $path);
                 return;
             case 'filesystem.acl.read':
-                $this->exactFields($step, ['primitive', 'pathAlias', 'principalAlias'], ['relativePath'], $path);
-                $this->alias($step->pathAlias, $path . '.pathAlias');
-                $this->alias($step->principalAlias, $path . '.principalAlias');
-                if (property_exists($step, 'relativePath')) {
-                    $this->relativePath($step->relativePath, $path . '.relativePath');
-                }
+                $this->aclStep($step, $path, 'widenMode', 'dryRun');
+                return;
+            case 'filesystem.acl.revoke':
+                $this->aclStep($step, $path, 'dryRun');
                 return;
             case 'filesystem.assert-readable':
                 $this->exactFields($step, ['primitive', 'checkAlias'], [], $path);
@@ -123,10 +121,35 @@ final class ActionDefinitionValidator
         }
     }
 
+    /**
+     * Shared shape of filesystem.acl.read and filesystem.acl.revoke: a path
+     * and a principal alias, an optional relativePath and the given
+     * optional booleans.
+     */
+    private function aclStep(\stdClass $step, string $path, string ...$flags): void
+    {
+        $this->exactFields($step, ['primitive', 'pathAlias', 'principalAlias'], ['relativePath', ...$flags], $path);
+        $this->alias($step->pathAlias, $path . '.pathAlias');
+        $this->alias($step->principalAlias, $path . '.principalAlias');
+        if (property_exists($step, 'relativePath')) {
+            $this->relativePath($step->relativePath, $path . '.relativePath');
+        }
+        foreach ($flags as $flag) {
+            $this->optionalBool($step, $flag, $path);
+        }
+    }
+
     private function alias(mixed $value, string $path): void
     {
         if (!is_string($value) || strlen($value) > 64 || preg_match(self::ALIAS_PATTERN, $value) !== 1) {
             throw new ActionDefinitionException($path . ' is not a canonical policy alias.');
+        }
+    }
+
+    private function optionalBool(\stdClass $object, string $field, string $path): void
+    {
+        if (property_exists($object, $field) && !is_bool($object->{$field})) {
+            throw new ActionDefinitionException($path . '.' . $field . ' must be a boolean.');
         }
     }
 

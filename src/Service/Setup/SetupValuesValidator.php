@@ -31,17 +31,22 @@ final class SetupValuesValidator
     private const MAX_BYTES = 1099511627776;
     private const MIN_TIMEOUT_SECONDS = 45;
     private const MAX_IP_RANGES = 16;
-    private const OPTION_KEYS = ['keep', 'maximumKeep', 'maximumBytes', 'maxEntries', 'failOnError', 'defaultTimeoutSeconds', 'maxTimeoutSeconds'];
+    private const OPTION_KEYS = [
+        'keep', 'maximumKeep', 'maximumBytes', 'maxEntries', 'failOnError', 'defaultTimeoutSeconds', 'maxTimeoutSeconds', 'widenMode',
+    ];
     private const VALUE_KEYS = [
         'appContainer', 'dbContainer', 'database', 'dbUser', 'unit', 'dumpPath', 'healthUrl', 'allowedIpRanges',
         'folders', 'principalUid', 'principalGid', 'sameHost',
     ];
 
     /**
+     * The read mode is not validated here; it is decided by SetupConfigurator
+     * (ReadModeResolver) and only carried into the SetupInput.
+     *
      * @param array<mixed> $values
      * @param array<mixed> $options
      */
-    public function validate(Blueprint $blueprint, array $values, array $options): SetupInput
+    public function validate(Blueprint $blueprint, array $values, array $options, ReadMode $readMode = ReadMode::Acl): SetupInput
     {
         $errors = [];
         $effective = $this->extendBlueprint($blueprint, $values, $errors);
@@ -51,7 +56,7 @@ final class SetupValuesValidator
             throw SetupException::invalidValues(array_values(array_unique($errors)));
         }
 
-        return new SetupInput($effective, $normalizedValues, $normalizedOptions);
+        return new SetupInput($effective, $normalizedValues, $normalizedOptions, $readMode);
     }
 
     /**
@@ -277,6 +282,7 @@ final class SetupValuesValidator
             'failOnError' => $failOnError === true,
             'defaultTimeoutSeconds' => $default,
             'maxTimeoutSeconds' => $maxTimeout,
+            'widenMode' => $this->widenMode($effective, $options, $errors),
         ];
     }
 
@@ -321,6 +327,36 @@ final class SetupValuesValidator
         }
 
         return $entries;
+    }
+
+    /**
+     * Spec 5.6: per folder opt-in to widen the visible mode in acl.read.
+     * Missing folders are false; stored in every read mode, only ReadMode::Acl
+     * uses it.
+     *
+     * @param array<mixed> $options
+     * @param list<string> $errors
+     * @return array<string, bool>
+     */
+    private function widenMode(Blueprint $effective, array $options, array &$errors): array
+    {
+        $input = $options['widenMode'] ?? [];
+        if (!is_array($input)) {
+            $errors[] = 'options.widenMode';
+
+            return [];
+        }
+        foreach ($input as $key => $value) {
+            if ($effective->folder((string) $key) === null || !is_bool($value)) {
+                $errors[] = 'options.widenMode.' . $key;
+            }
+        }
+        $flags = [];
+        foreach ($effective->folders as $folder) {
+            $flags[$folder->key] = ($input[$folder->key] ?? false) === true;
+        }
+
+        return $flags;
     }
 
     private static function isLabel(string $label): bool

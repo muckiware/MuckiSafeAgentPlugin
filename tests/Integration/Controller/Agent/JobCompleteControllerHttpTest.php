@@ -11,8 +11,11 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Integration\Controller\Agent;
 
+require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796600000AddCapabilityReadAccess.php';
+
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
+use MuckiSafeAgentPlugin\Migration\Migration1796600000AddCapabilityReadAccess;
 use MuckiSafeAgentPlugin\Migration\Migration1795305600CreateSecretState;
 use MuckiSafeAgentPlugin\Service\Auth\AgentErrorCode;
 use MuckiSafeAgentPlugin\Service\Auth\RequestSignature;
@@ -57,6 +60,7 @@ final class JobCompleteControllerHttpTest extends TestCase
         $this->connection = $connection;
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($connection);
+        (new Migration1796600000AddCapabilityReadAccess())->update($connection);
         (new Migration1795305600CreateSecretState())->update($connection);
         $provisioner = self::getContainer()->get(AgentProvisioner::class);
         self::assertInstanceOf(AgentProvisioner::class, $provisioner);

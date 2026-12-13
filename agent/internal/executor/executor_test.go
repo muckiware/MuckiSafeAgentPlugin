@@ -12,11 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/action"
 	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/agent"
+	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/api"
 	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/policy"
 )
 
@@ -249,5 +251,75 @@ func TestStepProcessesAreGatedAndWriteIntoTheJobTails(t *testing.T) {
 	closed := StepContext{Gate: func() error { return errors.New("deadline") }, processes: runner(t)}
 	if _, err := closed.Run(context.Background(), helperCommand(t, "sleep")); err == nil || errors.Is(err, ErrExecutableNotAllowed) {
 		t.Fatalf("a closed gate must prevent the process, got %v", err)
+	}
+}
+
+func TestExecuteCollectsStepReportsOnSuccess(t *testing.T) {
+	primitive := &fakePrimitive{hook: func(step StepContext) {
+		step.Report(api.StepReport{Primitive: "filesystem.acl.read", Skipped: 2, Paths: []string{"a"}})
+	}}
+	result := newExecutor(t, primitive).Execute(context.Background(), job(t, "jellyfin"), gateOpen)
+
+	if result.Outcome != "succeeded" || len(result.StepReports) != 1 {
+		t.Fatalf("result %+v", result)
+	}
+	if report := result.StepReports[0]; report.Step != 1 || report.Skipped != 2 || len(report.Paths) != 1 {
+		t.Fatalf("report %+v", report)
+	}
+}
+
+func TestExecuteKeepsStepReportsOnFailure(t *testing.T) {
+	primitive := &fakePrimitive{
+		fail: map[string]error{"immich": errors.New("boom")},
+		hook: func(step StepContext) {
+			if step.Index == 0 {
+				step.Report(api.StepReport{Primitive: "filesystem.acl.revoke", Changed: 3})
+			}
+		},
+	}
+	result := newExecutor(t, primitive).Execute(context.Background(), job(t, "jellyfin", "immich"), gateOpen)
+
+	if result.Outcome != "failed" || len(result.StepReports) != 1 || result.StepReports[0].Step != 1 || result.StepReports[0].Changed != 3 {
+		t.Fatalf("result %+v", result)
+	}
+}
+
+func TestStepReportPathsAreTruncatedAndRedacted(t *testing.T) {
+	paths := make([]string, 60)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("/p/%d", i)
+	}
+	paths[0] = strings.Repeat("ä", 2000)
+	paths[1] = "/leak/" + secret
+	primitive := &fakePrimitive{hook: func(step StepContext) {
+		step.Report(api.StepReport{Primitive: "filesystem.acl.read", Paths: paths})
+	}}
+	result := newExecutor(t, primitive).Execute(context.Background(), job(t, "jellyfin"), gateOpen)
+
+	got := result.StepReports[0].Paths
+	if len(got) != 50 || utf8.RuneCountInString(got[0]) != 1024 {
+		t.Fatalf("got %d paths, first has %d runes", len(got), utf8.RuneCountInString(got[0]))
+	}
+	if strings.Contains(got[1], secret) {
+		t.Fatalf("path not redacted: %q", got[1])
+	}
+	if len(paths) != 60 {
+		t.Fatal("the caller's slice must stay untouched")
+	}
+}
+
+func TestUnterminatedProcessKeepsStepReports(t *testing.T) {
+	primitive := &fakePrimitive{
+		fail: map[string]error{"immich": fmt.Errorf("stop: %w", ErrNotTerminated)},
+		hook: func(step StepContext) {
+			if step.Index == 0 {
+				step.Report(api.StepReport{Primitive: "filesystem.acl.read", Visited: 5})
+			}
+		},
+	}
+	result := newExecutor(t, primitive).Execute(context.Background(), job(t, "jellyfin", "immich"), gateOpen)
+
+	if result.Outcome != "ambiguous" || len(result.StepReports) != 1 || result.StepReports[0].Visited != 5 {
+		t.Fatalf("result %+v", result)
 	}
 }

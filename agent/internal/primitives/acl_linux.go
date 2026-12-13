@@ -122,10 +122,16 @@ func (a accessACL) grantUser(uid uint32, perm uint16) (accessACL, bool) {
 
 // canRead reports whether uid with the single group gid (the principal
 // keeps no supplementary groups) may read an object owned by st.Uid and
-// st.Gid, following the POSIX ACL access check: owner, named user, owning
-// or named group, other; named entries and groups are limited by the mask.
+// st.Gid.
 func (a accessACL) canRead(st *unix.Stat_t, uid, gid int) bool {
-	mask, groupMatched, groupRead := uint16(7), false, false
+	return a.allows(st, uid, gid, aclPermRead)
+}
+
+// allows reports whether uid with the single group gid has every bit of
+// perm, following the POSIX ACL access check: owner, named user, owning or
+// named group, other; named entries and groups are limited by the mask.
+func (a accessACL) allows(st *unix.Stat_t, uid, gid int, perm uint16) bool {
+	mask, groupMatched, groupAllows := uint16(7), false, false
 	var user, other *aclEntry
 	for i := range a {
 		switch a[i].tag {
@@ -140,60 +146,202 @@ func (a accessACL) canRead(st *unix.Stat_t, uid, gid int) bool {
 		}
 	}
 	if st.Uid == uint32(uid) {
-		return a.ownerRead()
+		return a.ownerPerm()&perm == perm
 	}
 	if user != nil {
-		return user.perm&mask&aclPermRead != 0
+		return user.perm&mask&perm == perm
 	}
 	for _, entry := range a {
 		owningGroup := entry.tag == aclGroupObj && st.Gid == uint32(gid)
 		if owningGroup || (entry.tag == aclGroup && entry.id == uint32(gid)) {
 			groupMatched = true
-			groupRead = groupRead || entry.perm&mask&aclPermRead != 0
+			groupAllows = groupAllows || entry.perm&mask&perm == perm
 		}
 	}
 	if groupMatched {
-		return groupRead
+		return groupAllows
 	}
-	return other != nil && other.perm&aclPermRead != 0
+	return other != nil && other.perm&perm == perm
 }
 
-func (a accessACL) ownerRead() bool {
+// groupClass is the permission the group bits of the visible mode show:
+// the mask when there is one, otherwise the owning group entry.
+func (a accessACL) groupClass() uint16 {
+	group := uint16(0)
 	for _, entry := range a {
-		if entry.tag == aclUserObj {
-			return entry.perm&aclPermRead != 0
+		switch entry.tag {
+		case aclMask:
+			return entry.perm
+		case aclGroupObj:
+			group = entry.perm
 		}
 	}
-	return false
+	return group
 }
 
-// grantRead gives the principal read access (and search for directories
-// and executable files, like setfacl's rX) to the object of fd. The ACL of
-// a hard-linked file is never changed: it would also apply to the file's
-// other names, which may lie outside the root. Such a file is accepted
-// unchanged when the principal can already read it.
-func grantRead(fd int, st *unix.Stat_t, principal principalEntry) error {
+func (a accessACL) ownerPerm() uint16 {
+	for _, entry := range a {
+		if entry.tag == aclUserObj {
+			return entry.perm
+		}
+	}
+	return 0
+}
+
+// grantOutcome is what grantRead did (or, in a dry run, would do).
+type grantOutcome int
+
+const (
+	// grantUnchanged: the ACL already grants the access, or the principal
+	// can already read the object; nothing is written.
+	grantUnchanged grantOutcome = iota
+	// grantChanged: the ACL was (or would be) written; the visible mode
+	// stays the same.
+	grantChanged
+	// grantSkipped: the grant would change the visible mode and widen was
+	// not allowed; nothing is written.
+	grantSkipped
+	// grantWidened: like grantChanged, but the visible mode changed (only
+	// with widen).
+	grantWidened
+)
+
+// grantRead gives the principal read access to the object of fd: read for
+// regular files (also executable ones), read and search for directories. A grant
+// that would change the visible mode (the group bits show the mask) is
+// skipped unless widen allows it; an object the principal can already
+// access then stays unchanged. A dry run decides the same but never
+// writes. The ACL of a hard-linked file is never changed: it would also
+// apply to the file's other names, which may lie outside the root. Such a
+// file is accepted unchanged when the principal can already read it.
+func grantRead(fd int, st *unix.Stat_t, principal principalEntry, widen, dryRun bool) (grantOutcome, error) {
 	kind := st.Mode & unix.S_IFMT
 	acl, err := readACL(fd, st.Mode)
 	if err != nil {
-		return fmt.Errorf("read ACL: %w", err)
+		return grantUnchanged, fmt.Errorf("read ACL: %w", err)
 	}
 	if kind == unix.S_IFREG && st.Nlink != 1 {
 		if acl.canRead(st, principal.UID, principal.GID) {
-			return nil
+			return grantUnchanged, nil
 		}
-		return errors.New("refusing to change the ACL of a hard-linked file the principal cannot read")
+		return grantUnchanged, errors.New("refusing to change the ACL of a hard-linked file the principal cannot read")
 	}
+	// a backup only reads files; directories also need search
 	perm := uint16(aclPermRead)
-	if kind == unix.S_IFDIR || st.Mode&0o111 != 0 {
+	if kind == unix.S_IFDIR {
 		perm |= aclPermExec
 	}
-	acl, changed := acl.grantUser(uint32(principal.UID), perm)
+	// grantUser changes entries in place; acl must stay the current state
+	granted, changed := append(accessACL(nil), acl...).grantUser(uint32(principal.UID), perm)
 	if !changed {
-		return nil
+		return grantUnchanged, nil
 	}
-	if err := unix.Fsetxattr(fd, aclXattr, acl.encode(), 0); err != nil {
-		return fmt.Errorf("write ACL: %w", err)
+	outcome := grantChanged
+	if uint32(granted.groupClass())<<3 != st.Mode&0o070 {
+		if !widen {
+			if acl.allows(st, principal.UID, principal.GID, perm) {
+				return grantUnchanged, nil
+			}
+			return grantSkipped, nil
+		}
+		outcome = grantWidened
+	}
+	if dryRun {
+		return outcome, nil
+	}
+	if err := unix.Fsetxattr(fd, aclXattr, granted.encode(), 0); err != nil {
+		return grantUnchanged, fmt.Errorf("write ACL: %w", err)
+	}
+	return outcome, nil
+}
+
+// revokeUser removes the named user entry of uid from a copy of the ACL.
+// When other named entries remain, the mask becomes the union of the group
+// class (the owning group and every named entry), like `setfacl -x`;
+// otherwise the result is the minimal ACL without a mask, whose group
+// class is the owning group entry.
+func (a accessACL) revokeUser(uid uint32) (result accessACL, removed bool, remainingNamed int) {
+	var union uint16
+	for _, entry := range a {
+		switch {
+		case entry.tag == aclUser && entry.id == uid:
+			removed = true
+		case entry.tag == aclMask:
+			// recomputed below
+		default:
+			if entry.tag == aclUser || entry.tag == aclGroup {
+				remainingNamed++
+			}
+			if entry.tag == aclUser || entry.tag == aclGroup || entry.tag == aclGroupObj {
+				union |= entry.perm
+			}
+			result = append(result, entry)
+		}
+	}
+	if !removed {
+		return append(accessACL(nil), a...), false, remainingNamed
+	}
+	if remainingNamed == 0 {
+		return result, true, 0
+	}
+	return append(result, aclEntry{tag: aclMask, perm: union, id: aclUndefined}), true, remainingNamed
+}
+
+// revokeOutcome is what revokeRead did (or, in a dry run, would do).
+type revokeOutcome struct {
+	// changed: the principal's entry was (or would be) removed.
+	changed bool
+	// modeChanged: the group bits of the visible mode changed with it.
+	modeChanged bool
+	// foreignKept: other named entries stay, the ACL is rewritten.
+	foreignKept bool
+	// skipped: a hard-linked file carries the entry and stays unchanged.
+	skipped bool
+}
+
+// revokeRead removes the principal's named entry from the access ACL of
+// fd. Without other named entries the access ACL is removed and the group
+// bits fall back to the owning group entry; otherwise the mask is
+// recomputed. Default ACLs stay untouched. The ACL of a hard-linked file is
+// never changed: it would also apply to the file's other names, which may
+// lie outside the root. A dry run decides the same but never writes.
+func revokeRead(fd int, st *unix.Stat_t, uid uint32, dryRun bool) (revokeOutcome, error) {
+	acl, err := readACL(fd, st.Mode)
+	if err != nil {
+		return revokeOutcome{}, fmt.Errorf("read ACL: %w", err)
+	}
+	revoked, removed, remaining := acl.revokeUser(uid)
+	if !removed {
+		return revokeOutcome{}, nil
+	}
+	if st.Mode&unix.S_IFMT == unix.S_IFREG && st.Nlink != 1 {
+		return revokeOutcome{skipped: true}, nil
+	}
+	group := uint32(revoked.groupClass()) << 3
+	outcome := revokeOutcome{changed: true, modeChanged: group != st.Mode&0o070, foreignKept: remaining > 0}
+	if dryRun {
+		return outcome, nil
+	}
+	if remaining > 0 {
+		if err := unix.Fsetxattr(fd, aclXattr, revoked.encode(), 0); err != nil {
+			return revokeOutcome{}, fmt.Errorf("write ACL: %w", err)
+		}
+		return outcome, nil
+	}
+	return outcome, removeACL(fd, st.Mode, group)
+}
+
+// removeACL removes the access ACL of fd and shows group as the group bits.
+// Removing the xattr keeps the mode (the group bits still show the old
+// mask), so the mode is set first: with the ACL still present that only
+// narrows the mask to the owning group, and a failure in between never
+// widens access.
+func removeACL(fd int, mode, group uint32) error {
+	if err := unix.Fchmod(fd, mode&0o7707|group); err != nil {
+		return fmt.Errorf("restore mode: %w", err)
+	}
+	if err := unix.Fremovexattr(fd, aclXattr); err != nil {
+		return fmt.Errorf("remove ACL: %w", err)
 	}
 	return nil
 }

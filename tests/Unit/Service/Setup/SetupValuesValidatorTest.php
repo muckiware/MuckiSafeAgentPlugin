@@ -12,6 +12,7 @@ namespace MuckiSafeAgentPlugin\tests\Unit\Service\Setup;
 
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -100,7 +101,59 @@ final class SetupValuesValidatorTest extends TestCase
             'failOnError' => true,
             'defaultTimeoutSeconds' => 600,
             'maxTimeoutSeconds' => 1800,
+            'widenMode' => ['data' => false, 'config' => false],
         ], $input->options);
+        self::assertSame(ReadMode::Acl, $input->readMode);
+    }
+
+    public function testWidenModeMissingKeysAreFalse(): void
+    {
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), self::OPTIONS + ['widenMode' => ['config' => true]]);
+
+        self::assertSame(['data' => false, 'config' => true], $input->options['widenMode']);
+    }
+
+    public function testUnknownWidenModeKeyIsRejected(): void
+    {
+        $this->expectFields('nextcloud', self::nextcloud(), self::OPTIONS + ['widenMode' => ['nope' => true, 'data' => true]], ['options.widenMode.nope']);
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function invalidWidenMode(): iterable
+    {
+        yield 'not a map' => [true, 'options.widenMode'];
+        yield 'string flag' => [['data' => 'yes'], 'options.widenMode.data'];
+        yield 'int flag' => [['config' => 1], 'options.widenMode.config'];
+    }
+
+    #[DataProvider('invalidWidenMode')]
+    public function testRejectsInvalidWidenMode(mixed $widenMode, string $field): void
+    {
+        $this->expectFields('nextcloud', self::nextcloud(), self::OPTIONS + ['widenMode' => $widenMode], [$field]);
+    }
+
+    public function testCapabilityModeStoresWidenModeAndKeepsTheMode(): void
+    {
+        $input = (new SetupValuesValidator())->validate(
+            self::blueprint('nextcloud'),
+            self::nextcloud(),
+            self::OPTIONS + ['widenMode' => ['data' => true]],
+            ReadMode::Capability
+        );
+
+        self::assertSame(ReadMode::Capability, $input->readMode);
+        self::assertSame(['data' => true, 'config' => false], $input->options['widenMode']);
+    }
+
+    public function testWidenModeCoversAddedFolders(): void
+    {
+        $original = self::blueprint('database-folders');
+        $values = self::databaseFolders();
+        $values['folders']['media'] = ['path' => '/srv/media', 'label' => 'Medien'];
+
+        $input = (new SetupValuesValidator())->validate($original, $values, self::OPTIONS + ['widenMode' => ['media' => true]]);
+
+        self::assertSame(['data' => false, 'media' => true], $input->options['widenMode']);
     }
 
     public function testMissingKeepAndMaximumsGetDefaults(): void

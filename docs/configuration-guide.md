@@ -524,6 +524,30 @@ checks:
 It finds the file through the manifest (by job id), not by name pattern, so
 an old dump can never satisfy it.
 
+**Reading with a capability** (`readCapability`, optional, both kinds of
+check): when MuckiSafe reads with the capability `CAP_DAC_READ_SEARCH`
+instead of ACLs (read mode `capability`), the check must prove exactly that
+access:
+
+```yaml
+checks:
+  nextcloud-data-readable:
+    pathAlias: nextcloud-data
+    readableBy: muckisafe-backup
+    readCapability: dacReadSearch  # the only allowed value
+    recursive: true
+```
+
+The agent then checks as the principal **plus** `CAP_DAC_READ_SEARCH` and no
+other capability: every file is readable and every directory listable and
+searchable, regardless of owner, mode and ACLs. Only the checking thread
+holds the capability, and the agent discards that thread afterwards. Without
+the key the check uses the principal's plain permissions, so a private tree
+(`0700`/`0600`, owned by root) fails with `permission denied`. Any other
+value is a policy error. If the agent itself does not hold
+`CAP_DAC_READ_SEARCH` (systemd `CapabilityBoundingSet`), the check fails
+instead of checking without it.
+
 ### 3.7 `services`: systemd units
 
 Only for services that run natively under systemd (not in Docker).

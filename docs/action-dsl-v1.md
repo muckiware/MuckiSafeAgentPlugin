@@ -48,6 +48,34 @@ In particular:
 - `docker.container.exec` resolves both container and complete argv locally.
   Its required V1 `arguments` object is empty; typed arguments require a later
   schema revision.
+- `filesystem.acl.read` takes a path and a principal alias, an optional
+  `relativePath` and the optional booleans `widenMode` and `dryRun` (agent
+  0.9.0). It adds a named entry for the principal: read for regular files
+  (also executable ones), read and search for directories. It never changes
+  the visible mode of an object (the group bits, which show the ACL mask):
+  when the entry fits the existing group bits it is added; otherwise the
+  object is left alone if the principal can already read it (directories:
+  read and search), and skipped if not, a skipped directory with its whole
+  subtree. `widenMode: true` allows widening the mask as up to 0.8.x
+  instead. `dryRun: true` decides the same but writes nothing. The step reports visited, changed (or, in a dry run,
+  would-change), skipped and, with `widenMode`, mode-changed counts plus
+  the first 50 skipped paths relative to the alias root (a trailing `/`
+  marks a skipped subtree), also when it fails.
+- `filesystem.acl.revoke` (agent 0.9.0) takes the same fields as
+  `filesystem.acl.read` except `widenMode`: a path and a principal alias, an
+  optional `relativePath` and the optional boolean `dryRun`. It takes back
+  the principal's read grants with the same walker and limits, but never
+  skips a subtree: it removes the named entry `user:<principal-uid>` from
+  every directory and regular file. Without other named entries the access
+  ACL is removed and the visible group bits fall back to the owning group
+  (e.g. a private key is `0600` again); otherwise the mask is recomputed as
+  the union of the owning group and the named entries, like `setfacl -x`.
+  Symlinks, special files, hard-linked files and default ACLs stay
+  unchanged. `dryRun: true` decides the same but writes nothing. The step
+  reports visited, changed (or would-change), mode-changed, foreign-kept
+  (other named entries kept) and skipped (hard-linked files that keep the
+  entry) counts plus the first 50 paths whose visible mode changed, also
+  when it fails. An entry set by hand for the same uid is removed as well.
 - `docker.container.control` takes a container alias and the closed
   `start`/`stop`/`restart` operation. Timeouts and the health condition come
   only from the alias' policy `control` block, whose absence forbids the step.
@@ -55,7 +83,8 @@ In particular:
 ## Additive primitives
 
 V1 started with seven primitives; `docker.container.control` (agent 0.7.0)
-is the first addition. The envelope stays `version: 1`: an additive primitive
+is the first addition, `filesystem.acl.revoke` (agent 0.9.0) the second.
+The envelope stays `version: 1`: an additive primitive
 cannot change the meaning of an existing action, and an agent that does not
 know it never receives it. The agent reports its primitives as heartbeat
 capabilities, the server derives `requiredCapabilities` from the steps, and a

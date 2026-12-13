@@ -19,6 +19,7 @@ use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyRules;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyYamlRenderer;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupInput;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
@@ -217,6 +218,45 @@ final class PolicyBuilderTest extends TestCase
             'readableBy' => 'vault-reader',
             'match' => ['directory' => 'bwdata/mssql/backups', 'suffix' => '.BAK', 'createdByCurrentRun' => true, 'minimumSize' => 1],
         ], $policy['checks']['vault-backup-output']);
+    }
+
+    public function testCapabilityModeHasNoAclReadAndCapabilityChecks(): void
+    {
+        $nextcloud = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloudInput()->values, [], ReadMode::Capability);
+        $bitwarden = (new SetupValuesValidator())->validate(self::blueprint('bitwarden'), self::bitwardenValues(), [], ReadMode::Capability);
+
+        $checks = (new PolicyBuilder())->build('nextcloud', $nextcloud)['checks']
+            + (new PolicyBuilder())->build('vault', $bitwarden)['checks'];
+
+        self::assertSame(
+            ['nextcloud-data-readable', 'nextcloud-config-readable', 'nextcloud-db-dump-readable', 'vault-install-readable', 'vault-backup-output'],
+            array_keys($checks)
+        );
+        foreach ($checks as $alias => $check) {
+            self::assertSame(PolicyRules::READ_CAPABILITY_DAC_READ_SEARCH, $check['readCapability'] ?? null, $alias);
+        }
+        self::assertSame('dacReadSearch', PolicyRules::READ_CAPABILITY_DAC_READ_SEARCH);
+    }
+
+    public function testAclModeChecksHaveNoReadCapability(): void
+    {
+        foreach (self::allTemplatePolicies() as $policy) {
+            foreach ($policy['checks'] as $check) {
+                self::assertArrayNotHasKey('readCapability', $check);
+            }
+        }
+    }
+
+    public function testReadModeChangesOnlyTheChecks(): void
+    {
+        $acl = (new PolicyBuilder())->build('nextcloud', self::nextcloudInput());
+        $capability = (new PolicyBuilder())->build(
+            'nextcloud',
+            (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloudInput()->values, self::nextcloudInput()->options, ReadMode::Capability)
+        );
+
+        unset($acl['checks'], $capability['checks']);
+        self::assertSame($acl, $capability);
     }
 
     public function testRenderedYamlParsesBackToPolicy(): void

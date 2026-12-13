@@ -11,6 +11,8 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Integration\Service\Hook;
 
+require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796600000AddCapabilityReadAccess.php';
+
 use Doctrine\DBAL\Connection;
 use MuckiFacilityPlugin\Events\AfterBackupCreatedEvent;
 use MuckiFacilityPlugin\Events\BackupFinishedEvent;
@@ -18,6 +20,7 @@ use MuckiFacilityPlugin\Events\BeforeBackupCreatedEvent;
 use MuckiFacilityPlugin\Subscriber\BackupCommandSubscriber;
 use MuckiSafeAgentPlugin\Api\JobCompleteRequest;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
+use MuckiSafeAgentPlugin\Migration\Migration1796600000AddCapabilityReadAccess;
 use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
 use MuckiSafeAgentPlugin\Service\Action\ActionDefinitionDecoder;
 use MuckiSafeAgentPlugin\Service\Action\ActionValidator;
@@ -79,6 +82,7 @@ final class BackupLifecycleTest extends TestCase
         $this->connection = $connection;
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($connection);
+        (new Migration1796600000AddCapabilityReadAccess())->update($connection);
         (new Migration1795478400CreateRollbackState())->update($connection);
         $now = new \DateTimeImmutable((string) $connection->fetchOne('SELECT UTC_TIMESTAMP()'), new \DateTimeZone('UTC'));
         $this->now = $now->modify('+1 second');

@@ -1,0 +1,32 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "file.write-pipeline",
+            "sourceCommandAlias": "nccap-db-dump",
+            "destinationAlias": "nccap-db-dumps",
+            "transforms": [
+                "gzip"
+            ],
+            "nameFromRunId": true
+        },
+        {
+            "primitive": "file.retention",
+            "pathAlias": "nccap-dumps",
+            "manifestAlias": "nccap-db-dumps",
+            "keep": 14
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "nccap-data-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "nccap-config-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "nccap-db-dump-readable"
+        }
+    ]
+}

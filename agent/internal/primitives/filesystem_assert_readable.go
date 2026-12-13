@@ -43,7 +43,7 @@ func (a *assertReadable) Run(_ context.Context, step executor.StepContext) error
 		return pathFailure(codeVerification, "check "+alias, err)
 	}
 	defer unix.Close(rootfd)
-	err = asPrincipal(principal, func() error { return verifyPath(rootfd, path, check, step.Started) })
+	err = asPrincipal(principal, check.readSearch(), func() error { return verifyPath(rootfd, path, check, step.Started) })
 	if err != nil {
 		return pathFailure(codeVerification, "check "+alias, err)
 	}
@@ -204,7 +204,7 @@ func (a *assertReadable) currentOutput(step executor.StepContext, alias string, 
 		return pathFailure(codeVerification, "check "+alias, err)
 	}
 	defer unix.Close(rootfd)
-	err = asPrincipal(principal, func() error { return verifyOutput(rootfd, destination, *output, check.MinimumSize) })
+	err = asPrincipal(principal, check.readSearch(), func() error { return verifyOutput(rootfd, destination, *output, check.MinimumSize) })
 	if err != nil {
 		return pathFailure(codeVerification, "check "+alias, err)
 	}

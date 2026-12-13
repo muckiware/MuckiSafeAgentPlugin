@@ -50,6 +50,9 @@ final class AgentJobEntity extends Entity
     protected ?string $stdoutTail = null;
     protected ?string $stderrTail = null;
 
+    /** @var array<mixed>|null */
+    protected ?array $stepReports = null;
+
     public function getBackupRunId(): ?string
     {
         return $this->backupRunId;
@@ -364,5 +367,17 @@ final class AgentJobEntity extends Entity
         unset($data['actionHash'], $data['completionFingerprint'], $data['stdoutTail'], $data['stderrTail']);
 
         return $data;
+    }
+
+    /** @return array<mixed>|null */
+    public function getStepReports(): ?array
+    {
+        return $this->stepReports;
+    }
+
+    /** @param array<mixed>|null $stepReports */
+    public function setStepReports(?array $stepReports): void
+    {
+        $this->stepReports = $stepReports;
     }
 }

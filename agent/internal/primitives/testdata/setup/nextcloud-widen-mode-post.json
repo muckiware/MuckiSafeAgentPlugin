@@ -1,0 +1,12 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "service.wait-http",
+            "endpointAlias": "ncwiden-health",
+            "expectedStatuses": [
+                200
+            ]
+        }
+    ]
+}

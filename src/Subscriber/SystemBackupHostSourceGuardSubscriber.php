@@ -15,6 +15,7 @@ namespace MuckiSafeAgentPlugin\Subscriber;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupDefinition;
+use MuckiSafeAgentPlugin\Service\Setup\SetupWriteContext;
 use MuckiSafeAgentPlugin\Service\SystemBackup\HostPath;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupWriteContext;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\UpdateCommand;
@@ -27,9 +28,10 @@ use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Every MuckiSafe container can read the whole host under /host. Only the
- * system backups managed by this plugin may therefore give a Facility
- * repository backup paths that reach /host: inserts need the provisioning
- * marker, updates the marker or a link in muwa_agent_system_backup.
+ * system backups managed by this plugin and the setups in read mode
+ * `capability` (SetupSourceWriter, SetupWriteContext marker) may therefore
+ * give a Facility repository backup paths that reach /host: inserts need a
+ * marker, updates a marker or a link in muwa_agent_system_backup.
  * Repository, restore and dump paths must never reach /host, for every
  * repository and in every context (marker included). Applies in every scope.
  */
@@ -63,7 +65,8 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
     public function onPreWriteValidation(PreWriteValidationEvent $event): void
     {
         $commands = $event->getCommandsForEntity(self::REPOSITORY_ENTITY);
-        $hostSourceDenied = $this->hostSourceDenied($commands, SystemBackupWriteContext::isMarked($event->getContext()));
+        $context = $event->getContext();
+        $hostSourceDenied = $this->hostSourceDenied($commands, SystemBackupWriteContext::isMarked($context) || SetupWriteContext::isMarked($context));
 
         foreach ($commands as $index => $command) {
             $violations = new ConstraintViolationList();

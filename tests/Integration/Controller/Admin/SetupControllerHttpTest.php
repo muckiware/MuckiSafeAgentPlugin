@@ -12,7 +12,11 @@
 namespace MuckiSafeAgentPlugin\tests\Integration\Controller\Admin;
 
 use Doctrine\DBAL\Connection;
+use MuckiSafeAgentPlugin\Controller\Admin\SetupController;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver;
+use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
+use MuckiSafeAgentPlugin\tests\Support\HostEnvironmentFiles;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Test\TestCaseBase\AdminApiTestBehaviour;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelLifecycleManager;
@@ -37,6 +41,8 @@ final class SetupControllerHttpTest extends TestCase
     private const FORBIDDEN = [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN];
 
     private Connection $connection;
+    private ?HostEnvironmentFiles $environment = null;
+    private ?SetupController $originalController = null;
 
     protected function setUp(): void
     {
@@ -50,6 +56,10 @@ final class SetupControllerHttpTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->originalController !== null) {
+            self::replaceService(SetupController::class, $this->originalController);
+        }
+        $this->environment?->remove();
         SetupTables::drop($this->connection);
         $this->dropAgentSchema();
     }
@@ -304,6 +314,69 @@ final class SetupControllerHttpTest extends TestCase
 
         $viewer->request('GET', self::BASE . '/template/' . Uuid::randomHex() . '/export');
         self::assertSame('template_not_found', $this->json($viewer, Response::HTTP_NOT_FOUND)['error']);
+    }
+
+    public function testCapabilityHooksRequireSystemBackupPrivilege(): void
+    {
+        $this->serveCapableEnvironment();
+        $payload = ['hooks' => ['facilityRepositoryId' => Uuid::randomHex(), 'agentHostId' => Uuid::randomHex()]] + $this->draftPayload();
+        $payload['values']['sameHost'] = true;
+
+        $editor = $this->browserWithPermissions(['muwa_agent.editor']);
+        $editor->jsonRequest('POST', self::BASE, $payload);
+        self::assertSame(['error' => 'missing_privilege', 'fields' => ['hooks']], $this->json($editor, Response::HTTP_FORBIDDEN));
+        self::assertSame(0, $this->setupCount());
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_action`'));
+
+        $editor->jsonRequest('POST', self::BASE, ['hooks' => null] + $payload);
+        self::assertSame('capability', $this->connection->fetchOne('SELECT `read_mode` FROM `muwa_agent_setup`'));
+        $this->connection->executeStatement('DELETE FROM `muwa_agent_setup`');
+
+        $privileged = $this->browserWithPermissions(['muwa_agent.editor', 'muwa_agent.system_backup']);
+        $privileged->jsonRequest('POST', self::BASE, $payload);
+        $status = $privileged->getResponse()->getStatusCode();
+        self::assertNotSame(Response::HTTP_FORBIDDEN, $status, (string) $privileged->getResponse()->getContent());
+        self::assertNotSame('missing_privilege', json_decode((string) $privileged->getResponse()->getContent(), true)['error'] ?? null);
+    }
+
+    /**
+     * Serves the setup routes with a configurator whose container environment
+     * meets every capability condition (HostEnvironment constructor seam); the
+     * real controller instance is restored in tearDown.
+     */
+    private function serveCapableEnvironment(): void
+    {
+        $this->environment = HostEnvironmentFiles::capable();
+        $controller = self::getKernel()->getContainer()->get(SetupController::class);
+        self::assertInstanceOf(SetupController::class, $controller);
+        $read = static fn (object $object, string $name): mixed => (new \ReflectionProperty($object, $name))->getValue($object);
+        $base = $read($controller, 'configurator');
+        $configurator = new SetupConfigurator(
+            $this->connection,
+            $read($base, 'compiler'),
+            $read($base, 'actions'),
+            $read($base, 'hooks'),
+            $read($base, 'builder'),
+            new ReadModeResolver($this->environment->environment()),
+            $read($base, 'sources')
+        );
+        $this->originalController = $controller;
+        self::replaceService(SetupController::class, new SetupController(
+            $read($controller, 'logger'),
+            $configurator,
+            $read($controller, 'policyExporter'),
+            $read($controller, 'blueprintValidator'),
+            $read($controller, 'actionBuilder')
+        ));
+    }
+
+    /** An initialized service cannot be replaced through Container::set(); the test swaps the instance directly. */
+    private static function replaceService(string $id, object $service): void
+    {
+        $container = self::getKernel()->getContainer();
+        (function () use ($id, $service): void {
+            $this->services[$id] = $service;
+        })->call($container);
     }
 
     /** @return array<mixed> */

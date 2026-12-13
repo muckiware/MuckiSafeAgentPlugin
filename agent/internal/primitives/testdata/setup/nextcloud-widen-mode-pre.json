@@ -1,0 +1,43 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "file.write-pipeline",
+            "sourceCommandAlias": "ncwiden-db-dump",
+            "destinationAlias": "ncwiden-db-dumps",
+            "transforms": [
+                "gzip"
+            ],
+            "nameFromRunId": true
+        },
+        {
+            "primitive": "file.retention",
+            "pathAlias": "ncwiden-dumps",
+            "manifestAlias": "ncwiden-db-dumps",
+            "keep": 14
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "ncwiden-data",
+            "principalAlias": "ncwiden-reader"
+        },
+        {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "ncwiden-config",
+            "principalAlias": "ncwiden-reader",
+            "widenMode": true
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "ncwiden-data-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "ncwiden-config-readable"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "ncwiden-db-dump-readable"
+        }
+    ]
+}

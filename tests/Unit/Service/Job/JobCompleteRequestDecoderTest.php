@@ -31,7 +31,7 @@ final class JobCompleteRequestDecoderTest extends TestCase
     public function testFrozenValidFixtureVectorsDecodeIntoTheRequestDto(): void
     {
         $vectors = self::fixtureCases(true);
-        self::assertCount(4, $vectors);
+        self::assertCount(5, $vectors);
         foreach ($vectors as $vector) {
             $request = $this->decoder()->decode(self::body($vector));
             $document = $vector['document'];
@@ -45,7 +45,26 @@ final class JobCompleteRequestDecoderTest extends TestCase
             self::assertSame($document['stderrTail'] ?? null, $request->stderrTail);
             self::assertSame($document['stdoutEncoding'] ?? null, $request->stdoutEncoding);
             self::assertSame($document['stderrEncoding'] ?? null, $request->stderrEncoding);
+            self::assertSame($document['stepReports'] ?? [], $request->stepReports);
         }
+    }
+
+    public function testStepReportsAreCarriedThroughAndLimitedTo64(): void
+    {
+        $base = ['claimToken' => str_repeat('A', 43), 'leaseVersion' => 1, 'outcome' => 'succeeded', 'resultCode' => 'ok', 'summary' => 'x'];
+        $report = [
+            'step' => 1, 'primitive' => 'filesystem.acl.read', 'dryRun' => false, 'visited' => 10, 'changed' => 4,
+            'skipped' => 3, 'modeChanged' => 1, 'foreignKept' => 0, 'paths' => ['/var/www/a'],
+        ];
+
+        $request = $this->decoder()->decode(json_encode($base + ['stepReports' => [$report]], JSON_THROW_ON_ERROR));
+        self::assertSame([$report], $request->stepReports);
+
+        $request = $this->decoder()->decode(json_encode($base + ['stepReports' => array_fill(0, 64, $report)], JSON_THROW_ON_ERROR));
+        self::assertCount(64, $request->stepReports);
+
+        $this->assertPayloadInvalid(json_encode($base + ['stepReports' => array_fill(0, 65, $report)], JSON_THROW_ON_ERROR));
+        $this->assertPayloadInvalid(json_encode($base + ['stepReports' => [$report + ['extra' => 1]]], JSON_THROW_ON_ERROR));
     }
 
     #[DataProvider('frozenInvalidVectors')]

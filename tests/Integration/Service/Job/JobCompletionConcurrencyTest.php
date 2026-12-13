@@ -11,6 +11,8 @@
  */
 namespace MuckiSafeAgentPlugin\tests\Integration\Service\Job;
 
+require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796600000AddCapabilityReadAccess.php';
+
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use MuckiSafeAgentPlugin\Api\JobCompleteRequest;
@@ -20,6 +22,7 @@ use MuckiSafeAgentPlugin\Service\Job\JobCompletion;
 use MuckiSafeAgentPlugin\Service\Job\JobTransitionGuard;
 use MuckiSafeAgentPlugin\Service\Job\OutputTailNormalizer;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
+use MuckiSafeAgentPlugin\Migration\Migration1796600000AddCapabilityReadAccess;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
@@ -51,6 +54,7 @@ final class JobCompletionConcurrencyTest extends TestCase
         $this->connection = $connection;
         $this->dropSchema();
         (new Migration1795132800CreateAgentSchema())->update($connection);
+        (new Migration1796600000AddCapabilityReadAccess())->update($connection);
         $this->now = new \DateTimeImmutable('2030-01-02 03:04:05.000', new \DateTimeZone('UTC'));
         $this->hostId = $this->insertHost();
         $this->jobId = $this->insertRunningJob();

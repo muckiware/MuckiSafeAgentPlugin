@@ -22,7 +22,9 @@ use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
  *   healthUrl?, allowedIpRanges? (list<string>), folders (map key => {path}),
  *   principalUid, principalGid, sameHost.
  * options: keep, maximumKeep, maximumBytes, maxEntries (map folderKey => int),
- *   failOnError, defaultTimeoutSeconds, maxTimeoutSeconds.
+ *   failOnError, defaultTimeoutSeconds, maxTimeoutSeconds,
+ *   widenMode (map folderKey => bool, only effective in ReadMode::Acl).
+ * readMode: how the agent gets read access (decided by SetupConfigurator).
  */
 final class SetupInput
 {
@@ -33,7 +35,8 @@ final class SetupInput
     public function __construct(
         public readonly Blueprint $blueprint,
         public readonly array $values,
-        public readonly array $options
+        public readonly array $options,
+        public readonly ReadMode $readMode = ReadMode::Acl
     ) {
     }
 }

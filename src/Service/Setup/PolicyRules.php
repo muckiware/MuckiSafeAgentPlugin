@@ -16,8 +16,9 @@ use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Folder;
 /**
  * PHP mirror of the agent's policy rules. The Go agent is the authority:
  * agent/internal/primitives/sections.go (aliases, units, containers, argv,
- * paths, endpoints, principals) and agent/internal/executor/process_unix.go
- * (forbidden programs). Keep both in sync.
+ * paths, endpoints, principals, check readCapability) and
+ * agent/internal/executor/process_unix.go (forbidden programs). Keep both in
+ * sync.
  */
 final class PolicyRules
 {
@@ -34,6 +35,12 @@ final class PolicyRules
      * `db-dump` = dumpCheck()).
      */
     public const RESERVED_FOLDER_KEYS = ['reader', 'db', 'app', 'db-dump', 'db-dumps', 'dumps', 'backup', 'health'];
+    /**
+     * Only allowed value of a check's `readCapability` (sections.go
+     * readCapabilityDacReadSearch): assert-readable checks as the principal
+     * holding CAP_DAC_READ_SEARCH (ReadMode::Capability).
+     */
+    public const READ_CAPABILITY_DAC_READ_SEARCH = 'dacReadSearch';
 
     private const ALIAS_PATTERN = '/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/D';
     private const UNIT_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9:_.@-]{0,246}\.service$/D';

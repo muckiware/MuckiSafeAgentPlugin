@@ -41,7 +41,8 @@ trait SetupApiResponses
         SetupException::SHORT_NAME_TAKEN => Response::HTTP_CONFLICT,
         SetupException::HOOK_CONFLICT => Response::HTTP_CONFLICT,
         SetupException::JOB_RUNNING => Response::HTTP_CONFLICT,
-        SetupException::PREPARE_NOT_AVAILABLE => Response::HTTP_UNPROCESSABLE_ENTITY,
+        SetupException::MAINTENANCE_NOT_AVAILABLE => Response::HTTP_UNPROCESSABLE_ENTITY,
+        SetupException::AGENT_OUTDATED => Response::HTTP_UNPROCESSABLE_ENTITY,
         SetupException::PREPARE_RUNNING => Response::HTTP_CONFLICT,
         SetupException::AGENT_BUSY => Response::HTTP_CONFLICT,
         SetupException::AGENT_UNAVAILABLE => Response::HTTP_UNPROCESSABLE_ENTITY,
@@ -50,6 +51,7 @@ trait SetupApiResponses
         SetupException::SETUP_NOT_FOUND => Response::HTTP_NOT_FOUND,
         SetupException::TEMPLATE_NOT_FOUND => Response::HTTP_NOT_FOUND,
         SetupException::TEMPLATE_READ_ONLY => Response::HTTP_FORBIDDEN,
+        SetupException::MISSING_PRIVILEGE => Response::HTTP_FORBIDDEN,
     ];
 
     private const HOOK_STATUS = [

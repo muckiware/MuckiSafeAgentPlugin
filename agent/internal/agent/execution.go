@@ -111,7 +111,7 @@ func (r *Runner) waitAfterStop(stopDeadline time.Time) time.Duration {
 
 // interpret keeps a result the executor finished on its own (including a
 // success that raced the stop) and otherwise reports timed_out with the stop
-// reason, preserving the executor's output tails.
+// reason, preserving the executor's output tails and step reports.
 func interpret(result api.CompletionResult, cause error) api.CompletionResult {
 	if cause == nil || result.Outcome == "succeeded" {
 		return result
@@ -124,6 +124,7 @@ func interpret(result api.CompletionResult, cause error) api.CompletionResult {
 		Outcome: "timed_out", ResultCode: code, Summary: "Execution stopped: " + cause.Error() + ".",
 		StdoutTail: result.StdoutTail, StdoutEncoding: result.StdoutEncoding,
 		StderrTail: result.StderrTail, StderrEncoding: result.StderrEncoding,
+		StepReports: result.StepReports,
 	}
 }
 

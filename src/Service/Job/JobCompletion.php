@@ -45,15 +45,7 @@ final class JobCompletion
         #[\SensitiveParameter] JobCompleteRequest $request
     ): JobCompleteResponse {
         $normalized = $this->outputNormalizer->normalize($request);
-        $fingerprint = hex2bin(CanonicalJson::hash((object) [
-            'outcome' => $normalized->outcome,
-            'resultCode' => $normalized->resultCode,
-            'summary' => $normalized->summary,
-            'stdoutEncoding' => $normalized->stdoutEncoding,
-            'stdoutTail' => $normalized->stdoutTail,
-            'stderrEncoding' => $normalized->stderrEncoding,
-            'stderrTail' => $normalized->stderrTail,
-        ]));
+        $fingerprint = hex2bin(CanonicalJson::hash($this->fingerprintDocument($normalized)));
         if ($fingerprint === false) {
             throw new \LogicException('The completion fingerprint could not be encoded.');
         }
@@ -85,7 +77,7 @@ final class JobCompletion
                 . '`completion_fingerprint` = :fingerprint, `completion_agent_id` = UNHEX(:agentId), '
                 . '`previous_claim_token_hash` = :tokenHash, `accepted_lease_version` = :acceptedVersion, '
                 . '`result_code` = :resultCode, `result_summary` = :resultSummary, '
-                . '`stdout_tail` = :stdoutTail, `stderr_tail` = :stderrTail, '
+                . '`stdout_tail` = :stdoutTail, `stderr_tail` = :stderrTail, `step_reports` = :stepReports, '
                 . '`claim_token_hash` = NULL, `lease_version` = `lease_version` + 1, `updated_at` = :finishedAt '
                 . 'WHERE `id` = :id AND `status` IN (:running, :cancelRequested) '
                 . 'AND `lease_version` = :acceptedVersion AND `claim_token_hash` = :tokenHash '
@@ -101,6 +93,9 @@ final class JobCompletion
                     'resultSummary' => $normalized->summary,
                     'stdoutTail' => $normalized->stdoutTail,
                     'stderrTail' => $normalized->stderrTail,
+                    'stepReports' => $normalized->stepReports === []
+                        ? null
+                        : json_encode($normalized->stepReports, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
                     'id' => $row['id'],
                     'running' => 'running',
                     'cancelRequested' => 'cancel_requested',
@@ -109,6 +104,7 @@ final class JobCompletion
             if ($affected !== 1) {
                 throw new ClaimConflict('The completion lost its fence during the transition.');
             }
+            $this->addReadGaps((string) $row['backup_run_id'], $normalized->stepReports);
             $this->connection->commit();
 
             return new JobCompleteResponse($terminalStatus);
@@ -118,6 +114,54 @@ final class JobCompletion
             }
             throw $exception;
         }
+    }
+
+    /**
+     * Step reports join the fingerprint only when present, so retries of agents
+     * that send none stay byte-identical to the fingerprint they were accepted with.
+     */
+    private function fingerprintDocument(NormalizedCompletion $normalized): \stdClass
+    {
+        $document = (object) [
+            'outcome' => $normalized->outcome,
+            'resultCode' => $normalized->resultCode,
+            'summary' => $normalized->summary,
+            'stdoutEncoding' => $normalized->stdoutEncoding,
+            'stdoutTail' => $normalized->stdoutTail,
+            'stderrEncoding' => $normalized->stderrEncoding,
+            'stderrTail' => $normalized->stderrTail,
+        ];
+        if ($normalized->stepReports !== []) {
+            $document->stepReports = array_map(
+                static fn (array $report): \stdClass => (object) $report,
+                $normalized->stepReports
+            );
+        }
+
+        return $document;
+    }
+
+    /**
+     * Accumulates the paths a real (non dry-run) read step skipped on the backup run.
+     *
+     * @param list<array<string, mixed>> $stepReports
+     */
+    private function addReadGaps(string $backupRunId, array $stepReports): void
+    {
+        $gaps = 0;
+        foreach ($stepReports as $report) {
+            if ($report['primitive'] === 'filesystem.acl.read' && $report['dryRun'] === false) {
+                $gaps += (int) $report['skipped'];
+            }
+        }
+        if ($gaps <= 0 || $backupRunId === '') {
+            return;
+        }
+        $this->connection->executeStatement(
+            'UPDATE `muwa_agent_backup_run` SET `read_gap_count` = COALESCE(`read_gap_count`, 0) + :gaps '
+            . 'WHERE `id` = :runId',
+            ['gaps' => $gaps, 'runId' => $backupRunId]
+        );
     }
 
     /**
@@ -169,7 +213,7 @@ final class JobCompletion
         $row = $this->connection->fetchAssociative(
             'SELECT j.`id`, j.`status`, j.`claim_token_hash`, j.`lease_version`, j.`lease_expires_at`, '
             . 'j.`phase_deadline`, j.`completion_fingerprint`, j.`completion_agent_id`, '
-            . 'j.`previous_claim_token_hash`, j.`accepted_lease_version` '
+            . 'j.`previous_claim_token_hash`, j.`accepted_lease_version`, j.`backup_run_id` '
             . 'FROM `muwa_agent_job` j '
             . 'INNER JOIN `muwa_agent_host` h ON h.`id` = j.`target_agent_id` '
             . 'WHERE j.`id` = UNHEX(:id) AND j.`target_agent_id` = UNHEX(:agentId) '

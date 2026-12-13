@@ -29,10 +29,22 @@ use Shopware\Core\Framework\Uuid\Uuid;
  * update (the draft templateId is ignored, the stored origin stays).
  * Hook target: `hooks` absent keeps the stored target, null removes the
  * hooks, an object sets or changes the target.
+ *
+ * Read mode (spec 5.1): a new setup gets the resolved mode; an existing setup
+ * keeps its stored mode, except `capability` falls back to `acl` when the
+ * conditions no longer hold (`readModeDowngraded`). `acl` never switches to
+ * `capability` on save (only an explicit conversion does).
+ *
+ * /host sources (spec 5.3): a `capability` setup with a hook target writes
+ * its folders and own dump path as `/host<path>` entries into the bound
+ * Facility repository (ids in `backup_path_ids`, SetupSourceWriter); that
+ * needs `muwa_agent.system_backup`. Retarget, removed hooks, a switch to
+ * `acl` and delete remove them from the previous repository.
  */
 final class SetupConfigurator
 {
     private const TABLE = 'muwa_agent_setup';
+    private const SOURCE_PRIVILEGE = 'muwa_agent.system_backup';
     private const JSON_FLAGS = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
 
     public function __construct(
@@ -40,12 +52,14 @@ final class SetupConfigurator
         private readonly SetupCompiler $compiler,
         private readonly SetupActionWriter $actions,
         private readonly SetupHookWriter $hooks,
-        private readonly ActionBuilder $builder
+        private readonly ActionBuilder $builder,
+        private readonly ReadModeResolver $readModes,
+        private readonly SetupSourceWriter $sources
     ) {
     }
 
     /**
-     * @return array{id: string, actionIds: array<string, string>, hookIds: array<string, string>, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool}
+     * @return array{id: string, actionIds: array<string, string>, hookIds: array<string, string>, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool, readMode: string, readModeDowngraded: bool}
      */
     public function save(SetupDraft $draft, Context $context): array
     {
@@ -56,44 +70,41 @@ final class SetupConfigurator
     {
         $this->connection->transactional(function () use ($id, $context): void {
             $stored = $this->load($id);
-            $guarded = $stored['actionIds'];
-            if ($stored['prepareActionId'] !== null) {
-                $guarded['prepare'] = $stored['prepareActionId'];
-            }
-            $this->actions->assertNoActiveJobs($guarded);
+            $maintenanceIds = array_filter($stored['maintenanceIds'], static fn (?string $actionId): bool => $actionId !== null);
+            $this->actions->assertNoActiveJobs($stored['actionIds'] + $maintenanceIds);
             foreach ($stored['hookIds'] as $phase => $hookId) {
                 $this->hooks->detach((string) $phase, $hookId, $stored['actionIds'], $context);
             }
-            foreach ($stored['actionIds'] as $actionId) {
-                $this->actions->deactivate($actionId);
+            if ($stored['target'] !== null) {
+                $this->sources->remove($stored['target']['facilityRepositoryId'], $stored['backupPathIds']);
             }
-            if ($stored['prepareActionId'] !== null) {
-                $this->actions->deactivate($stored['prepareActionId']);
+            foreach ([...array_values($stored['actionIds']), ...array_values($maintenanceIds)] as $actionId) {
+                $this->actions->deactivate($actionId);
             }
             $this->connection->delete(self::TABLE, ['id' => Uuid::fromHexToBytes($id)]);
         });
     }
 
     /**
-     * Prepare action of an existing setup (legacy setups have none yet):
+     * Maintenance action of an existing setup (legacy setups have none yet):
      * created or brought up to date from the stored definition. Null when the
-     * setup has no folder with read access.
+     * purpose has nothing to do for the setup (e.g. no folder with read
+     * access, gap check in mode `capability`).
      */
-    public function ensurePrepareAction(string $setupId): ?string
+    public function ensureMaintenanceAction(string $setupId, MaintenancePurpose $purpose = MaintenancePurpose::Prepare): ?string
     {
-        return $this->connection->transactional(function () use ($setupId): ?string {
+        return $this->connection->transactional(function () use ($setupId, $purpose): ?string {
             $stored = $this->load($setupId);
-            $input = $this->compiler->storedInput($stored['blueprint'], $stored['values'], $stored['options']);
-            $action = $this->builder->buildPrepare($stored['shortName'], $input);
-            $this->actions->assertPrepareEditable($stored['prepareActionId'], $action);
+            $input = $this->compiler->storedInput($stored['blueprint'], $stored['values'], $stored['options'], $stored['readMode']);
+            $actions = [$purpose->value => $this->builder->buildMaintenance($stored['shortName'], $input, $purpose)];
+            $this->actions->assertMaintenanceEditable($stored['maintenanceIds'], $actions);
             $setup = new SetupIdentity($stored['shortName'], $stored['name']);
-            $id = $this->actions->syncPrepare($setup, $input, $action, $stored['prepareActionId']);
-            if ($id !== $stored['prepareActionId']) {
-                $bytes = $id === null ? null : Uuid::fromHexToBytes($id);
-                $this->connection->update(self::TABLE, ['`prepare_action_id`' => $bytes], ['id' => Uuid::fromHexToBytes($setupId)]);
+            $ids = $this->actions->syncMaintenance($setup, $input, $actions, $stored['maintenanceIds']) + $stored['maintenanceIds'];
+            if (!array_key_exists($purpose->value, $stored['maintenanceIds']) || $ids[$purpose->value] !== $stored['maintenanceIds'][$purpose->value]) {
+                $this->connection->update(self::TABLE, self::quoted(self::maintenanceColumns($ids)), ['id' => Uuid::fromHexToBytes($setupId)]);
             }
 
-            return $id;
+            return $ids[$purpose->value];
         });
     }
 
@@ -107,7 +118,7 @@ final class SetupConfigurator
     {
         $stored = $draft->id === null ? null : $this->load($draft->id);
         $this->assertShortName($draft, $stored);
-        $compiled = $this->compileDraft($draft, $stored);
+        $compiled = $this->compileDraft($draft, $stored, $this->readMode($draft, $stored)['mode']);
 
         return ['preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']];
     }
@@ -118,49 +129,139 @@ final class SetupConfigurator
         return $shortName === $other || str_starts_with($shortName, $other . '-') || str_starts_with($other, $shortName . '-');
     }
 
-    /** @return array{id: string, actionIds: array<string, string>, hookIds: array<string, string>, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool} */
+    /** @return array{id: string, actionIds: array<string, string>, hookIds: array<string, string>, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool, readMode: string, readModeDowngraded: bool} */
     private function saveInTransaction(SetupDraft $draft, Context $context): array
     {
         $stored = $draft->id === null ? null : $this->load($draft->id);
         $this->assertShortName($draft, $stored);
-        $compiled = $this->compileDraft($draft, $stored);
+        $readMode = $this->readMode($draft, $stored);
+        $compiled = $this->compileDraft($draft, $stored, $readMode['mode']);
+        $plan = $this->checkBeforeWrite($draft, $stored, $compiled, $context);
+
+        $actionIds = $this->actions->sync($draft, $compiled['input'], $compiled['preview']['actions'], $stored['actionIds'] ?? []);
+        $setup = new SetupIdentity($draft->shortName, $draft->name);
+        $maintenanceIds = $this->actions->syncMaintenance($setup, $compiled['input'], $plan['maintenance'], $stored['maintenanceIds'] ?? []);
+        $hookIds = $this->detachRemoved($plan['removed'], $stored['hookIds'] ?? [], $context);
+        if ($plan['retarget']) {
+            $hookIds = $this->detachAll($hookIds, $stored['actionIds'] ?? [], $context);
+        }
+        if ($plan['target'] !== null) {
+            $hookIds = $this->hooks->attach($plan['target'], $actionIds, $compiled['input']->options, $context);
+        }
+        $backupPathIds = $this->syncSources($stored, $plan['target'], $compiled['input']);
+        $ids = ['actionIds' => $actionIds, 'hookIds' => $hookIds, 'target' => $plan['target'], 'maintenanceIds' => $maintenanceIds, 'backupPathIds' => $backupPathIds];
+        $id = $this->writeRow($draft, $stored, $compiled, $ids);
+
+        return ['id' => $id, 'actionIds' => $actionIds, 'hookIds' => $hookIds, 'preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']]
+            + ['readMode' => $readMode['mode']->value, 'readModeDowngraded' => $readMode['downgraded']];
+    }
+
+    /**
+     * All checks of a save that need the compiled draft, before the first write.
+     *
+     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, maintenanceIds: array<string, string|null>, target: array{facilityRepositoryId: string, agentHostId: string}|null}|null $stored
+     * @param array{input: SetupInput, preview: array{actions: array<string, PhaseAction>}} $compiled
+     * @return array{target: array{facilityRepositoryId: string, agentHostId: string}|null, removed: array<string, string>, retarget: bool, maintenance: array<string, PhaseAction|null>}
+     */
+    private function checkBeforeWrite(SetupDraft $draft, ?array $stored, array $compiled, Context $context): array
+    {
         $phaseActions = $compiled['preview']['actions'];
-        $removed = array_diff_key($stored['actionIds'] ?? [], $phaseActions);
         $target = $draft->hooksGiven ? $draft->hooks : ($stored['target'] ?? null);
+        $this->assertMayWriteSources($target, $compiled['input']->readMode, $context);
+        $removed = array_diff_key($stored['actionIds'] ?? [], $phaseActions);
         $retarget = $stored !== null && $stored['target'] !== $target;
         $this->assertNoActiveJobs($stored, $removed, $retarget);
-        $prepare = $this->builder->buildPrepare($draft->shortName, $compiled['input']);
-        $this->actions->assertPrepareEditable($stored['prepareActionId'] ?? null, $prepare);
+        $maintenance = $this->buildMaintenance($draft->shortName, $compiled['input']);
+        $this->actions->assertMaintenanceEditable($stored['maintenanceIds'] ?? [], $maintenance);
         if ($target !== null) {
             $owner = ['hookIds' => $stored['hookIds'] ?? [], 'actionIds' => $stored['actionIds'] ?? []];
             $this->hooks->assertNoConflict($target, array_keys($phaseActions), $owner, $context);
         }
 
-        $actionIds = $this->actions->sync($draft, $compiled['input'], $phaseActions, $stored['actionIds'] ?? []);
-        $setup = new SetupIdentity($draft->shortName, $draft->name);
-        $prepareId = $this->actions->syncPrepare($setup, $compiled['input'], $prepare, $stored['prepareActionId'] ?? null);
-        $storedActionIds = $stored['actionIds'] ?? [];
-        $hookIds = $this->detachRemoved($removed, $stored['hookIds'] ?? [], $context);
-        if ($retarget) {
-            $hookIds = $this->detachAll($hookIds, $storedActionIds, $context);
-        }
-        if ($target !== null) {
-            $hookIds = $this->hooks->attach($target, $actionIds, $compiled['input']->options, $context);
-        }
-        $id = $this->writeRow($draft, $stored, $compiled, ['actionIds' => $actionIds, 'hookIds' => $hookIds, 'target' => $target, 'prepareId' => $prepareId]);
+        return ['target' => $target, 'removed' => $removed, 'retarget' => $retarget, 'maintenance' => $maintenance];
+    }
 
-        return ['id' => $id, 'actionIds' => $actionIds, 'hookIds' => $hookIds, 'preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']];
+    /**
+     * A capability setup with a hook target writes /host sources into the
+     * Facility repository: like the system backup, that needs
+     * `muwa_agent.system_backup` besides the editor privilege. Contexts
+     * without an admin source (system, CLI) are allowed.
+     *
+     * @param array{facilityRepositoryId: string, agentHostId: string}|null $target
+     * @throws SetupException missing_privilege
+     */
+    private function assertMayWriteSources(?array $target, ReadMode $readMode, Context $context): void
+    {
+        if ($target === null || $readMode !== ReadMode::Capability || $context->isAllowed(self::SOURCE_PRIVILEGE)) {
+            return;
+        }
+
+        throw new SetupException(SetupException::MISSING_PRIVILEGE, sprintf('Missing privilege "%s".', self::SOURCE_PRIVILEGE), ['hooks']);
+    }
+
+    /**
+     * /host sources (spec 5.3): removed from the previous repository when the
+     * repository changes, the hooks go away or the mode is no longer
+     * `capability`; (re)written in the target repository in mode `capability`.
+     *
+     * @param array{backupPathIds: list<string>, target: array{facilityRepositoryId: string, agentHostId: string}|null}|null $stored
+     * @param array{facilityRepositoryId: string, agentHostId: string}|null $target
+     * @return list<string> own entry ids now stored
+     */
+    private function syncSources(?array $stored, ?array $target, SetupInput $input): array
+    {
+        $owned = $stored['backupPathIds'] ?? [];
+        $previous = $stored['target']['facilityRepositoryId'] ?? null;
+        $writes = $target !== null && $input->readMode === ReadMode::Capability;
+        if ($previous !== null && (!$writes || $previous !== $target['facilityRepositoryId'])) {
+            $this->sources->remove($previous, $owned);
+            $owned = [];
+        }
+        if (!$writes) {
+            return [];
+        }
+
+        return $this->sources->write($target['facilityRepositoryId'], SetupSourceWriter::sourcePaths($input), $owned);
+    }
+
+    /** @return array<string, PhaseAction|null> purpose value => action (null: nothing to do) */
+    private function buildMaintenance(string $shortName, SetupInput $input): array
+    {
+        $actions = [];
+        foreach (MaintenancePurpose::cases() as $purpose) {
+            $actions[$purpose->value] = $this->builder->buildMaintenance($shortName, $input, $purpose);
+        }
+
+        return $actions;
+    }
+
+    /**
+     * Mode rule of spec 5.1 (see class comment). Resolved from the raw draft
+     * values; a non-boolean sameHost never confirms and fails validation anyway.
+     *
+     * @param array{readMode: ReadMode}|null $stored
+     * @return array{mode: ReadMode, downgraded: bool}
+     */
+    private function readMode(SetupDraft $draft, ?array $stored): array
+    {
+        $resolved = $this->readModes->resolve($draft->values);
+        if ($stored === null) {
+            return ['mode' => $resolved, 'downgraded' => false];
+        }
+        $downgraded = $stored['readMode'] === ReadMode::Capability && $resolved !== ReadMode::Capability;
+
+        return ['mode' => $downgraded ? ReadMode::Acl : $stored['readMode'], 'downgraded' => $downgraded];
     }
 
     /**
      * @param array{blueprint: array<mixed>, values: array<mixed>, options: array<mixed>, templateId: string|null}|null $stored
      * @return array{input: SetupInput, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool}
      */
-    private function compileDraft(SetupDraft $draft, ?array $stored): array
+    private function compileDraft(SetupDraft $draft, ?array $stored, ReadMode $readMode): array
     {
         return $stored === null
-            ? $this->compiler->compile($draft, $this->templateBlueprint($draft), null, null)
-            : $this->compiler->compile($draft, $stored['blueprint'], $this->storedTemplateBlueprint($stored['templateId']), $stored);
+            ? $this->compiler->compile($draft, $this->templateBlueprint($draft), null, null, $readMode)
+            : $this->compiler->compile($draft, $stored['blueprint'], $this->storedTemplateBlueprint($stored['templateId']), $stored, $readMode);
     }
 
     /**
@@ -284,7 +385,7 @@ final class SetupConfigurator
     /**
      * @param array{id: string}|null $stored
      * @param array{input: SetupInput, preview: array{policyHash: string}} $compiled
-     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null, prepareId: string|null} $ids
+     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null, maintenanceIds: array<string, string|null>, backupPathIds: list<string>} $ids
      */
     private function writeRow(SetupDraft $draft, ?array $stored, array $compiled, array $ids): string
     {
@@ -297,11 +398,12 @@ final class SetupConfigurator
             'options' => json_encode($input->options, self::JSON_FLAGS),
             'action_ids' => json_encode((object) $ids['actionIds'], self::JSON_FLAGS),
             'hook_ids' => json_encode((object) $ids['hookIds'], self::JSON_FLAGS),
-            'prepare_action_id' => $ids['prepareId'] === null ? null : Uuid::fromHexToBytes($ids['prepareId']),
             'facility_repository_id' => $ids['target'] === null ? null : Uuid::fromHexToBytes($ids['target']['facilityRepositoryId']),
             'agent_host_id' => $ids['target'] === null ? null : Uuid::fromHexToBytes($ids['target']['agentHostId']),
             'policy_hash' => $compiled['preview']['policyHash'],
-        ];
+            'read_mode' => $input->readMode->value,
+            'backup_path_ids' => $ids['backupPathIds'] === [] ? null : json_encode($ids['backupPathIds'], self::JSON_FLAGS),
+        ] + self::maintenanceColumns($ids['maintenanceIds']);
         if ($stored !== null) {
             $this->connection->update(self::TABLE, self::quoted($row + ['updated_at' => $now]), ['id' => Uuid::fromHexToBytes($stored['id'])]);
 
@@ -319,13 +421,13 @@ final class SetupConfigurator
     }
 
     /**
-     * @return array{id: string, name: string, prepareActionId: string|null, shortName: string, templateId: string|null, blueprint: array<mixed>, values: array<mixed>, options: array<mixed>, actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null}
+     * @return array{id: string, name: string, maintenanceIds: array<string, string|null>, shortName: string, templateId: string|null, blueprint: array<mixed>, values: array<mixed>, options: array<mixed>, actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null, readMode: ReadMode, backupPathIds: list<string>}
      */
     private function load(string $id): array
     {
         $row = preg_match('/^[0-9a-f]{32}$/D', $id) !== 1 ? false : $this->connection->fetchAssociative(
-            'SELECT `name`, LOWER(HEX(`prepare_action_id`)) AS `prepare`, `short_name`, `blueprint`, `values`, `options`, `action_ids`, `hook_ids`, '
-            . 'LOWER(HEX(`facility_repository_id`)) AS `repository`, LOWER(HEX(`agent_host_id`)) AS `host`, LOWER(HEX(`template_id`)) AS `template` '
+            'SELECT `name`, LOWER(HEX(`prepare_action_id`)) AS `prepare`, `short_name`, `blueprint`, `values`, `options`, `action_ids`, `hook_ids`, `maintenance_action_ids`, '
+            . 'LOWER(HEX(`facility_repository_id`)) AS `repository`, LOWER(HEX(`agent_host_id`)) AS `host`, LOWER(HEX(`template_id`)) AS `template`, `read_mode`, `backup_path_ids` '
             . 'FROM `' . self::TABLE . '` WHERE `id` = UNHEX(:id) FOR UPDATE',
             ['id' => $id]
         );
@@ -336,7 +438,7 @@ final class SetupConfigurator
         return [
             'id' => $id,
             'name' => (string) $row['name'],
-            'prepareActionId' => $row['prepare'] === null ? null : (string) $row['prepare'],
+            'maintenanceIds' => self::maintenanceIds($row['prepare'], $row['maintenance_action_ids']),
             'shortName' => (string) $row['short_name'],
             'templateId' => $row['template'] === null ? null : (string) $row['template'],
             'blueprint' => self::decode($row['blueprint']),
@@ -347,7 +449,29 @@ final class SetupConfigurator
             'target' => $row['repository'] === null || $row['host'] === null
                 ? null
                 : ['facilityRepositoryId' => (string) $row['repository'], 'agentHostId' => (string) $row['host']],
+            'readMode' => ReadMode::tryFrom((string) $row['read_mode']) ?? ReadMode::Acl,
+            'backupPathIds' => $row['backup_path_ids'] === null ? [] : array_values(array_map('strval', self::decode($row['backup_path_ids']))),
         ];
+    }
+
+    /**
+     * Prepare lives in `prepare_action_id`, the other purposes in the
+     * `maintenance_action_ids` map (only the keys known so far).
+     *
+     * @param array<string, string|null> $ids purpose value => action id
+     * @return array{prepare_action_id?: string|null, maintenance_action_ids: string}
+     */
+    private static function maintenanceColumns(array $ids): array
+    {
+        $columns = [];
+        if (array_key_exists(MaintenancePurpose::Prepare->value, $ids)) {
+            $prepareId = $ids[MaintenancePurpose::Prepare->value];
+            $columns['prepare_action_id'] = $prepareId === null ? null : Uuid::fromHexToBytes($prepareId);
+        }
+        unset($ids[MaintenancePurpose::Prepare->value]);
+        $columns['maintenance_action_ids'] = json_encode((object) $ids, self::JSON_FLAGS);
+
+        return $columns;
     }
 
     /**
@@ -364,6 +488,25 @@ final class SetupConfigurator
         }
 
         return $quoted;
+    }
+
+    /**
+     * Stored maintenance action ids, prepare included; a purpose without key
+     * (legacy setup) has no action yet.
+     *
+     * @return array<string, string|null> purpose value => action id
+     */
+    private static function maintenanceIds(mixed $prepareId, mixed $json): array
+    {
+        $ids = [MaintenancePurpose::Prepare->value => $prepareId === null ? null : (string) $prepareId];
+        $stored = $json === null ? [] : self::decode($json);
+        foreach (MaintenancePurpose::stored() as $purpose) {
+            if (array_key_exists($purpose->value, $stored)) {
+                $ids[$purpose->value] = is_string($stored[$purpose->value]) ? $stored[$purpose->value] : null;
+            }
+        }
+
+        return $ids;
     }
 
     /** @return array<mixed> */

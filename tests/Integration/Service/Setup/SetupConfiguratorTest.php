@@ -20,13 +20,17 @@ use MuckiSafeAgentPlugin\Service\Job\JobCreator;
 use MuckiSafeAgentPlugin\Service\Job\PrepareWindow;
 use MuckiSafeAgentPlugin\Service\Hook\RepositoryHookConfigurator;
 use MuckiSafeAgentPlugin\Service\Hook\RepositoryHookDraft;
+use MuckiSafeAgentPlugin\Service\Setup\MaintenancePurpose;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\Service\Setup\SetupDraft;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
+use MuckiSafeAgentPlugin\tests\Support\HostEnvironmentFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
+use Shopware\Core\Framework\Api\Context\AdminApiSource;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -41,6 +45,7 @@ final class SetupConfiguratorTest extends TestCase
     use KernelTestBehaviour;
 
     private const PLUGIN_ROOT = __DIR__ . '/../../../..';
+    private const NEXTCLOUD_SOURCES = ['/host/srv/nextcloud/data', '/host/srv/nextcloud/db-dumps', '/host/srv/nextcloud/html/config'];
 
     private Connection $connection;
     private Context $context;
@@ -48,6 +53,8 @@ final class SetupConfiguratorTest extends TestCase
     private array $facilityRepositoryIds = [];
     private string $repositoryId;
     private string $hostId;
+    /** @var list<HostEnvironmentFiles> */
+    private array $environments = [];
 
     protected function setUp(): void
     {
@@ -65,6 +72,9 @@ final class SetupConfiguratorTest extends TestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->environments as $environment) {
+            $environment->remove();
+        }
         SetupTables::drop($this->connection);
         $this->dropAgentSchema();
         foreach ($this->facilityRepositoryIds as $id) {
@@ -115,7 +125,8 @@ final class SetupConfiguratorTest extends TestCase
         self::assertStringContainsString('"keep":7', (string) $after['definition']);
         self::assertSame('setup-nextcloud-pre', $after['technical_name']);
         self::assertSame('Cloud (pre)', $after['label']);
-        self::assertSame(3, $this->actionCount('setup-nextcloud%'));
+        // pre, post + maintenance (prepare, gap-check, revoke-preview, revoke)
+        self::assertSame(6, $this->actionCount('setup-nextcloud%'));
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup`'));
         self::assertSame('Cloud', $this->setupRow($first['id'])['name']);
     }
@@ -509,7 +520,7 @@ final class SetupConfiguratorTest extends TestCase
             ['blueprint'],
             fn () => $this->configurator()->save($this->draft('nextcloud', ['id' => $first['id'], 'blueprint' => $blueprint]), $this->context)
         );
-        self::assertSame(3, $this->actionCount('setup-%'));
+        self::assertSame(6, $this->actionCount('setup-%'));
     }
 
     public function testBlueprintKeyOrderDoesNotMatter(): void
@@ -711,23 +722,358 @@ final class SetupConfiguratorTest extends TestCase
         self::assertSame(0, (int) $this->actionRow($prepareId)['enabled']);
     }
 
-    public function testEnsurePrepareActionForLegacySetup(): void
+    public function testEnsureMaintenanceActionForLegacySetup(): void
     {
         $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
         $this->connection->executeStatement('UPDATE `muwa_agent_action` SET `enabled` = 0 WHERE `id` = UNHEX(:id)', ['id' => $this->prepareActionId($result['id'])]);
         $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `prepare_action_id` = NULL WHERE `id` = UNHEX(:id)', ['id' => $result['id']]);
 
-        $id = $this->configurator()->ensurePrepareAction($result['id']);
+        $id = $this->configurator()->ensureMaintenanceAction($result['id']);
 
         self::assertNotNull($id);
         self::assertSame(1, (int) $this->actionRow($id)['enabled']);
         self::assertSame($id, $this->prepareActionId($result['id']));
-        self::assertSame($id, $this->configurator()->ensurePrepareAction($result['id']));
+        self::assertSame($id, $this->configurator()->ensureMaintenanceAction($result['id']));
     }
 
-    public function testEnsurePrepareActionUnknownSetup(): void
+    public function testNewSetupGetsResolvedMode(): void
     {
-        $this->assertSetupException(SetupException::SETUP_NOT_FOUND, [], fn () => $this->configurator()->ensurePrepareAction(Uuid::randomHex()));
+        $capable = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $acl = $this->configuratorIn(HostEnvironmentFiles::create(true, false, false));
+
+        $first = $capable->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+        $second = $acl->save($this->draft('database-folders', [], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame('capability', $first['readMode']);
+        self::assertFalse($first['readModeDowngraded']);
+        self::assertSame('capability', $this->setupRow($first['id'])['read_mode']);
+        $pre = (string) $this->actionRow($first['actionIds']['pre'])['definition'];
+        self::assertStringNotContainsString('filesystem.acl.read', $pre);
+        self::assertStringContainsString('readCapability: dacReadSearch', $first['preview']['yaml']);
+        self::assertSame('acl', $second['readMode']);
+        self::assertFalse($second['readModeDowngraded']);
+        self::assertSame('acl', $this->setupRow($second['id'])['read_mode']);
+        self::assertStringNotContainsString('readCapability', $second['preview']['yaml']);
+    }
+
+    public function testNewSetupWithoutConfirmedSameHostGetsAcl(): void
+    {
+        $result = $this->configuratorIn(HostEnvironmentFiles::capable())->save($this->draft('nextcloud'), $this->context);
+
+        self::assertSame('acl', $result['readMode']);
+        self::assertStringContainsString('filesystem.acl.read', (string) $this->actionRow($result['actionIds']['pre'])['definition']);
+    }
+
+    public function testExistingAclSetupStaysAclWhenCapable(): void
+    {
+        $first = $this->configuratorIn(HostEnvironmentFiles::create(false, true, false))
+            ->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+        self::assertSame('acl', $first['readMode']);
+
+        $second = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['id' => $first['id']], ['widenMode' => ['data' => true]], ['sameHost' => true]), $this->context);
+
+        self::assertSame('acl', $second['readMode']);
+        self::assertFalse($second['readModeDowngraded']);
+        self::assertSame('acl', $this->setupRow($first['id'])['read_mode']);
+        self::assertMatchesRegularExpression('/"widenMode":\s*true/', (string) $this->actionRow($second['actionIds']['pre'])['definition']);
+        self::assertSame($first['preview']['policyHash'], $second['preview']['policyHash']);
+    }
+
+    public function testCapabilitySetupDowngradesWhenCapabilityMissing(): void
+    {
+        $first = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+        self::assertSame('capability', $first['readMode']);
+
+        $second = $this->configuratorIn(HostEnvironmentFiles::create(true, true, true))
+            ->save($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame('acl', $second['readMode']);
+        self::assertTrue($second['readModeDowngraded']);
+        self::assertSame('acl', $this->setupRow($first['id'])['read_mode']);
+        self::assertStringContainsString('filesystem.acl.read', (string) $this->actionRow($second['actionIds']['pre'])['definition']);
+        self::assertNotSame($first['preview']['policyHash'], $second['preview']['policyHash']);
+        self::assertSame($second['preview']['policyHash'], $this->setupRow($first['id'])['policy_hash']);
+    }
+
+    public function testCapabilitySetupStaysCapabilityWhenConditionsHold(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+
+        $second = $configurator->save($this->draft('nextcloud', ['id' => $first['id']], ['keep' => 7], ['sameHost' => true]), $this->context);
+
+        self::assertSame('capability', $second['readMode']);
+        self::assertFalse($second['readModeDowngraded']);
+    }
+
+    public function testPreviewUsesTheSameModeRule(): void
+    {
+        $first = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+
+        $kept = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->preview($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]));
+        $downgraded = $this->configuratorIn(HostEnvironmentFiles::create(false, false, false))
+            ->preview($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]));
+
+        self::assertSame($first['preview']['policyHash'], $kept['preview']['policyHash']);
+        self::assertStringNotContainsString('readCapability', $downgraded['preview']['yaml']);
+        self::assertSame('capability', $this->setupRow($first['id'])['read_mode']);
+    }
+
+    public function testEnsureMaintenanceActionKeepsStoredCapabilityMode(): void
+    {
+        $result = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', [], ['widenMode' => ['data' => true]], ['sameHost' => true]), $this->context);
+
+        $id = $this->configuratorIn(HostEnvironmentFiles::create(false, false, false))->ensureMaintenanceAction($result['id']);
+
+        self::assertNotNull($id);
+        self::assertStringNotContainsString('widenMode', (string) $this->actionRow($id)['definition']);
+    }
+
+    public function testEnsureMaintenanceActionUnknownSetup(): void
+    {
+        $this->assertSetupException(SetupException::SETUP_NOT_FOUND, [], fn () => $this->configurator()->ensureMaintenanceAction(Uuid::randomHex()));
+    }
+
+    public function testSaveCreatesMaintenanceActions(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+
+        $ids = $this->maintenanceActionIds($result['id']);
+        self::assertEqualsCanonicalizing(['gapCheck', 'revokePreview', 'revoke'], array_keys($ids));
+        $expected = ['gapCheck' => 'gap-check', 'revokePreview' => 'revoke-preview', 'revoke' => 'revoke'];
+        foreach ($expected as $key => $part) {
+            self::assertIsString($ids[$key]);
+            $action = $this->actionRow($ids[$key]);
+            self::assertSame('setup-nextcloud-' . $part, $action['technical_name']);
+            self::assertSame('Nextcloud (' . $part . ')', $action['label']);
+            self::assertSame(1, (int) $action['enabled']);
+            self::assertSame('safe', $action['idempotency_class']);
+            self::assertNotContains($ids[$key], $result['actionIds']);
+        }
+        self::assertStringContainsString('"dryRun":true', (string) $this->actionRow((string) $ids['gapCheck'])['definition']);
+        self::assertStringContainsString('filesystem.acl.revoke', (string) $this->actionRow((string) $ids['revoke'])['definition']);
+        self::assertStringNotContainsString('dryRun', (string) $this->actionRow((string) $ids['revoke'])['definition']);
+
+        $second = $this->configurator()->save($this->draft('nextcloud', ['id' => $result['id'], 'name' => 'Cloud']), $this->context);
+
+        self::assertSame($ids, $this->maintenanceActionIds($second['id']));
+        self::assertSame('Cloud (revoke)', $this->actionRow((string) $ids['revoke'])['label']);
+    }
+
+    public function testDeleteDeactivatesMaintenanceActions(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+        $ids = $this->maintenanceActionIds($result['id']);
+
+        $this->configurator()->delete($result['id'], $this->context);
+
+        self::assertCount(3, array_filter($ids));
+        foreach ($ids as $id) {
+            self::assertSame(0, (int) $this->actionRow((string) $id)['enabled']);
+        }
+    }
+
+    public function testDeleteBlockedByRunningMaintenanceJob(): void
+    {
+        $result = $this->configurator()->save($this->draft('nextcloud'), $this->context);
+        $this->insertPrepareJob((string) $this->maintenanceActionIds($result['id'])['revoke'], 'running');
+
+        $this->assertSetupException(SetupException::JOB_RUNNING, ['phase.revoke'], fn () => $this->configurator()->delete($result['id'], $this->context));
+    }
+
+    public function testModeSwitchReplacesGapCheckByNull(): void
+    {
+        $first = $this->configurator()->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+        $before = $this->maintenanceActionIds($first['id']);
+        self::assertSame('acl', $first['readMode']);
+        $this->connection->executeStatement("UPDATE `muwa_agent_setup` SET `read_mode` = 'capability' WHERE `id` = UNHEX(:id)", ['id' => $first['id']]);
+
+        $second = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame('capability', $second['readMode']);
+        $after = $this->maintenanceActionIds($first['id']);
+        self::assertNull($after['gapCheck']);
+        self::assertSame(0, (int) $this->actionRow((string) $before['gapCheck'])['enabled']);
+        self::assertSame($before['revoke'], $after['revoke']);
+        self::assertSame($before['revokePreview'], $after['revokePreview']);
+        self::assertSame(1, (int) $this->actionRow((string) $after['revoke'])['enabled']);
+        $prepare = (string) $this->actionRow((string) $this->prepareActionId($first['id']))['definition'];
+        self::assertStringNotContainsString('filesystem.acl.read', $prepare);
+    }
+
+    public function testRemovingGapCheckBlockedByRunningJob(): void
+    {
+        $first = $this->configurator()->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+        $gapCheck = (string) $this->maintenanceActionIds($first['id'])['gapCheck'];
+        $this->insertPrepareJob($gapCheck, 'running');
+        $this->connection->executeStatement("UPDATE `muwa_agent_setup` SET `read_mode` = 'capability' WHERE `id` = UNHEX(:id)", ['id' => $first['id']]);
+
+        $this->assertSetupException(SetupException::JOB_RUNNING, ['phase.gapCheck'], fn () => $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]), $this->context));
+        self::assertSame(1, (int) $this->actionRow($gapCheck)['enabled']);
+    }
+
+    public function testEnsureMaintenanceActionCreatesMissingRevokeForLegacySetup(): void
+    {
+        $result = $this->configurator()->save($this->draft('paperless-ngx'), $this->context);
+        $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `maintenance_action_ids` = NULL WHERE `id` = UNHEX(:id)', ['id' => $result['id']]);
+
+        $id = $this->configurator()->ensureMaintenanceAction($result['id'], MaintenancePurpose::Revoke);
+
+        self::assertNotNull($id);
+        self::assertStringContainsString('filesystem.acl.revoke', (string) $this->actionRow($id)['definition']);
+        self::assertSame(['revoke' => $id], $this->maintenanceActionIds($result['id']));
+        self::assertSame($id, $this->configurator()->ensureMaintenanceAction($result['id'], MaintenancePurpose::Revoke));
+        self::assertNull($this->configurator()->ensureMaintenanceAction($result['id'], MaintenancePurpose::GapCheck));
+        self::assertSame(['gapCheck' => null, 'revoke' => $id], $this->maintenanceActionIds($result['id']));
+    }
+
+    public function testCapabilitySaveWritesSources(): void
+    {
+        $result = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame(self::NEXTCLOUD_SOURCES, $this->sources($this->repositoryId));
+        self::assertSame(array_column($this->sourceEntries($this->repositoryId), 'id'), $this->backupPathIds($result['id']));
+    }
+
+    public function testResaveReplacesOnlyOwnSources(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+        $this->appendForeignSource($this->repositoryId, '/var/www/html/files');
+        $values = ['sameHost' => true, 'folders' => ['data' => ['path' => '/srv/other/data'], 'config' => ['path' => '/srv/nextcloud/html/config']]];
+
+        $configurator->save($this->draft('nextcloud', ['id' => $first['id']], [], $values), $this->context);
+
+        self::assertSame(
+            ['/var/www/html/files', '/host/srv/nextcloud/db-dumps', '/host/srv/nextcloud/html/config', '/host/srv/other/data'],
+            $this->sources($this->repositoryId)
+        );
+        self::assertCount(3, $this->backupPathIds($first['id']));
+    }
+
+    public function testRetargetMovesSources(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+        $this->appendForeignSource($this->repositoryId, '/var/www/html/files');
+        $otherRepository = $this->insertFacilityRepository();
+
+        $configurator->save($this->draft('nextcloud', ['id' => $first['id'], 'hooks' => $this->hooks($otherRepository)], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame(['/var/www/html/files'], $this->sources($this->repositoryId));
+        self::assertSame(self::NEXTCLOUD_SOURCES, $this->sources($otherRepository));
+        self::assertSame(array_column($this->sourceEntries($otherRepository), 'id'), $this->backupPathIds($first['id']));
+    }
+
+    public function testRemovingHooksRemovesSources(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+
+        $configurator->save($this->draft('nextcloud', ['id' => $first['id'], 'hooks' => null], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame([], $this->sources($this->repositoryId));
+        self::assertSame([], $this->backupPathIds($first['id']));
+    }
+
+    public function testDeleteRemovesSources(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+        $this->appendForeignSource($this->repositoryId, '/var/www/html/files');
+
+        $configurator->delete($first['id'], $this->context);
+
+        self::assertSame(['/var/www/html/files'], $this->sources($this->repositoryId));
+    }
+
+    public function testAclModeWritesNoSources(): void
+    {
+        $result = $this->configuratorIn(HostEnvironmentFiles::create(true, false, false))
+            ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+
+        self::assertSame('acl', $result['readMode']);
+        self::assertSame([], $this->sources($this->repositoryId));
+        self::assertNull($this->setupRow($result['id'])['backup_path_ids']);
+    }
+
+    public function testDowngradeToAclRemovesSources(): void
+    {
+        $first = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+
+        $second = $this->configuratorIn(HostEnvironmentFiles::create(true, true, true))
+            ->save($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]), $this->context);
+
+        self::assertTrue($second['readModeDowngraded']);
+        self::assertSame([], $this->sources($this->repositoryId));
+        self::assertSame([], $this->backupPathIds($first['id']));
+    }
+
+    public function testCapabilityHooksWithoutSystemBackupPrivilegeWriteNothing(): void
+    {
+        $context = new Context(new AdminApiSource(null, null));
+        $context->getSource()->setPermissions(['muwa_agent.editor']);
+
+        $this->assertSetupException(SetupException::MISSING_PRIVILEGE, ['hooks'], fn () => $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $context));
+
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_setup`'));
+        self::assertSame(0, $this->actionCount('nextcloud%'));
+        self::assertSame(0, $this->hookCount($this->repositoryId));
+        self::assertSame([], $this->sources($this->repositoryId));
+    }
+
+    public function testCapabilityWithoutHooksNeedsNoSystemBackupPrivilege(): void
+    {
+        $context = new Context(new AdminApiSource(null, null));
+        $context->getSource()->setPermissions(['muwa_agent.editor']);
+
+        $result = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $context);
+
+        self::assertSame('capability', $result['readMode']);
+        self::assertNull($this->setupRow($result['id'])['backup_path_ids']);
+    }
+
+    /** @return list<string> backupPath of every entry, in stored order */
+    private function sources(string $repositoryId): array
+    {
+        return array_column($this->sourceEntries($repositoryId), 'backupPath');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function sourceEntries(string $repositoryId): array
+    {
+        $json = $this->connection->fetchOne('SELECT `backup_paths` FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $repositoryId]);
+
+        return $json === null || $json === false ? [] : json_decode((string) $json, true, 8, JSON_THROW_ON_ERROR);
+    }
+
+    private function appendForeignSource(string $repositoryId, string $path): void
+    {
+        $entries = $this->sourceEntries($repositoryId);
+        $entries[] = ['id' => Uuid::randomHex(), 'isDefault' => false, 'backupPath' => $path, 'compress' => false, 'position' => count($entries)];
+        $this->connection->executeStatement(
+            'UPDATE `muwa_backup_repository` SET `backup_paths` = :paths WHERE `id` = UNHEX(:id)',
+            ['paths' => json_encode($entries, JSON_THROW_ON_ERROR), 'id' => $repositoryId]
+        );
+    }
+
+    /** @return list<string> */
+    private function backupPathIds(string $setupId): array
+    {
+        $json = $this->setupRow($setupId)['backup_path_ids'];
+
+        return $json === null ? [] : json_decode((string) $json, true, 8, JSON_THROW_ON_ERROR);
     }
 
     /** Reopen of a database-folders setup whose only folder has no read grant (extra folders dropped). */
@@ -746,6 +1092,17 @@ final class SetupConfiguratorTest extends TestCase
         $id = $this->connection->fetchOne('SELECT LOWER(HEX(`prepare_action_id`)) FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)', ['id' => $setupId]);
 
         return is_string($id) ? $id : null;
+    }
+
+    /** @return array<string, string|null> */
+    private function maintenanceActionIds(string $setupId): array
+    {
+        $json = $this->connection->fetchOne('SELECT `maintenance_action_ids` FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)', ['id' => $setupId]);
+
+        $ids = is_string($json) ? json_decode($json, true, 8, JSON_THROW_ON_ERROR) : [];
+        ksort($ids);
+
+        return $ids;
     }
 
     private function insertPrepareJob(string $actionId, string $status): void
@@ -837,6 +1194,24 @@ final class SetupConfiguratorTest extends TestCase
         self::assertInstanceOf(SetupConfigurator::class, $configurator);
 
         return $configurator;
+    }
+
+    /** The container's configurator with a fake container environment (HostEnvironment constructor seam). */
+    private function configuratorIn(HostEnvironmentFiles $environment): SetupConfigurator
+    {
+        $this->environments[] = $environment;
+        $base = $this->configurator();
+        $property = static fn (string $name): mixed => (new \ReflectionProperty(SetupConfigurator::class, $name))->getValue($base);
+
+        return new SetupConfigurator(
+            $this->connection,
+            $property('compiler'),
+            $property('actions'),
+            $property('hooks'),
+            $property('builder'),
+            new ReadModeResolver($environment->environment()),
+            $property('sources')
+        );
     }
 
     private function hookConfigurator(): RepositoryHookConfigurator
@@ -934,7 +1309,7 @@ final class SetupConfiguratorTest extends TestCase
     /** The host offers every primitive the generated setup actions use. */
     private function insertHost(): string
     {
-        $capabilities = [];
+        $capabilities = ['filesystem.acl.revoke'];
         foreach (glob(self::PLUGIN_ROOT . '/tests/Fixtures/setup/*/{pre,post,finally}.json', GLOB_BRACE) ?: [] as $file) {
             preg_match_all('/"primitive":\s*"([^"]+)"/', (string) file_get_contents($file), $matches);
             $capabilities = array_merge($capabilities, $matches[1]);
