@@ -22,7 +22,8 @@ use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 
 /**
  * Shared request/response handling of the setup admin controllers: error
- * body {error, fields?, detail?}, no-store, strict JSON object payloads.
+ * body {error, fields?, detail?} ({error, reasons} for conversion_not_possible),
+ * no-store, strict JSON object payloads.
  * Exceptions of the hook and action configurators (which SetupConfigurator
  * lets through) keep the status codes of RepositoryHookController and
  * ActionController. Request payloads are never logged (they contain host
@@ -52,6 +53,7 @@ trait SetupApiResponses
         SetupException::TEMPLATE_NOT_FOUND => Response::HTTP_NOT_FOUND,
         SetupException::TEMPLATE_READ_ONLY => Response::HTTP_FORBIDDEN,
         SetupException::MISSING_PRIVILEGE => Response::HTTP_FORBIDDEN,
+        SetupException::CONVERSION_NOT_POSSIBLE => Response::HTTP_UNPROCESSABLE_ENTITY,
     ];
 
     private const HOOK_STATUS = [
@@ -104,7 +106,10 @@ trait SetupApiResponses
             $this->logger->notice($exception->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
         }
         $body = ['error' => $code];
-        if ($fields !== []) {
+        if ($code === SetupException::CONVERSION_NOT_POSSIBLE) {
+            // The failed read mode conditions, not field paths.
+            $body['reasons'] = $fields;
+        } elseif ($fields !== []) {
             $body['fields'] = $fields;
         }
         if ($detail !== null) {

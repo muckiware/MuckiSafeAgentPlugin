@@ -92,25 +92,30 @@ final class SetupSourceWriter
     }
 
     /**
-     * Drops the own entries. Nothing happens when there are none or the
-     * repository is gone.
+     * Drops the given entries (the own ones, or foreign ones a conversion
+     * replaces). Nothing happens when there are none or the repository is gone.
      *
-     * @param list<string> $ownedEntryIds
+     * @param list<string> $entryIds
      */
-    public function remove(string $repositoryId, array $ownedEntryIds): void
+    public function remove(string $repositoryId, array $entryIds): void
     {
-        $entries = $ownedEntryIds === [] ? null : $this->entries($repositoryId);
+        $entries = $entryIds === [] ? null : $this->entries($repositoryId);
         if ($entries === null) {
             return;
         }
-        [$foreign, $own] = self::split($entries, $ownedEntryIds);
+        [$foreign, $own] = self::split($entries, $entryIds);
         if ($own !== []) {
             $this->update($repositoryId, $foreign);
         }
     }
 
-    /** @return list<array<mixed>>|null current entries (null: repository missing) */
-    private function entries(string $repositoryId): ?array
+    /**
+     * Current backup path entries of a repository, locked for the running
+     * transaction (null: repository missing).
+     *
+     * @return list<array<mixed>>|null
+     */
+    public function entries(string $repositoryId): ?array
     {
         $json = $this->connection->fetchOne(
             'SELECT `backup_paths` FROM `' . self::TABLE . '` WHERE `id` = UNHEX(:id) FOR UPDATE',

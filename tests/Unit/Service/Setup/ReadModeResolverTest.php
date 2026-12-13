@@ -79,4 +79,20 @@ final class ReadModeResolverTest extends TestCase
 
         self::assertSame(ReadMode::Acl, (new ReadModeResolver($this->files->environment()))->resolve($values));
     }
+
+    public function testFailedConditionsNamesEveryUnmetCondition(): void
+    {
+        $this->files = HostEnvironmentFiles::create(false, false, true);
+        $resolver = new ReadModeResolver($this->files->environment());
+
+        self::assertSame(['sameHost', 'hostMount', 'capability', 'noNewPrivileges'], $resolver->failedConditions([]));
+        self::assertSame(['hostMount', 'capability', 'noNewPrivileges'], $resolver->failedConditions(['sameHost' => true]));
+    }
+
+    public function testNoFailedConditionsWhenCapable(): void
+    {
+        $this->files = HostEnvironmentFiles::capable();
+
+        self::assertSame([], (new ReadModeResolver($this->files->environment()))->failedConditions(['sameHost' => true]));
+    }
 }

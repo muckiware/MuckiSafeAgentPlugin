@@ -28,11 +28,25 @@ final class ReadModeResolver
     /** @param array<mixed> $values raw or normalized setup values */
     public function resolve(array $values): ReadMode
     {
-        $capable = ($values['sameHost'] ?? false) === true
-            && $this->environment->isHostMounted()
-            && $this->environment->hasReadCapabilityInBoundingSet()
-            && !$this->environment->hasNoNewPrivileges();
+        return $this->failedConditions($values) === [] ? ReadMode::Capability : ReadMode::Acl;
+    }
 
-        return $capable ? ReadMode::Capability : ReadMode::Acl;
+    /**
+     * Stable keys of the conditions that are not met (empty: `capability`):
+     * `sameHost`, `hostMount`, `capability`, `noNewPrivileges`.
+     *
+     * @param array<mixed> $values raw or normalized setup values
+     * @return list<string>
+     */
+    public function failedConditions(array $values): array
+    {
+        $conditions = [
+            'sameHost' => ($values['sameHost'] ?? false) === true,
+            'hostMount' => $this->environment->isHostMounted(),
+            'capability' => $this->environment->hasReadCapabilityInBoundingSet(),
+            'noNewPrivileges' => !$this->environment->hasNoNewPrivileges(),
+        ];
+
+        return array_keys(array_filter($conditions, static fn (bool $met): bool => !$met));
     }
 }

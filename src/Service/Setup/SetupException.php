@@ -34,6 +34,8 @@ final class SetupException extends \RuntimeException
     public const ROLLBACK_ACTIVE = 'rollback_active';
     public const PREPARE_JOB_NOT_FOUND = 'prepare_job_not_found';
     public const MISSING_PRIVILEGE = 'missing_privilege';
+    /** `fields` carries the failed read mode conditions (ReadModeResolver::failedConditions). */
+    public const CONVERSION_NOT_POSSIBLE = 'conversion_not_possible';
 
     /** @param list<string> $fields */
     public function __construct(

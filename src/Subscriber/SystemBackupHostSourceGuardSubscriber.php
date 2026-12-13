@@ -15,6 +15,7 @@ namespace MuckiSafeAgentPlugin\Subscriber;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Core\Content\SystemBackup\SystemBackupDefinition;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupWriteContext;
 use MuckiSafeAgentPlugin\Service\SystemBackup\HostPath;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupWriteContext;
@@ -31,17 +32,21 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * system backups managed by this plugin and the setups in read mode
  * `capability` (SetupSourceWriter, SetupWriteContext marker) may therefore
  * give a Facility repository backup paths that reach /host: inserts need a
- * marker, updates a marker or a link in muwa_agent_system_backup.
+ * marker, updates a marker, a link in muwa_agent_system_backup, or a bound
+ * capability setup whose stored own sources (the entries of the current row
+ * listed in muwa_agent_setup.backup_path_ids) contain every /host path of the
+ * payload exactly (Facility re-sends the whole list when saving).
  * Repository, restore and dump paths must never reach /host, for every
  * repository and in every context (marker included). Applies in every scope.
  */
 final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInterface
 {
     public const ERROR_CODE = 'MUWA_AGENT_HOST_SOURCE_FORBIDDEN';
-    public const VIOLATION_MESSAGE = self::ERROR_CODE . ': Backup paths below /host are reserved for the system backup of MuckiSafe Agent.';
+    public const VIOLATION_MESSAGE = self::ERROR_CODE . ': Backup paths below /host are reserved for the system backup or setups of MuckiSafe Agent.';
     public const PATH_FIELD_VIOLATION_MESSAGE = self::ERROR_CODE . ': Repository, restore and dump paths must not reach /host.';
 
     private const REPOSITORY_ENTITY = 'muwa_backup_repository';
+    private const SETUP_TABLE = 'muwa_agent_setup';
 
     /** storage name => property path */
     private const PATH_FIELDS = [
@@ -95,16 +100,41 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
         $flagged = array_filter($commands, fn (WriteCommand $command): bool => $this->reachesHost($command));
         $updates = array_values(array_filter($flagged, static fn (WriteCommand $command): bool => $command instanceof UpdateCommand));
         $linked = $this->linkedRepositoryIds($updates);
+        $unlinked = array_values(array_filter($updates, fn (WriteCommand $command): bool => !isset($linked[$this->repositoryId($command)])));
+        $trusted = $this->setupSourcePaths($unlinked);
 
         $denied = [];
         foreach ($flagged as $index => $command) {
-            if ($command instanceof UpdateCommand && isset($linked[$this->repositoryId($command)])) {
+            if ($command instanceof UpdateCommand && $this->updateAllowed($command, $linked, $trusted)) {
                 continue;
             }
             $denied[$index] = true;
         }
 
         return $denied;
+    }
+
+    /**
+     * @param array<string, true> $linked
+     * @param array<string, array<string, true>> $trusted
+     */
+    private function updateAllowed(UpdateCommand $command, array $linked, array $trusted): bool
+    {
+        $id = $this->repositoryId($command);
+        if (isset($linked[$id])) {
+            return true;
+        }
+        $paths = self::hostPaths($command);
+        if ($paths === null || !isset($trusted[$id])) {
+            return false;
+        }
+        foreach ($paths as $path) {
+            if (!isset($trusted[$id][$path])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return list<string> property paths of path fields that reach /host */
@@ -154,26 +184,90 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
 
     private function reachesHost(WriteCommand $command): bool
     {
-        $payload = $command->getPayload();
-        if (!\array_key_exists('backup_paths', $payload)) {
-            return false;
-        }
-        $value = $payload['backup_paths'];
+        $paths = self::hostPaths($command);
+
+        return $paths === null || $paths !== [];
+    }
+
+    /**
+     * @return list<string>|null backup paths of the payload that reach /host
+     *                           (raw); null when the value is undecodable or an
+     *                           entry has no string path (fail closed)
+     */
+    private static function hostPaths(WriteCommand $command): ?array
+    {
+        $value = $command->getPayload()['backup_paths'] ?? null;
         if ($value === null) {
-            return false;
+            return [];
         }
         $entries = \is_string($value) ? json_decode($value, true) : $value;
         if (!\is_array($entries)) {
-            return true;
+            return null;
         }
+        $paths = [];
         foreach ($entries as $entry) {
             $path = \is_array($entry) ? ($entry['backupPath'] ?? null) : null;
-            if (!\is_string($path) || HostPath::isUnderHost($path)) {
-                return true;
+            if (!\is_string($path)) {
+                return null;
+            }
+            if (HostPath::isUnderHost($path)) {
+                $paths[] = $path;
             }
         }
 
-        return false;
+        return $paths;
+    }
+
+    /**
+     * Stored own sources of the capability setups bound to the repositories:
+     * backup paths of the entries in the current row (before the write) whose
+     * id the setup stored in backup_path_ids. Several setups: union.
+     *
+     * @param list<WriteCommand> $commands
+     *
+     * @return array<string, array<string, true>> repository id (binary) => set of trusted paths
+     */
+    private function setupSourcePaths(array $commands): array
+    {
+        $ids = $this->repositoryIds($commands);
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT s.`facility_repository_id` AS `repository_id`, s.`backup_path_ids`, r.`backup_paths`
+             FROM `' . self::SETUP_TABLE . '` s
+             INNER JOIN `' . self::REPOSITORY_ENTITY . '` r ON r.`id` = s.`facility_repository_id`
+             WHERE s.`facility_repository_id` IN (:ids) AND BINARY s.`read_mode` = :readMode',
+            ['ids' => $ids, 'readMode' => ReadMode::Capability->value],
+            ['ids' => ArrayParameterType::BINARY]
+        );
+        $trusted = [];
+        foreach ($rows as $row) {
+            $key = (string) $row['repository_id'];
+            $trusted[$key] = ($trusted[$key] ?? []) + array_fill_keys(self::ownedPaths($row['backup_paths'], $row['backup_path_ids']), true);
+        }
+
+        return $trusted;
+    }
+
+    /** @return list<string> backup paths of the entries whose id is in the owned id list */
+    private static function ownedPaths(mixed $entriesJson, mixed $idsJson): array
+    {
+        $entries = \is_string($entriesJson) ? json_decode($entriesJson, true) : null;
+        $ids = \is_string($idsJson) ? json_decode($idsJson, true) : null;
+        if (!\is_array($entries) || !\is_array($ids)) {
+            return [];
+        }
+        $paths = [];
+        foreach ($entries as $entry) {
+            $id = \is_array($entry) ? ($entry['id'] ?? null) : null;
+            $path = \is_array($entry) ? ($entry['backupPath'] ?? null) : null;
+            if (\is_string($id) && \is_string($path) && \in_array($id, $ids, true)) {
+                $paths[] = $path;
+            }
+        }
+
+        return $paths;
     }
 
     /**
@@ -183,7 +277,7 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
      */
     private function linkedRepositoryIds(array $commands): array
     {
-        $ids = array_values(array_filter(array_map(fn (WriteCommand $c): string => $this->repositoryId($c), $commands), static fn (string $id): bool => $id !== ''));
+        $ids = $this->repositoryIds($commands);
         if ($ids === []) {
             return [];
         }
@@ -194,6 +288,16 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
         );
 
         return array_fill_keys(array_map('strval', $rows), true);
+    }
+
+    /**
+     * @param list<WriteCommand> $commands
+     *
+     * @return list<string> non-empty binary repository ids
+     */
+    private function repositoryIds(array $commands): array
+    {
+        return array_values(array_filter(array_map(fn (WriteCommand $c): string => $this->repositoryId($c), $commands), static fn (string $id): bool => $id !== ''));
     }
 
     private function repositoryId(WriteCommand $command): string

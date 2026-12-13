@@ -22,6 +22,7 @@ use MuckiSafeAgentPlugin\Service\Setup\ActionBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\PhaseAction;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\Service\Setup\SetupDraft;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
@@ -30,7 +31,9 @@ use MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter;
 
 /**
  * Thin admin API over the setup services: preview, save, delete, policy
- * download and the blueprint check behind the builder's live preview.
+ * download, the read mode conversion (spec 5.9, needs the system backup
+ * privilege because it writes /host sources) and the blueprint check behind
+ * the builder's live preview.
  * Reading setups stays on the generic DAL API; writes go exclusively through
  * these routes. Templates live in SetupTemplateController.
  */
@@ -41,13 +44,15 @@ final class SetupController
 
     private const BASE = '/api/_action/muwa/agent/setup';
     private const STEP_LABEL_PREFIX = 'muwa-agent.setup.step.';
+    private const CONVERSION_ACL = ['muwa_agent.editor', 'muwa_agent.system_backup'];
 
     public function __construct(
         protected LoggerInterface $logger,
         private readonly SetupConfigurator $configurator,
         private readonly SetupPolicyExporter $policyExporter,
         private readonly BlueprintValidator $blueprintValidator,
-        private readonly ActionBuilder $actionBuilder
+        private readonly ActionBuilder $actionBuilder,
+        private readonly ReadModeConversion $conversion
     )
     {}
 
@@ -87,6 +92,29 @@ final class SetupController
         });
     }
 
+    #[Route(path: self::BASE . '/{id}/conversion', name: 'api.action.muwa.agent.setup.conversion_preview', defaults: [PlatformRequest::ATTRIBUTE_ACL => self::CONVERSION_ACL], methods: ['GET'])]
+    public function conversionPreview(string $id): Response
+    {
+        return $this->handle(fn (): array => $this->conversion->preview($id));
+    }
+
+    #[Route(path: self::BASE . '/{id}/conversion', name: 'api.action.muwa.agent.setup.conversion', defaults: [PlatformRequest::ATTRIBUTE_ACL => self::CONVERSION_ACL], methods: ['POST'])]
+    public function convert(string $id, Request $request, Context $context): Response
+    {
+        return $this->handle(function () use ($id, $request, $context): array {
+            $result = $this->conversion->convert($id, $this->replaceEntryIds($this->payload($request)), $context);
+
+            return [
+                'id' => $result['id'],
+                'actionIds' => (object) $result['actionIds'],
+                'hookIds' => (object) $result['hookIds'],
+                'preview' => self::previewBody($result['preview']),
+                'pathsChanged' => $result['pathsChanged'],
+                'readMode' => $result['readMode'],
+            ];
+        });
+    }
+
     #[Route(path: self::BASE . '/{id}/policy', name: 'api.action.muwa.agent.setup.policy', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.viewer']], methods: ['GET'])]
     public function policy(string $id): Response
     {
@@ -108,6 +136,25 @@ final class SetupController
 
             return ['valid' => true, 'steps' => $this->steps($this->blueprintValidator->validate($payload['blueprint']))];
         });
+    }
+
+    /**
+     * Body `{"replaceEntryIds": [...]}` (key optional): a list of entry ids.
+     *
+     * @param array<mixed> $payload
+     * @return list<string>
+     */
+    private function replaceEntryIds(array $payload): array
+    {
+        $ids = $payload['replaceEntryIds'] ?? [];
+        $valid = array_diff(array_keys($payload), ['replaceEntryIds']) === []
+            && is_array($ids) && array_is_list($ids)
+            && array_filter($ids, static fn (mixed $id): bool => !is_string($id) || preg_match('/^[0-9a-f]{32}$/D', $id) !== 1) === [];
+        if (!$valid) {
+            throw SetupException::invalidValues(['replaceEntryIds']);
+        }
+
+        return $ids;
     }
 
     /**

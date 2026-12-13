@@ -11,6 +11,7 @@
  */
 namespace MuckiSafeAgentPlugin\Service\Setup;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Context;
@@ -33,7 +34,9 @@ use Shopware\Core\Framework\Uuid\Uuid;
  * Read mode (spec 5.1): a new setup gets the resolved mode; an existing setup
  * keeps its stored mode, except `capability` falls back to `acl` when the
  * conditions no longer hold (`readModeDowngraded`). `acl` never switches to
- * `capability` on save (only an explicit conversion does).
+ * `capability` on save (only an explicit conversion does). resave() re-saves
+ * a stored setup with an explicit mode (update protection: `acl`, conversion:
+ * `capability`), see ReadAccessUpgrade and ReadModeConversion.
  *
  * /host sources (spec 5.3): a `capability` setup with a hook target writes
  * its folders and own dump path as `/host<path>` entries into the bound
@@ -64,6 +67,55 @@ final class SetupConfigurator
     public function save(SetupDraft $draft, Context $context): array
     {
         return $this->connection->transactional(fn (): array => $this->saveInTransaction($draft, $context));
+    }
+
+    /**
+     * Re-saves a stored setup like save() (one transaction, hooks stay at the
+     * stored target) with the options merged (top-level keys replaced). A
+     * null mode applies the mode rule; an explicit mode overrides it. Unlike
+     * save(), actions and hooks disabled by hand stay disabled (save() is the
+     * wizard's explicit write and enables them, resave() is a side effect).
+     *
+     * @param array<string, mixed> $optionsOverride
+     * @return array{id: string, actionIds: array<string, string>, hookIds: array<string, string>, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool, readMode: string, readModeDowngraded: bool}
+     */
+    public function resave(string $id, array $optionsOverride, ?ReadMode $mode, Context $context): array
+    {
+        return $this->connection->transactional(function () use ($id, $optionsOverride, $mode, $context): array {
+            $stored = $this->load($id);
+            $draft = SetupDraft::fromPayload([
+                'id' => $id,
+                'name' => $stored['name'],
+                'shortName' => $stored['shortName'],
+                'blueprint' => $stored['blueprint'],
+                'values' => $stored['values'],
+                'options' => array_replace($stored['options'], $optionsOverride),
+            ]);
+            $disabled = $this->disabledIds($stored);
+            $result = $this->saveInTransaction($draft, $context, $mode);
+            $this->keepDisabled($disabled);
+
+            return $result;
+        });
+    }
+
+    /**
+     * What a read mode conversion needs of a stored setup: its values, hook
+     * target, own /host entry ids and host source paths (without /host).
+     *
+     * @return array{values: array<mixed>, target: array{facilityRepositoryId: string, agentHostId: string}|null, backupPathIds: list<string>, sourcePaths: list<string>}
+     */
+    public function sourceState(string $id): array
+    {
+        $stored = $this->load($id);
+        $input = $this->compiler->storedInput($stored['blueprint'], $stored['values'], $stored['options'], $stored['readMode']);
+
+        return [
+            'values' => $stored['values'],
+            'target' => $stored['target'],
+            'backupPathIds' => $stored['backupPathIds'],
+            'sourcePaths' => SetupSourceWriter::sourcePaths($input),
+        ];
     }
 
     public function delete(string $id, Context $context): void
@@ -130,11 +182,11 @@ final class SetupConfigurator
     }
 
     /** @return array{id: string, actionIds: array<string, string>, hookIds: array<string, string>, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool, readMode: string, readModeDowngraded: bool} */
-    private function saveInTransaction(SetupDraft $draft, Context $context): array
+    private function saveInTransaction(SetupDraft $draft, Context $context, ?ReadMode $forcedMode = null): array
     {
         $stored = $draft->id === null ? null : $this->load($draft->id);
         $this->assertShortName($draft, $stored);
-        $readMode = $this->readMode($draft, $stored);
+        $readMode = $forcedMode === null ? $this->readMode($draft, $stored) : ['mode' => $forcedMode, 'downgraded' => false];
         $compiled = $this->compileDraft($draft, $stored, $readMode['mode']);
         $plan = $this->checkBeforeWrite($draft, $stored, $compiled, $context);
 
@@ -222,6 +274,51 @@ final class SetupConfigurator
         }
 
         return $this->sources->write($target['facilityRepositoryId'], SetupSourceWriter::sourcePaths($input), $owned);
+    }
+
+    /**
+     * @param array{actionIds: array<string, string>, maintenanceIds: array<string, string|null>, hookIds: array<string, string>} $stored
+     * @return array<string, list<string>> table => ids of the setup's disabled rows
+     */
+    private function disabledIds(array $stored): array
+    {
+        $actionIds = array_filter([...array_values($stored['actionIds']), ...array_values($stored['maintenanceIds'])], 'is_string');
+
+        return [
+            'muwa_agent_action' => $this->disabledRows('muwa_agent_action', array_values($actionIds)),
+            'muwa_agent_repository_hook' => $this->disabledRows('muwa_agent_repository_hook', array_values($stored['hookIds'])),
+        ];
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    private function disabledRows(string $table, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT LOWER(HEX(`id`)) FROM `' . $table . '` WHERE `enabled` = 0 AND `id` IN (:ids)',
+            ['ids' => array_map(Uuid::fromHexToBytes(...), $ids)],
+            ['ids' => ArrayParameterType::BINARY]
+        ));
+    }
+
+    /** @param array<string, list<string>> $disabled table => ids */
+    private function keepDisabled(array $disabled): void
+    {
+        foreach ($disabled as $table => $ids) {
+            if ($ids !== []) {
+                $this->connection->executeStatement(
+                    'UPDATE `' . $table . '` SET `enabled` = 0 WHERE `id` IN (:ids)',
+                    ['ids' => array_map(Uuid::fromHexToBytes(...), $ids)],
+                    ['ids' => ArrayParameterType::BINARY]
+                );
+            }
+        }
     }
 
     /** @return array<string, PhaseAction|null> purpose value => action (null: nothing to do) */

@@ -13,6 +13,7 @@ namespace MuckiSafeAgentPlugin\tests\Integration\Controller\Admin;
 
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Controller\Admin\SetupController;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion;
 use MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
@@ -339,14 +340,86 @@ final class SetupControllerHttpTest extends TestCase
         self::assertNotSame('missing_privilege', json_decode((string) $privileged->getResponse()->getContent(), true)['error'] ?? null);
     }
 
-    /**
-     * Serves the setup routes with a configurator whose container environment
-     * meets every capability condition (HostEnvironment constructor seam); the
-     * real controller instance is restored in tearDown.
-     */
+    public function testConversionRequiresEditorAndSystemBackupPrivilege(): void
+    {
+        $id = Uuid::randomHex();
+        foreach ([['muwa_agent.editor'], ['muwa_agent.system_backup'], ['muwa_agent.viewer']] as $permissions) {
+            $browser = $this->browserWithPermissions($permissions);
+            $browser->jsonRequest('GET', self::BASE . '/' . $id . '/conversion');
+            self::assertContains($browser->getResponse()->getStatusCode(), self::FORBIDDEN, implode(',', $permissions));
+            $browser->jsonRequest('POST', self::BASE . '/' . $id . '/conversion', ['replaceEntryIds' => []]);
+            self::assertContains($browser->getResponse()->getStatusCode(), self::FORBIDDEN, implode(',', $permissions));
+        }
+
+        $privileged = $this->browserWithPermissions(['muwa_agent.editor', 'muwa_agent.system_backup']);
+        $privileged->jsonRequest('GET', self::BASE . '/' . $id . '/conversion');
+        self::assertSame(['error' => 'setup_not_found'], $this->json($privileged, Response::HTTP_NOT_FOUND));
+    }
+
+    public function testConversionPreviewAndConvert(): void
+    {
+        $this->serveEnvironment(HostEnvironmentFiles::capable());
+        $id = $this->savedSetup(true);
+        $privileged = $this->browserWithPermissions(['muwa_agent.editor', 'muwa_agent.system_backup']);
+
+        $privileged->jsonRequest('GET', self::BASE . '/' . $id . '/conversion');
+        $preview = $this->json($privileged, Response::HTTP_OK);
+        // No hook target: nothing would be written into a repository.
+        self::assertSame(['possible' => true, 'reasons' => [], 'repositoryPaths' => [], 'sources' => []], $preview);
+
+        $privileged->jsonRequest('POST', self::BASE . '/' . $id . '/conversion', ['replaceEntryIds' => ['nope']]);
+        self::assertSame(['error' => 'invalid_values', 'fields' => ['replaceEntryIds']], $this->json($privileged, Response::HTTP_UNPROCESSABLE_ENTITY));
+
+        $privileged->jsonRequest('POST', self::BASE . '/' . $id . '/conversion', ['replaceEntryIds' => []]);
+        $body = $this->json($privileged, Response::HTTP_OK);
+        self::assertSame($id, $body['id']);
+        self::assertSame('capability', $body['readMode']);
+        self::assertStringContainsString('nextcloud-reader', $body['preview']['yaml']);
+        self::assertSame('capability', $this->connection->fetchOne('SELECT `read_mode` FROM `muwa_agent_setup`'));
+        self::assertStringContainsString('no-store', (string) $privileged->getResponse()->headers->get('Cache-Control'));
+    }
+
+    public function testConvertWithoutCapabilityReturns422WithReasons(): void
+    {
+        $this->serveEnvironment(HostEnvironmentFiles::create(true, false, false));
+        $id = $this->savedSetup(false);
+        $privileged = $this->browserWithPermissions(['muwa_agent.editor', 'muwa_agent.system_backup']);
+
+        $privileged->jsonRequest('POST', self::BASE . '/' . $id . '/conversion', ['replaceEntryIds' => []]);
+
+        self::assertSame(
+            ['error' => 'conversion_not_possible', 'reasons' => ['sameHost', 'capability']],
+            $this->json($privileged, Response::HTTP_UNPROCESSABLE_ENTITY)
+        );
+        self::assertSame('acl', $this->connection->fetchOne('SELECT `read_mode` FROM `muwa_agent_setup`'));
+    }
+
+    /** A setup without hooks, saved and then marked `acl` (like one saved before the container had the capability). */
+    private function savedSetup(bool $sameHost): string
+    {
+        $payload = $this->draftPayload();
+        $payload['values']['sameHost'] = $sameHost;
+        $editor = $this->browserWithPermissions(['muwa_agent.editor']);
+        $editor->jsonRequest('POST', self::BASE, $payload);
+        $id = (string) $this->json($editor, Response::HTTP_OK)['id'];
+        $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `read_mode` = \'acl\'');
+
+        return $id;
+    }
+
     private function serveCapableEnvironment(): void
     {
-        $this->environment = HostEnvironmentFiles::capable();
+        $this->serveEnvironment(HostEnvironmentFiles::capable());
+    }
+
+    /**
+     * Serves the setup routes with a configurator and conversion in the given
+     * container environment (HostEnvironment constructor seam); the real
+     * controller instance is restored in tearDown.
+     */
+    private function serveEnvironment(HostEnvironmentFiles $environment): void
+    {
+        $this->environment = $environment;
         $controller = self::getKernel()->getContainer()->get(SetupController::class);
         self::assertInstanceOf(SetupController::class, $controller);
         $read = static fn (object $object, string $name): mixed => (new \ReflectionProperty($object, $name))->getValue($object);
@@ -360,13 +433,16 @@ final class SetupControllerHttpTest extends TestCase
             new ReadModeResolver($this->environment->environment()),
             $read($base, 'sources')
         );
+        $resolver = new ReadModeResolver($this->environment->environment());
+        $conversion = new ReadModeConversion($this->connection, $configurator, $resolver, $read($base, 'sources'));
         $this->originalController = $controller;
         self::replaceService(SetupController::class, new SetupController(
             $read($controller, 'logger'),
             $configurator,
             $read($controller, 'policyExporter'),
             $read($controller, 'blueprintValidator'),
-            $read($controller, 'actionBuilder')
+            $read($controller, 'actionBuilder'),
+            $conversion
         ));
     }
 
