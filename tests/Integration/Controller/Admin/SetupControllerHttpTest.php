@@ -13,12 +13,17 @@ namespace MuckiSafeAgentPlugin\tests\Integration\Controller\Admin;
 
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Controller\Admin\SetupController;
+use MuckiSafeAgentPlugin\Migration\Migration1795478400CreateRollbackState;
+use MuckiSafeAgentPlugin\Service\Job\JobCreator;
+use MuckiSafeAgentPlugin\Service\Job\PrepareWindow;
 use MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion;
 use MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
+use MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview;
 use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
 use MuckiSafeAgentPlugin\tests\Support\HostEnvironmentFiles;
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Test\TestCaseBase\AdminApiTestBehaviour;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelLifecycleManager;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
@@ -101,8 +106,10 @@ final class SetupControllerHttpTest extends TestCase
         $editor->jsonRequest('POST', self::BASE . '/preview', $this->draftPayload());
         $body = $this->json($editor, Response::HTTP_OK);
 
-        self::assertSame(['actions', 'instructions', 'pathsChanged', 'policyHash', 'yaml'], $this->sortedKeys($body));
+        self::assertSame(['actions', 'instructions', 'pathsChanged', 'policyHash', 'readMode', 'readModeDowngraded', 'yaml'], $this->sortedKeys($body));
         self::assertTrue($body['pathsChanged']);
+        self::assertSame('acl', $body['readMode']);
+        self::assertFalse($body['readModeDowngraded']);
         self::assertStringContainsString('nextcloud-reader', $body['yaml']);
         self::assertSame(['post', 'pre'], $this->sortedKeys($body['actions']));
         self::assertSame('non_retryable', $body['actions']['pre']['idempotencyClass']);
@@ -140,6 +147,8 @@ final class SetupControllerHttpTest extends TestCase
         self::assertSame([], $body['hookIds']);
         self::assertSame(['actions', 'instructions', 'policyHash', 'yaml'], $this->sortedKeys($body['preview']));
         self::assertTrue($body['pathsChanged']);
+        self::assertSame('acl', $body['readMode']);
+        self::assertFalse($body['readModeDowngraded']);
         self::assertSame(1, $this->setupCount());
         self::assertStringContainsString('no-store', (string) $editor->getResponse()->headers->get('Cache-Control'));
 
@@ -394,15 +403,122 @@ final class SetupControllerHttpTest extends TestCase
         self::assertSame('acl', $this->connection->fetchOne('SELECT `read_mode` FROM `muwa_agent_setup`'));
     }
 
+    public function testListMarksConvertibleSetups(): void
+    {
+        $this->serveEnvironment(HostEnvironmentFiles::capable());
+        $convertible = $this->savedSetup(true);
+        $notConfirmed = $this->savedSetup(false, 'nc-other');
+        $capability = $this->savedSetup(true, 'nc-cap');
+        $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `read_mode` = \'capability\' WHERE `id` = UNHEX(:id)', ['id' => $capability]);
+
+        $viewer = $this->browserWithPermissions(['muwa_agent.viewer']);
+        $viewer->jsonRequest('GET', self::BASE . '/read-access');
+        $body = $this->json($viewer, Response::HTTP_OK);
+
+        $byId = array_column($body['setups'], null, 'id');
+        self::assertCount(3, $byId);
+        self::assertSame(['id' => $convertible, 'readMode' => 'acl', 'convertible' => true, 'gap' => null], $byId[$convertible]);
+        self::assertSame(['id' => $notConfirmed, 'readMode' => 'acl', 'convertible' => false, 'gap' => null], $byId[$notConfirmed]);
+        self::assertSame(['id' => $capability, 'readMode' => 'capability', 'convertible' => false, 'gap' => null], $byId[$capability]);
+        self::assertStringContainsString('no-store', (string) $viewer->getResponse()->headers->get('Cache-Control'));
+
+        $nobody = $this->browserWithPermissions(['product:read']);
+        $nobody->jsonRequest('GET', self::BASE . '/read-access');
+        self::assertContains($nobody->getResponse()->getStatusCode(), self::FORBIDDEN);
+    }
+
+    public function testListReportsTheNewestReadGap(): void
+    {
+        (new Migration1795478400CreateRollbackState())->update($this->connection);
+        $id = $this->savedSetup(false);
+        $withoutJobs = $this->savedSetup(false, 'nc-nojobs');
+        $hostId = $this->insertHost();
+        $setup = $this->connection->fetchAssociative(
+            'SELECT `action_ids`, LOWER(HEX(`prepare_action_id`)) AS `prepare` FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)',
+            ['id' => $id]
+        );
+        self::assertIsArray($setup);
+        $preActionId = (string) json_decode((string) $setup['action_ids'], true, 8, JSON_THROW_ON_ERROR)['pre'];
+        $read = static fn (int $skipped, bool $dryRun): array => [
+            'step' => 0, 'primitive' => 'filesystem.acl.read', 'dryRun' => $dryRun, 'visited' => 10, 'changed' => 1,
+            'skipped' => $skipped, 'modeChanged' => 0, 'foreignKept' => 0, 'paths' => ['private/a'],
+        ];
+        $this->insertFinishedJob((string) $setup['prepare'], $hostId, '-2 hours', [$read(7, false)]);
+        $newest = $this->insertFinishedJob($preActionId, $hostId, '-1 minute', [$read(2, false), ['step' => 3] + $read(3, false)]);
+        $this->insertFinishedJob((string) $setup['prepare'], $hostId, '-30 seconds', null);
+
+        $viewer = $this->browserWithPermissions(['muwa_agent.viewer']);
+        $viewer->jsonRequest('GET', self::BASE . '/read-access');
+        $setups = array_column($this->json($viewer, Response::HTTP_OK)['setups'], null, 'id');
+        $gap = $setups[$id]['gap'];
+        self::assertNull($setups[$withoutJobs]['gap']);
+
+        self::assertIsArray($gap);
+        self::assertSame($newest, $gap['jobId']);
+        self::assertSame(5, $gap['skipped']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T/', $gap['finishedAt']);
+        self::assertCount(2, $gap['reports']);
+        self::assertSame(['private/a'], $gap['reports'][0]['paths']);
+    }
+
+    /**
+     * @param list<array<string, mixed>>|null $reports
+     */
+    private function insertFinishedJob(string $actionId, string $hostId, string $finished, ?array $reports): string
+    {
+        $creator = self::getContainer()->get(JobCreator::class);
+        self::assertInstanceOf(JobCreator::class, $creator);
+        $utc = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $jobId = $creator->createPrepare($actionId, $hostId, new PrepareWindow($utc->modify('-1 second'), $utc->modify('+10 minutes')), Uuid::randomHex());
+        $this->connection->update('muwa_agent_job', [
+            'status' => 'succeeded',
+            'finished_at' => $utc->modify($finished)->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+            'step_reports' => $reports === null ? null : json_encode($reports, JSON_THROW_ON_ERROR),
+        ], ['id' => Uuid::fromHexToBytes($jobId)]);
+
+        return $jobId;
+    }
+
+    /** @return list<string> */
+    private function requiredCapabilities(): array
+    {
+        $all = [];
+        foreach ($this->connection->fetchFirstColumn('SELECT `required_capabilities` FROM `muwa_agent_action`') as $json) {
+            $all = [...$all, ...json_decode((string) $json, true, 8, JSON_THROW_ON_ERROR)];
+        }
+
+        return array_values(array_unique($all));
+    }
+
+    private function insertHost(): string
+    {
+        $id = Uuid::randomHex();
+        $this->connection->insert('muwa_agent_host', [
+            'id' => Uuid::fromHexToBytes($id),
+            'name' => 'gap-host',
+            'enabled' => 1,
+            'key_id' => 'gap-' . $id,
+            'secret_ciphertext' => random_bytes(32),
+            'secret_nonce' => random_bytes(24),
+            'secret_key_version' => 1,
+            // Every capability the saved setup's actions require.
+            'capabilities' => json_encode($this->requiredCapabilities(), JSON_THROW_ON_ERROR),
+            'created_at' => (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+        ]);
+
+        return $id;
+    }
+
     /** A setup without hooks, saved and then marked `acl` (like one saved before the container had the capability). */
-    private function savedSetup(bool $sameHost): string
+    private function savedSetup(bool $sameHost, string $shortName = 'nextcloud'): string
     {
         $payload = $this->draftPayload();
         $payload['values']['sameHost'] = $sameHost;
+        $payload['shortName'] = $shortName;
         $editor = $this->browserWithPermissions(['muwa_agent.editor']);
         $editor->jsonRequest('POST', self::BASE, $payload);
         $id = (string) $this->json($editor, Response::HTTP_OK)['id'];
-        $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `read_mode` = \'acl\'');
+        $this->connection->executeStatement('UPDATE `muwa_agent_setup` SET `read_mode` = \'acl\' WHERE `id` = UNHEX(:id)', ['id' => $id]);
 
         return $id;
     }
@@ -442,7 +558,8 @@ final class SetupControllerHttpTest extends TestCase
             $read($controller, 'policyExporter'),
             $read($controller, 'blueprintValidator'),
             $read($controller, 'actionBuilder'),
-            $conversion
+            $conversion,
+            new SetupReadAccessOverview($this->connection, $resolver)
         ));
     }
 

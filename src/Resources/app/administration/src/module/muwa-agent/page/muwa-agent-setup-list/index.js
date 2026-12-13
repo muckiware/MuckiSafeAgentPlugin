@@ -1,7 +1,7 @@
 import template from './muwa-agent-setup-list.html.twig';
 import './muwa-agent-setup-list.scss';
 import { setupErrorMessage, resolveBlobError } from '../../helper/setup-error';
-import { hasGrantReadFolder } from '../../helper/setup-prepare';
+import { hasGrantReadFolder, widensMode } from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 const { Mixin } = Shopware;
@@ -31,6 +31,10 @@ export default {
             isBusy: false,
             deleteSetup: null,
             prepareSetup: null,
+            preparePurpose: 'prepare',
+            conversionSetup: null,
+            gapSetup: null,
+            readAccess: {},
             deleteTemplate: null,
             duplicateSource: null,
             duplicateForm: { technicalName: '', label: '' },
@@ -43,11 +47,17 @@ export default {
             return this.acl.can('muwa_agent.editor');
         },
 
+        /** The conversion writes /host sources: editor plus system backup privilege (server: same ACL). */
+        canConvert() {
+            return this.acl.can('muwa_agent.editor') && this.acl.can('muwa_agent.system_backup');
+        },
+
         setupColumns() {
             return [
                 { property: 'name', label: this.$t('muwa-agent.setup.nameLabel'), primary: true },
                 { property: 'templateId', label: this.$t('muwa-agent.setup.templateLabel'), sortable: false },
                 { property: 'agentHostId', label: this.$t('muwa-agent.setup.agentLabel'), sortable: false },
+                { property: 'readMode', label: this.$t('muwa-agent.setup.readMode.label'), sortable: false },
                 { property: 'updatedAt', label: this.$t('muwa-agent.setup.updatedLabel') },
             ];
         },
@@ -89,6 +99,7 @@ export default {
                 this.repositoryFactory.create('muwa_agent_setup').search(setupCriteria, Shopware.Context.api),
                 this.repositoryFactory.create('muwa_agent_setup_template').search(templateCriteria, Shopware.Context.api),
                 this.repositoryFactory.create('muwa_agent_host').search(new Criteria(1, 100), Shopware.Context.api),
+                this.loadReadAccess(),
             ]).then(([setups, templates, hosts]) => {
                 this.setups = Array.from(setups);
                 this.templates = Array.from(templates);
@@ -100,8 +111,60 @@ export default {
             });
         },
 
+        /** Derived read state (convertible, newest gap); the list still works without it. */
+        loadReadAccess() {
+            return this.muwaAgentSetupApiService.readAccess().then((result) => {
+                const entries = Array.isArray(result?.setups) ? result.setups : [];
+                this.readAccess = Object.fromEntries(entries.map((entry) => [entry.id, entry]));
+            }).catch(() => {
+                this.readAccess = {};
+            });
+        },
+
         canPrepare(setup) {
             return this.acl.can('muwa_agent.executor') && hasGrantReadFolder(setup);
+        },
+
+        readMode(setup) {
+            return setup.readMode === 'capability' ? 'capability' : 'acl';
+        },
+
+        isAcl(setup) {
+            return this.readMode(setup) === 'acl';
+        },
+
+        /** Warn badge: the acl.read step of a folder may widen the visible mode. */
+        isWidening(setup) {
+            return this.isAcl(setup) && widensMode(setup);
+        },
+
+        isConvertible(setup) {
+            return this.isAcl(setup) && this.readAccess[setup.id]?.convertible === true;
+        },
+
+        gap(setup) {
+            return this.isAcl(setup) ? (this.readAccess[setup.id]?.gap ?? null) : null;
+        },
+
+        gapDate(gap) {
+            return this.$d(new Date(gap.finishedAt), 'long');
+        },
+
+        onMaintenance(setup, purpose) {
+            this.preparePurpose = purpose;
+            this.prepareSetup = setup;
+        },
+
+        onCloseMaintenance() {
+            this.prepareSetup = null;
+            this.loadReadAccess();
+        },
+
+        /** After the conversion: offer "Leserechte zurücknehmen" (revoke preview first). */
+        onConversionRevoke(purpose) {
+            const setup = this.conversionSetup;
+            this.conversionSetup = null;
+            this.onMaintenance(setup, purpose);
         },
 
         templateLabel(setup) {

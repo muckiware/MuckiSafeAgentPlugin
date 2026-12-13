@@ -9,7 +9,8 @@ const { Criteria } = Shopware.Data;
  * Step 6 (Hooks, optional): Facility repository and agent for one hook per
  * phase of the setup. The page saves (`hooks: {...}` or `hooks: null`); this
  * component shows per phase which conflict blocks it (HOOK_CONFLICT with the
- * owning action, JOB_RUNNING), plus legacy-hook and capability hints. The
+ * owning action, JOB_RUNNING), plus legacy-hook and capability hints and,
+ * in mode capability, that the sources are written (system backup right). The
  * server checks remain authoritative.
  */
 export default {
@@ -25,6 +26,7 @@ export default {
         actionIds: { type: Object, required: true },
         hookTarget: { type: Object, required: false, default: null },
         prepareSetup: { type: Object, required: false, default: null },
+        readMode: { type: String, required: false, default: null },
         defaultAgentHostId: { type: String, required: false, default: null },
         error: { type: [Object, Error], required: false, default: null },
         isSaving: { type: Boolean, required: false, default: false },
@@ -84,6 +86,15 @@ export default {
 
         canPrepare() {
             return this.acl.can('muwa_agent.executor') && Boolean(this.prepareSetup?.id) && hasGrantReadFolder(this.prepareSetup);
+        },
+
+        /** Mode capability: saving the hooks writes the /host sources, which needs the system backup privilege. */
+        isCapability() {
+            return this.readMode === 'capability';
+        },
+
+        lacksSourcePrivilege() {
+            return this.isCapability && !this.acl.can('muwa_agent.system_backup');
         },
 
         errorFields() {

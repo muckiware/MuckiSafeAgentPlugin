@@ -1,0 +1,120 @@
+{% block muwa_agent_setup_conversion_modal %}
+    {# No tooltips and no help texts inside this modal (6.7 render issues); hints are plain paragraphs. #}
+    <sw-modal
+        class="muwa-agent-setup-conversion-modal"
+        :title="$t('muwa-agent.setup.conversion.title', { name: setup.name })"
+        :is-loading="isLoading"
+        variant="default"
+        @modal-close="$emit('close')"
+    >
+        {% block muwa_agent_setup_conversion_modal_intro %}
+            <p>{{ $t('muwa-agent.setup.conversion.intro') }}</p>
+        {% endblock %}
+
+        {% block muwa_agent_setup_conversion_modal_errors %}
+            <sw-alert
+                v-if="loadError"
+                variant="error"
+            >
+                {{ loadErrorText }}
+            </sw-alert>
+
+            <sw-alert
+                v-if="preview && !preview.possible"
+                variant="warning"
+                :title="$t('muwa-agent.setup.conversion.notPossibleTitle')"
+            >
+                {{ $t('muwa-agent.setup.conversion.notPossibleText') }}
+                <ul>
+                    <li
+                        v-for="reason in reasons"
+                        :key="reason"
+                    >
+                        {{ reason }}
+                    </li>
+                </ul>
+            </sw-alert>
+        {% endblock %}
+
+        {% block muwa_agent_setup_conversion_modal_paths %}
+            <template v-if="preview && preview.possible && !converted">
+                <h4>{{ $t('muwa-agent.setup.conversion.pathsTitle') }}</h4>
+                <p v-if="repositoryPaths.length === 0">{{ $t('muwa-agent.setup.conversion.pathsEmpty') }}</p>
+                <template v-else>
+                    <p>{{ $t('muwa-agent.setup.conversion.pathsHint') }}</p>
+                    <sw-checkbox-field
+                        v-for="entry in repositoryPaths"
+                        :key="entry.id"
+                        v-model:value="selected[entry.id]"
+                        :label="entry.path"
+                        :disabled="isConverting"
+                    />
+                </template>
+
+                <template v-if="sources.length > 0">
+                    <h4>{{ $t('muwa-agent.setup.conversion.sourcesTitle') }}</h4>
+                    <ul class="muwa-agent-setup-conversion-modal__sources">
+                        <li
+                            v-for="source in sources"
+                            :key="source"
+                        >
+                            <code>{{ source }}</code>
+                        </li>
+                    </ul>
+                </template>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_conversion_modal_hints %}
+            <template v-if="preview && preview.possible">
+                <p>{{ $t('muwa-agent.setup.conversion.policyOrderHint') }}</p>
+                <p>{{ $t('muwa-agent.setup.conversion.snapshotHint') }}</p>
+                <p>{{ $t('muwa-agent.setup.conversion.overrideHint') }}</p>
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_conversion_modal_result %}
+            <sw-alert
+                v-if="convertError"
+                variant="error"
+            >
+                {{ convertErrorText }}
+            </sw-alert>
+
+            <sw-alert
+                v-if="converted"
+                variant="success"
+            >
+                {{ $t('muwa-agent.setup.conversion.success') }}
+            </sw-alert>
+            <p v-if="converted && canRevoke">{{ $t('muwa-agent.setup.conversion.revokeOffer') }}</p>
+        {% endblock %}
+
+        <template #modal-footer>
+            <sw-button
+                size="small"
+                @click="$emit('close')"
+            >
+                {{ $t('global.default.close') }}
+            </sw-button>
+            <sw-button
+                v-if="converted && canRevoke"
+                size="small"
+                variant="danger"
+                @click="onRevoke"
+            >
+                {{ $t('muwa-agent.setup.maintenance.revoke') }}
+            </sw-button>
+            <sw-button
+                v-else
+                size="small"
+                variant="primary"
+                :disabled="!canConvert"
+                :is-loading="isConverting"
+                @click="onConvert"
+            >
+                {{ $t('muwa-agent.setup.conversion.convertButton') }}
+            </sw-button>
+        </template>
+    </sw-modal>
+{% endblock %}

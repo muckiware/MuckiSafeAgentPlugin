@@ -16,3 +16,13 @@
         justify-self: end;
     }
 }
+
+.muwa-agent-setup-list__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.muwa-agent-setup-list__gap {
+    text-decoration: none;
+}

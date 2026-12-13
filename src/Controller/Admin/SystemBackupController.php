@@ -17,6 +17,8 @@ use MuckiSafeAgentPlugin\Core\Defaults as PluginDefaults;
 use MuckiSafeAgentPlugin\Exception\MissingPrivilegeException;
 use MuckiSafeAgentPlugin\Exception\SystemBackupException;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
+use MuckiSafeAgentPlugin\Service\Setup\ReadAccessUpgrade;
+use MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupHostBrowser;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProbe;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner;
@@ -60,6 +62,8 @@ final class SystemBackupController
     public const SERVICE_SYSTEM_BACKUPS = 'systemBackups';
     public const SERVICE_REPOSITORIES = 'repositories';
     public const SERVICE_STATS = 'stats';
+    public const SERVICE_READ_ACCESS_UPGRADE = 'readAccessUpgrade';
+    public const SERVICE_READ_ACCESS_OVERVIEW = 'readAccessOverview';
 
     public function __construct(
         private readonly LoggerInterface $logger,
@@ -82,6 +86,7 @@ final class SystemBackupController
                 'enabled' => $toggle->isEnabled(),
                 'status' => $this->status->collect(),
                 'sets' => $this->sets($systemBackups, $repositories, $stats, $context),
+                'readAccess' => $this->readAccess(),
                 'suggestions' => [
                     'etc' => ['repositoryPath' => '/var/backups/muckisafe/host-etc', 'restorePath' => '/var/restores/muckisafe/host-etc'],
                     'var' => ['repositoryPath' => '/var/backups/muckisafe/host-var', 'restorePath' => '/var/restores/muckisafe/host-var'],
@@ -164,6 +169,20 @@ final class SystemBackupController
 
             return $this->noContent();
         });
+    }
+
+    /**
+     * Setup warnings (spec 5.6/5.9): setups without the update protection and
+     * `capability` setups whose conditions are no longer met.
+     *
+     * @return array{unprotectedCount: int, capabilityWithoutCapability: list<array{id: string, name: string, reasons: list<string>}>}
+     */
+    private function readAccess(): array
+    {
+        return [
+            'unprotectedCount' => $this->service(self::SERVICE_READ_ACCESS_UPGRADE, ReadAccessUpgrade::class)->unprotectedCount(),
+            'capabilityWithoutCapability' => $this->service(self::SERVICE_READ_ACCESS_OVERVIEW, SetupReadAccessOverview::class)->capabilityWithoutCapability(),
+        ];
     }
 
     /** @param \Closure(): JsonResponse $operation */

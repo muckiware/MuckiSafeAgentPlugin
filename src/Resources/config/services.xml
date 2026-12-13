@@ -254,6 +254,8 @@
                 <argument key="systemBackups" type="service" id="muwa_agent_system_backup.repository"/>
                 <argument key="repositories" type="service" id="muwa_backup_repository.repository" on-invalid="null"/>
                 <argument key="stats" type="service" id="muwa_backup_repository_stats.repository" on-invalid="null"/>
+                <argument key="readAccessUpgrade" type="service" id="MuckiSafeAgentPlugin\Service\Setup\ReadAccessUpgrade"/>
+                <argument key="readAccessOverview" type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview"/>
             </argument>
             <tag name="controller.service_arguments"/>
         </service>
@@ -378,6 +380,10 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ReadAccessUpgrade"/>
             <tag name="console.command"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver"/>
+        </service>
         <service id="MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator"/>
@@ -409,6 +415,7 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ActionBuilder"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview"/>
             <tag name="controller.service_arguments"/>
         </service>
         <service id="MuckiSafeAgentPlugin\Controller\Admin\SetupTemplateController" public="true">

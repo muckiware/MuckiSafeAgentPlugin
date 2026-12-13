@@ -37,6 +37,22 @@
                         </div>
                     {% endblock %}
 
+                    {% block muwa_agent_setup_wizard_read_mode %}
+                        <p
+                            v-if="readMode && stepIndex >= 3"
+                            class="muwa-agent-setup-wizard__read-mode"
+                        >
+                            <sw-label
+                                :variant="readMode === 'acl' ? 'warning' : 'success'"
+                                appearance="pill"
+                                size="small"
+                            >
+                                {{ readMode === 'acl' ? $t('muwa-agent.setup.readMode.acl') : $t('muwa-agent.setup.readMode.capability') }}
+                            </sw-label>
+                            {{ readMode === 'acl' ? $t('muwa-agent.setup.readMode.aclHint') : $t('muwa-agent.setup.readMode.capabilityHint') }}
+                        </p>
+                    {% endblock %}
+
                     {% block muwa_agent_setup_wizard_template_step %}
                         <div
                             v-if="stepIndex === 0"
@@ -156,6 +172,23 @@
                             >
                                 {{ $t('muwa-agent.setup.wizard.maxEntriesHint') }}
                             </p>
+                            <template v-if="showWidenMode">
+                                <h4 class="muwa-agent-setup-wizard__section">{{ $t('muwa-agent.setup.wizard.widenModeTitle') }}</h4>
+                                <p
+                                    v-if="widenInherited"
+                                    class="muwa-agent-setup-wizard__notice"
+                                >
+                                    {{ $t('muwa-agent.setup.wizard.widenModeInherited') }}
+                                </p>
+                                <sw-switch-field
+                                    v-for="folder in grantReadFolders"
+                                    :key="`widen-${folder.key}`"
+                                    v-model:value="options.widenMode[folder.key]"
+                                    :label="$t('muwa-agent.setup.wizard.widenModeLabel', { folder: folder.label })"
+                                    :disabled="!canEdit"
+                                />
+                                <p class="muwa-agent-setup-wizard__hint">{{ $t('muwa-agent.setup.wizard.widenModeHint') }}</p>
+                            </template>
                             <sw-switch-field
                                 v-model:value="options.failOnError"
                                 :label="$t('muwa-agent.setup.wizard.failOnErrorLabel')"
@@ -204,6 +237,7 @@
                             :action-ids="actionIds"
                             :hook-target="hookTarget"
                             :prepare-setup="prepareSetup"
+                            :read-mode="readMode"
                             :default-agent-host-id="form.agentHostId"
                             :error="hooksError"
                             :is-saving="isBusy"

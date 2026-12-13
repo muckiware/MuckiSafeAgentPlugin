@@ -52,6 +52,8 @@ export default {
             actionIds: {},
             hookTarget: null,
             hooksError: null,
+            readMode: null,
+            widenInherited: false,
             isLoading: false,
             isBusy: false,
         };
@@ -88,7 +90,17 @@ export default {
                 agentHostId: this.form.agentHostId,
                 blueprint: this.draftBlueprint,
                 values: this.values,
+                readMode: this.readMode,
             };
+        },
+
+        /** Folders with an acl.read step: the widenMode switches (mode acl only). */
+        grantReadFolders() {
+            return this.folders.filter((folder) => folder.grantRead === true);
+        },
+
+        showWidenMode() {
+            return this.readMode === 'acl' && this.grantReadFolders.length > 0;
         },
 
         templateFolderKeys() {
@@ -214,8 +226,10 @@ export default {
             this.useHealthCheck = Boolean(setup.blueprint.healthCheck);
             this.form = { name: setup.name, shortName: setup.shortName, agentHostId: setup.agentHostId ?? null };
             this.values = Draft.initialValues(setup.blueprint, this.healthCheckSource, setup.values);
-            this.options = Draft.initialOptions(setup.blueprint, setup.options);
+            this.options = Draft.initialOptions(setup.blueprint, setup.options ?? {});
+            this.widenInherited = Draft.lacksWidenMode(setup.options ?? {});
             this.actionIds = { ...(setup.actionIds ?? {}) };
+            this.readMode = setup.readMode ?? null;
             this.hookTarget = setup.facilityRepositoryId
                 ? { facilityRepositoryId: setup.facilityRepositoryId, agentHostId: setup.agentHostId }
                 : null;
@@ -283,6 +297,7 @@ export default {
             this.isBusy = true;
             try {
                 this.preview = await this.muwaAgentSetupApiService.preview(this.buildPayload());
+                this.readMode = this.preview.readMode ?? this.readMode;
                 this.fieldErrors = {};
                 this.stepIndex += 1;
             } catch (exception) {
@@ -335,6 +350,7 @@ export default {
                 this.setupId = result.id;
                 this.actionIds = { ...result.actionIds };
                 this.preview = { ...result.preview, pathsChanged: result.pathsChanged };
+                this.applyReadMode(result);
                 this.isSaved = true;
                 this.fieldErrors = {};
                 this.notifySuccess('muwa-agent.setup.wizard.saveSuccess');
@@ -365,6 +381,7 @@ export default {
             try {
                 const result = await this.muwaAgentSetupApiService.save({ ...this.buildPayload(), ...hooksPart });
                 this.actionIds = { ...result.actionIds };
+                this.applyReadMode(result);
                 this.hookTarget = hooksPart.hooks;
                 this.notifySuccess(successKey);
             } catch (exception) {
@@ -372,6 +389,17 @@ export default {
                 this.notifyError(exception);
             } finally {
                 this.isBusy = false;
+            }
+        },
+
+        /** A saved `capability` setup falls back to `acl` when its conditions no longer hold. */
+        applyReadMode(result) {
+            this.readMode = result.readMode ?? this.readMode;
+            if (result.readModeDowngraded === true) {
+                this.createNotificationWarning({
+                    title: this.$t('global.default.warning'),
+                    message: this.$t('muwa-agent.setup.readMode.downgraded'),
+                });
             }
         },
 
@@ -383,12 +411,14 @@ export default {
             this.folders.push(Draft.addedFolder(key, label));
             this.values.folders[key] = { path };
             this.options.maxEntries[key] = Draft.DEFAULT_MAX_ENTRIES;
+            this.options.widenMode[key] = false;
         },
 
         onRemoveFolder(key) {
             this.folders = this.folders.filter((folder) => folder.key !== key);
             delete this.values.folders[key];
             delete this.options.maxEntries[key];
+            delete this.options.widenMode[key];
         },
 
         notifyError(exception) {

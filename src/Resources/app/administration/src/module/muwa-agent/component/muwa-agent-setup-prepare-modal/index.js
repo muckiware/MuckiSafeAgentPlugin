@@ -1,6 +1,12 @@
 import template from './muwa-agent-setup-prepare-modal.html.twig';
 import { setupErrorCode, setupErrorMessage } from '../../helper/setup-error';
-import { grantReadFolders, PREPARE_TERMINAL_STATUSES, PREPARE_POLICY_RESULT_CODES } from '../../helper/setup-prepare';
+import {
+    grantReadFolders,
+    stepReports,
+    MAINTENANCE_PURPOSES,
+    PREPARE_TERMINAL_STATUSES,
+    PREPARE_POLICY_RESULT_CODES,
+} from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 
@@ -8,9 +14,45 @@ const POLL_INTERVAL_MS = 2000;
 const POLL_FAILURE_WARNING_THRESHOLD = 3;
 const FATAL_POLL_STATUS = [401, 403];
 
+/** Texts per variant: prepare is "grant" in mode acl and "check" in mode capability. */
+const VARIANTS = {
+    grant: {
+        title: 'muwa-agent.setup.prepare.title',
+        intro: 'muwa-agent.setup.prepare.intro',
+        start: 'muwa-agent.setup.prepare.start',
+        success: 'muwa-agent.setup.prepare.success',
+    },
+    check: {
+        title: 'muwa-agent.setup.prepare.checkTitle',
+        intro: 'muwa-agent.setup.prepare.checkIntro',
+        start: 'muwa-agent.setup.prepare.start',
+        success: 'muwa-agent.setup.prepare.checkSuccess',
+    },
+    gapCheck: {
+        title: 'muwa-agent.setup.prepare.gapCheckTitle',
+        intro: 'muwa-agent.setup.prepare.gapCheckIntro',
+        start: 'muwa-agent.setup.prepare.start',
+        success: 'muwa-agent.setup.prepare.gapCheckSuccess',
+    },
+    revokePreview: {
+        title: 'muwa-agent.setup.prepare.revokeTitle',
+        intro: 'muwa-agent.setup.prepare.revokeIntro',
+        start: 'muwa-agent.setup.prepare.revokePreviewStart',
+        success: 'muwa-agent.setup.prepare.revokePreviewSuccess',
+    },
+    revoke: {
+        title: 'muwa-agent.setup.prepare.revokeTitle',
+        intro: 'muwa-agent.setup.prepare.revokeIntro',
+        start: 'muwa-agent.setup.prepare.revokeConfirmButton',
+        success: 'muwa-agent.setup.prepare.revokeSuccess',
+    },
+};
+
 /**
- * "Leserechte jetzt setzen": starts the prepare job of a saved setup (the host
- * agent grants the read ACLs of the grantRead folders) and polls its status
+ * Maintenance job of a saved setup (`purpose`): "Leserechte jetzt setzen" /
+ * "Zugriff prüfen" (prepare), "Lücken prüfen" (gapCheck, dry run) and
+ * "Leserechte zurücknehmen" (revokePreview, then after confirmation revoke).
+ * It starts the job and polls its status
  * every 2 seconds until it is final. A transient poll error keeps polling (a
  * warning shows after 3 failures in a row); only a vanished job (404
  * prepare_job_not_found) or a lost permission (401/403) ends it. The timer is
@@ -31,6 +73,12 @@ export default {
             type: Object,
             required: true,
         },
+        purpose: {
+            type: String,
+            required: false,
+            default: 'prepare',
+            validator: (value) => MAINTENANCE_PURPOSES.includes(value),
+        },
     },
 
     data() {
@@ -47,10 +95,30 @@ export default {
             isLoadingOutput: false,
             timer: null,
             isUnmounted: false,
+            currentPurpose: this.purpose,
+            confirmRevoke: false,
         };
     },
 
     computed: {
+        texts() {
+            if (this.currentPurpose === 'prepare') {
+                return this.setup.readMode === 'capability' ? VARIANTS.check : VARIANTS.grant;
+            }
+
+            return VARIANTS[this.currentPurpose];
+        },
+
+        reports() {
+            return stepReports(this.jobStatus);
+        },
+
+        /** The revoke preview succeeded: offer the real run (after a confirmation). */
+        canRequestRevoke() {
+            return this.currentPurpose === 'revokePreview' && this.outcome === 'success' && !this.confirmRevoke
+                && this.acl.can('muwa_agent.executor');
+        },
+
         folders() {
             return grantReadFolders(this.setup);
         },
@@ -142,7 +210,7 @@ export default {
             this.pollFatal = null;
             this.output = null;
             try {
-                const result = await this.muwaAgentSetupApiService.prepare(this.setup.id, this.agentHostId);
+                const result = await this.muwaAgentSetupApiService.startMaintenance(this.setup.id, this.currentPurpose, this.agentHostId);
                 this.jobId = result.jobId;
                 this.jobStatus = { status: 'queued', claimed: false, resultCode: null, resultSummary: null, finishedAt: null };
                 this.schedulePoll();
@@ -204,6 +272,24 @@ export default {
             }
             this.pollFailures += 1;
             this.schedulePoll();
+        },
+
+        onRequestRevoke() {
+            this.confirmRevoke = true;
+        },
+
+        /** Confirmed: the same modal runs the real revoke on the same agent (executors only). */
+        onConfirmRevoke() {
+            if (!this.acl.can('muwa_agent.executor')) {
+                return null;
+            }
+            this.stopPolling();
+            this.confirmRevoke = false;
+            this.currentPurpose = 'revoke';
+            this.jobId = null;
+            this.jobStatus = null;
+
+            return this.onStart();
         },
 
         async onShowOutput() {

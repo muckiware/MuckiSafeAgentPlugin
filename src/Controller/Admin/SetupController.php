@@ -28,13 +28,14 @@ use MuckiSafeAgentPlugin\Service\Setup\SetupDraft;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupInput;
 use MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter;
+use MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview;
 
 /**
  * Thin admin API over the setup services: preview, save, delete, policy
  * download, the read mode conversion (spec 5.9, needs the system backup
  * privilege because it writes /host sources) and the blueprint check behind
  * the builder's live preview.
- * Reading setups stays on the generic DAL API; writes go exclusively through
+ * Reading setups stays on the generic DAL API (plus the derived read state); writes go exclusively through
  * these routes. Templates live in SetupTemplateController.
  */
 #[Route(defaults: ['_routeScope' => ['administration']])]
@@ -52,7 +53,8 @@ final class SetupController
         private readonly SetupPolicyExporter $policyExporter,
         private readonly BlueprintValidator $blueprintValidator,
         private readonly ActionBuilder $actionBuilder,
-        private readonly ReadModeConversion $conversion
+        private readonly ReadModeConversion $conversion,
+        private readonly SetupReadAccessOverview $readAccess
     )
     {}
 
@@ -62,7 +64,8 @@ final class SetupController
         return $this->handle(function () use ($request): array {
             $result = $this->configurator->preview(SetupDraft::fromPayload($this->payload($request)));
 
-            return self::previewBody($result['preview']) + ['pathsChanged' => $result['pathsChanged']];
+            return self::previewBody($result['preview'])
+                + ['pathsChanged' => $result['pathsChanged'], 'readMode' => $result['readMode'], 'readModeDowngraded' => $result['readModeDowngraded']];
         });
     }
 
@@ -78,8 +81,20 @@ final class SetupController
                 'hookIds' => (object) $result['hookIds'],
                 'preview' => self::previewBody($result['preview']),
                 'pathsChanged' => $result['pathsChanged'],
+                'readMode' => $result['readMode'],
+                'readModeDowngraded' => $result['readModeDowngraded'],
             ];
         });
+    }
+
+    /**
+     * Read state per setup for the setup list (mode, `convertible`, newest
+     * read gap); the list itself is loaded through the DAL.
+     */
+    #[Route(path: self::BASE . '/read-access', name: 'api.action.muwa.agent.setup.read_access', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.viewer']], methods: ['GET'])]
+    public function readAccess(): Response
+    {
+        return $this->handle(fn (): array => ['setups' => $this->readAccess->setups()]);
     }
 
     #[Route(path: self::BASE . '/{id}', name: 'api.action.muwa.agent.setup.delete', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.editor']], methods: ['DELETE'])]

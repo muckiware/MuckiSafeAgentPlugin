@@ -22,6 +22,21 @@
 
         <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.hooks.intro') }}</p>
 
+        {% block muwa_agent_setup_hooks_sources %}
+            <p
+                v-if="isCapability"
+                class="muwa-agent-setup-hooks__hint"
+            >
+                {{ $t('muwa-agent.setup.hooks.capabilitySourcesHint') }}
+            </p>
+            <sw-alert
+                v-if="lacksSourcePrivilege"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.hooks.capabilityPrivilegeMissing') }}
+            </sw-alert>
+        {% endblock %}
+
         {% block muwa_agent_setup_hooks_unavailable %}
             <sw-alert
                 v-if="facilityUnavailable"

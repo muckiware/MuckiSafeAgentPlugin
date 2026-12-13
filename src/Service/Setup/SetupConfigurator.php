@@ -164,15 +164,17 @@ final class SetupConfigurator
      * Dry run of save() for the wizard: the same checks (short name,
      * blueprint, values) and generators, no write and no hook handling.
      *
-     * @return array{preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool}
+     * @return array{preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool, readMode: string, readModeDowngraded: bool}
      */
     public function preview(SetupDraft $draft): array
     {
         $stored = $draft->id === null ? null : $this->load($draft->id);
         $this->assertShortName($draft, $stored);
-        $compiled = $this->compileDraft($draft, $stored, $this->readMode($draft, $stored)['mode']);
+        $readMode = $this->readMode($draft, $stored);
+        $compiled = $this->compileDraft($draft, $stored, $readMode['mode']);
 
-        return ['preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']];
+        return ['preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']]
+            + ['readMode' => $readMode['mode']->value, 'readModeDowngraded' => $readMode['downgraded']];
     }
 
     /** True when the short names would produce overlapping aliases (equal, or one is the other plus `-...`). */
