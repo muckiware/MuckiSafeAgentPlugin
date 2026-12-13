@@ -259,15 +259,16 @@ func grantRead(fd int, st *unix.Stat_t, principal principalEntry, widen, dryRun 
 // When other named entries remain, the mask becomes the union of the group
 // class (the owning group and every named entry), like `setfacl -x`;
 // otherwise the result is the minimal ACL without a mask, whose group
-// class is the owning group entry.
+// class is the owning group entry. Both are limited by the old mask, so a
+// revoke never widens: a mask narrowed by hand (chmod) stays narrowed.
 func (a accessACL) revokeUser(uid uint32) (result accessACL, removed bool, remainingNamed int) {
-	var union uint16
+	union, limit := uint16(0), uint16(7)
 	for _, entry := range a {
 		switch {
 		case entry.tag == aclUser && entry.id == uid:
 			removed = true
 		case entry.tag == aclMask:
-			// recomputed below
+			limit = entry.perm // recomputed below
 		default:
 			if entry.tag == aclUser || entry.tag == aclGroup {
 				remainingNamed++
@@ -282,9 +283,19 @@ func (a accessACL) revokeUser(uid uint32) (result accessACL, removed bool, remai
 		return append(accessACL(nil), a...), false, remainingNamed
 	}
 	if remainingNamed == 0 {
-		return result, true, 0
+		return result.limitGroupObj(limit), true, 0
 	}
-	return append(result, aclEntry{tag: aclMask, perm: union, id: aclUndefined}), true, remainingNamed
+	return append(result, aclEntry{tag: aclMask, perm: union & limit, id: aclUndefined}), true, remainingNamed
+}
+
+// limitGroupObj limits the owning group entry to limit (in place).
+func (a accessACL) limitGroupObj(limit uint16) accessACL {
+	for i := range a {
+		if a[i].tag == aclGroupObj {
+			a[i].perm &= limit
+		}
+	}
+	return a
 }
 
 // revokeOutcome is what revokeRead did (or, in a dry run, would do).
@@ -301,8 +312,8 @@ type revokeOutcome struct {
 
 // revokeRead removes the principal's named entry from the access ACL of
 // fd. Without other named entries the access ACL is removed and the group
-// bits fall back to the owning group entry; otherwise the mask is
-// recomputed. Default ACLs stay untouched. The ACL of a hard-linked file is
+// bits fall back to the owning group entry AND the old mask; otherwise the
+// mask is recomputed and limited by the old mask. A revoke never widens. Default ACLs stay untouched. The ACL of a hard-linked file is
 // never changed: it would also apply to the file's other names, which may
 // lie outside the root. A dry run decides the same but never writes.
 func revokeRead(fd int, st *unix.Stat_t, uid uint32, dryRun bool) (revokeOutcome, error) {
@@ -333,9 +344,9 @@ func revokeRead(fd int, st *unix.Stat_t, uid uint32, dryRun bool) (revokeOutcome
 
 // removeACL removes the access ACL of fd and shows group as the group bits.
 // Removing the xattr keeps the mode (the group bits still show the old
-// mask), so the mode is set first: with the ACL still present that only
-// narrows the mask to the owning group, and a failure in between never
-// widens access.
+// mask), so the mode is set first: group is the owning group AND the old
+// mask, so with the ACL still present that only narrows the mask, and a
+// failure in between never widens access.
 func removeACL(fd int, mode, group uint32) error {
 	if err := unix.Fchmod(fd, mode&0o7707|group); err != nil {
 		return fmt.Errorf("restore mode: %w", err)

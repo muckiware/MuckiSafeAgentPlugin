@@ -1,6 +1,6 @@
 import template from './muwa-agent-setup-wizard.html.twig';
 import './muwa-agent-setup-wizard.scss';
-import { resolveBlobError, setupErrorMessage, setupFieldErrors } from '../../helper/setup-error';
+import { resolveBlobError, setupErrorCode, setupErrorData, setupErrorMessage, setupFieldErrors } from '../../helper/setup-error';
 import * as Draft from '../../helper/setup-draft';
 
 const { Criteria } = Shopware.Data;
@@ -13,7 +13,10 @@ const GIB = 1024 ** 3;
  * setup sends templateId + the template blueprint (extended folders, health
  * check kept or removed); a reopened one sends its stored blueprint copy
  * (R12/R14). Step 5 saves without `hooks` (keeps the target, R13), step 6
- * sends `hooks: {...}` or `hooks: null`.
+ * sends `hooks: {...}` or `hooks: null`. A save that would switch a
+ * `capability` setup back to `acl` and remove its /host sources answers 409
+ * `read_mode_downgrade`; the wizard lists the sources and, once confirmed,
+ * repeats the same save with `confirmDowngrade: true`.
  */
 export default {
     template,
@@ -54,6 +57,7 @@ export default {
             hooksError: null,
             readMode: null,
             widenInherited: false,
+            downgrade: null,
             isLoading: false,
             isBusy: false,
         };
@@ -343,10 +347,15 @@ export default {
             this.stepIndex = Draft.STEP_HOOKS;
         },
 
-        async onSave() {
+        onSave() {
+            return this.save({});
+        },
+
+        /** Step 5 save; `confirm` carries `confirmDowngrade` after the confirmation dialog. */
+        async save(confirm) {
             this.isBusy = true;
             try {
-                const result = await this.muwaAgentSetupApiService.save(this.buildPayload());
+                const result = await this.muwaAgentSetupApiService.save({ ...this.buildPayload(), ...confirm });
                 this.setupId = result.id;
                 this.actionIds = { ...result.actionIds };
                 this.preview = { ...result.preview, pathsChanged: result.pathsChanged };
@@ -355,6 +364,9 @@ export default {
                 this.fieldErrors = {};
                 this.notifySuccess('muwa-agent.setup.wizard.saveSuccess');
             } catch (exception) {
+                if (this.askDowngrade(exception, () => this.save({ confirmDowngrade: true }))) {
+                    return;
+                }
                 this.setFieldErrors(setupFieldErrors(this, exception));
                 this.notifyError(exception);
             } finally {
@@ -375,21 +387,42 @@ export default {
             return this.saveHooks({ hooks: null }, 'muwa-agent.setup.hooks.removeSuccess');
         },
 
-        async saveHooks(hooksPart, successKey) {
+        async saveHooks(hooksPart, successKey, confirm = {}) {
             this.isBusy = true;
             this.hooksError = null;
             try {
-                const result = await this.muwaAgentSetupApiService.save({ ...this.buildPayload(), ...hooksPart });
+                const result = await this.muwaAgentSetupApiService.save({ ...this.buildPayload(), ...hooksPart, ...confirm });
                 this.actionIds = { ...result.actionIds };
                 this.applyReadMode(result);
                 this.hookTarget = hooksPart.hooks;
                 this.notifySuccess(successKey);
             } catch (exception) {
+                if (this.askDowngrade(exception, () => this.saveHooks(hooksPart, successKey, { confirmDowngrade: true }))) {
+                    return;
+                }
                 this.hooksError = exception;
                 this.notifyError(exception);
             } finally {
                 this.isBusy = false;
             }
+        },
+
+        /** 409 read_mode_downgrade: show the sources that would be removed; `retry` saves again confirmed. */
+        askDowngrade(exception, retry) {
+            if (setupErrorCode(exception) !== 'read_mode_downgrade') {
+                return false;
+            }
+            const sources = setupErrorData(exception).sources;
+            this.downgrade = { sources: Array.isArray(sources) ? sources : [], retry };
+
+            return true;
+        },
+
+        onConfirmDowngrade() {
+            const retry = this.downgrade?.retry;
+            this.downgrade = null;
+
+            return retry ? retry() : null;
         },
 
         /** A saved `capability` setup falls back to `acl` when its conditions no longer hold. */

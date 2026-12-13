@@ -53,6 +53,18 @@
                             <span v-else>–</span>
                         </template>
 
+                        <template #column-readGapCount="{ item }">
+                            <sw-label
+                                v-if="item.readGapCount > 0"
+                                variant="warning"
+                                appearance="pill"
+                                size="small"
+                            >
+                                {{ $t('muwa-agent.run.readGapBadge', { count: item.readGapCount }) }}
+                            </sw-label>
+                            <span v-else>–</span>
+                        </template>
+
                         <template #actions="{ item }">
                             <sw-context-menu-item @click="selectedRun = item">
                                 {{ $t('muwa-agent.run.showJobs') }}

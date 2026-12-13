@@ -7,7 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.9.0]
 
 Plugin and agent 0.9.0 are released together. Update order: plugin update, `bin/console
-cache:clear`, then the agent on the host.
+cache:clear`, then the agent on the host right away. Between the plugin and the agent update, setup
+backups fail with `action_rejected` (an agent older than 0.9.0 does not know `widenMode`); the setup
+list marks such setups with "Agent too old". Updating the agent first would be worse: private data
+would be silently missing from the backups.
 
 - Setups get a read mode, `capability` or `acl`, decided by the plugin (the user cannot force it).
   `capability` applies when the setup is marked "same host", `/host` is mounted in the MuckiSafe
@@ -27,6 +30,8 @@ cache:clear`, then the agent on the host.
 - New agent primitive `filesystem.acl.revoke` (additive in DSL v1, capability reported in the
   heartbeat): takes back the principal's `user:<uid>` entries and restores the visible group bits
   (for example a private key is `0600` again), keeps other named entries, supports `dryRun`.
+  A revoke never widens: the group bits become `group::` AND the old mask (with other named
+  entries: the recomputed mask AND the old mask), so a mode narrowed by hand stays narrowed.
 - Setup maintenance jobs (job kind `prepare`): "Check access"/"Set read access now", gap check
   (dry run), revoke preview and "Take back read access". Each setup gets generated actions
   `setup-<short name>-<purpose>`; they count as setup-owned for the delete guard. The error code
@@ -48,22 +53,34 @@ cache:clear`, then the agent on the host.
   `bin/console muwa:agent:setup:protect` repeats it (for example if the update failed because of an
   old container cache or the Facility plugin was unavailable); the status shows the number of
   unprotected setups.
-- Saving a setup in mode `capability` requires the privilege `muwa_agent.system_backup`, because the
-  setup then writes `/host` sources into a Facility repository; the `/host` source guard accepts
-  those writes only from the setup (marked write context) and compares the paths against the
-  setup's own stored sources.
+- Saving a setup in mode `capability` requires the privilege `muwa_agent.system_backup` when it
+  writes new `/host` sources into a Facility repository (first binding, another repository or
+  changed source paths); renaming and options do not. The `/host` source guard accepts those
+  writes only from the setup (marked write context) and compares the paths against the setup's
+  own stored sources.
+- A save that would switch a `capability` setup with own `/host` sources back to `acl` stops
+  before any write with `409 read_mode_downgrade` (`repositoryId`, `sources`); the wizard lists the
+  sources and saves again with `confirmDowngrade: true` once confirmed.
+- Setup values: folder and dump paths longer than 255 bytes are field errors (`422`) instead of a
+  server error.
 - New admin route `GET /api/_action/muwa/agent/setup/read-access` (privilege
-  `muwa_agent.viewer`): read modes, convertible setups and the recorded gaps of all setups.
+  `muwa_agent.viewer`): read modes, convertible setups, the recorded gaps, `unprotected` (no
+  `widenMode` yet) and `agentOutdated` (bound agent without `filesystem.acl.revoke`) of all setups;
+  the setup list shows both as warning badges. The run list shows the read gaps of each run.
+- Setup list: "Check access" (mode `capability`) and "Take back read access" are offered also for
+  setups without a folder with read access (for example Paperless).
 - Schema (migration `1796600000`): `muwa_agent_setup.read_mode` (default `acl`),
   `backup_path_ids` and `maintenance_action_ids`; `muwa_agent_job.step_reports` (counts and
   truncated path lists per step, also for failed steps) and `muwa_agent_backup_run.read_gap_count`
-  (gap warning of a run). Step reports are part of the shared protocol fixtures.
+  (gap warning of a run, clamped to 2147483647). Step reports are part of the shared protocol
+  fixtures; the agent sends at most 50 paths per report and 200 over all reports of a job.
 - Examples (`examples/actions/*`) now set `"widenMode": true` on their `filesystem.acl.read`
   steps, because they check private data with `assert-readable`. New setups should use mode
   `capability` instead.
-- Known limitation (also in 0.8): the agent's systemd unit lacks `CAP_FSETID`, so an ACL or mode
-  change on a directory of a foreign group can clear its setgid bit. A grant or revoke of the
-  agent on such directories therefore may change `g+s`.
+- The agent's systemd unit now has `CAP_FSETID` in its `CapabilityBoundingSet`, so an ACL or mode
+  change by `filesystem.acl.read`/`filesystem.acl.revoke` on a directory of a foreign group keeps
+  its setgid bit (`g+s`; up to 0.8.x it could be cleared). Fixed only once the unit is installed
+  anew: rerun `install.sh` on the host (the agent update via `install.sh` does this).
 
 ## [0.8.3]
 

@@ -70,12 +70,17 @@ In particular:
   ACL is removed and the visible group bits fall back to the owning group
   (e.g. a private key is `0600` again); otherwise the mask is recomputed as
   the union of the owning group and the named entries, like `setfacl -x`.
+  A revoke never widens: the new group bits (or the new mask) are limited by
+  the old mask, i.e. group bits = `group::` AND old mask, so a mode narrowed
+  by hand after the grant (e.g. `chmod 0700`) stays narrowed.
   Symlinks, special files, hard-linked files and default ACLs stay
   unchanged. `dryRun: true` decides the same but writes nothing. The step
   reports visited, changed (or would-change), mode-changed, foreign-kept
   (other named entries kept) and skipped (hard-linked files that keep the
   entry) counts plus the first 50 paths whose visible mode changed, also
   when it fails. An entry set by hand for the same uid is removed as well.
+  Over all step reports of one job the agent sends at most 200 paths (the
+  counts stay complete).
 - `docker.container.control` takes a container alias and the closed
   `start`/`stop`/`restart` operation. Timeouts and the health condition come
   only from the alias' policy `control` block, whose absence forbids the step.

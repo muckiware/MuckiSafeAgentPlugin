@@ -67,6 +67,24 @@
                             >
                                 {{ $t('muwa-agent.setup.readMode.convertible') }}
                             </sw-label>
+                            <sw-label
+                                v-if="isUnprotected(item)"
+                                variant="danger"
+                                appearance="pill"
+                                size="small"
+                                :title="$t('muwa-agent.setup.readMode.unprotectedHint')"
+                            >
+                                {{ $t('muwa-agent.setup.readMode.unprotected') }}
+                            </sw-label>
+                            <sw-label
+                                v-if="isAgentOutdated(item)"
+                                variant="danger"
+                                appearance="pill"
+                                size="small"
+                                :title="$t('muwa-agent.setup.readMode.agentOutdatedHint')"
+                            >
+                                {{ $t('muwa-agent.setup.readMode.agentOutdated') }}
+                            </sw-label>
                             <a
                                 v-if="gap(item)"
                                 href="#"
@@ -101,7 +119,7 @@
                             {{ $t('muwa-agent.setup.yamlAction') }}
                         </sw-context-menu-item>
                         <sw-context-menu-item
-                            v-if="canPrepare(item)"
+                            v-if="canCheckAccess(item)"
                             @click="onMaintenance(item, 'prepare')"
                         >
                             {{ isAcl(item) ? $t('muwa-agent.setup.maintenance.grantNow') : $t('muwa-agent.setup.maintenance.checkAccess') }}
@@ -113,7 +131,7 @@
                             {{ $t('muwa-agent.setup.maintenance.gapCheck') }}
                         </sw-context-menu-item>
                         <sw-context-menu-item
-                            v-if="canPrepare(item)"
+                            v-if="canRevoke(item)"
                             @click="onMaintenance(item, 'revokePreview')"
                         >
                             {{ $t('muwa-agent.setup.maintenance.revoke') }}

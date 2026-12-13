@@ -771,7 +771,9 @@ Agent 0.9.0. Takes back the grants of `filesystem.acl.read` with the same
 walker and limits: it removes the entry `user:<uid>` of the principal from
 every directory and regular file and restores the visible group bits (a
 private key is `0600` again). Other named entries stay (the mask is
-recomputed); symlinks, special files, hard-linked files and default ACLs stay
+recomputed). A revoke never widens: group bits = `group::` AND the old mask
+(with other entries: the recomputed mask AND the old mask), so a mode narrowed
+by hand after the grant stays narrowed. Symlinks, special files, hard-linked files and default ACLs stay
 unchanged. `dryRun: true` only reports. The setup wizard offers it as "Take
 back read access" with a preview. Details: `docs/action-dsl-v1.md`.
 

@@ -24,7 +24,8 @@ use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
  * options: keep, maximumKeep, maximumBytes, maxEntries (map folderKey => int),
  *   failOnError, defaultTimeoutSeconds, maxTimeoutSeconds,
  *   widenMode (map folderKey => bool, only effective in ReadMode::Acl).
- * readMode: how the agent gets read access (decided by SetupConfigurator).
+ * readMode: how the agent gets read access (decided by SetupConfigurator;
+ *   no default, every caller states it).
  */
 final class SetupInput
 {
@@ -36,7 +37,7 @@ final class SetupInput
         public readonly Blueprint $blueprint,
         public readonly array $values,
         public readonly array $options,
-        public readonly ReadMode $readMode = ReadMode::Acl
+        public readonly ReadMode $readMode
     ) {
     }
 }

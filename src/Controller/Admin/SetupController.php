@@ -22,6 +22,7 @@ use MuckiSafeAgentPlugin\Service\Setup\ActionBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\PhaseAction;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\Service\Setup\SetupDraft;
@@ -181,7 +182,7 @@ final class SetupController
      */
     private function steps(Blueprint $blueprint): array
     {
-        $actions = $this->actionBuilder->build('preview', new SetupInput($blueprint, [], ['keep' => 1]));
+        $actions = $this->actionBuilder->build('preview', new SetupInput($blueprint, [], ['keep' => 1], ReadMode::Acl));
         $steps = [];
         foreach ($actions as $phase => $action) {
             $definition = json_decode($action->definition, true, 512, JSON_THROW_ON_ERROR);

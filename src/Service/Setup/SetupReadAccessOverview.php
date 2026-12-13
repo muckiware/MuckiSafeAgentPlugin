@@ -18,7 +18,11 @@ use Shopware\Core\Framework\Uuid\Uuid;
 /**
  * Read state of the setups for the admin (spec 5.6a/5.8/5.9):
  * - per setup: mode, `convertible` (mode `acl`, but the resolver would pick
- *   `capability` today) and the newest read gap report,
+ *   `capability` today), the newest read gap report, `unprotected` (options
+ *   without `widenMode` key, same definition as ReadAccessUpgrade) and
+ *   `agentOutdated` (the bound agent reported capabilities without
+ *   `filesystem.acl.revoke`, i.e. it is older than 0.9.0 and rejects the
+ *   setup's `widenMode` steps; an agent never seen is not judged),
  * - for the system backup status: `capability` setups whose conditions are
  *   no longer met.
  *
@@ -30,6 +34,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 final class SetupReadAccessOverview
 {
     private const READ_PRIMITIVE = 'filesystem.acl.read';
+    private const REVOKE_CAPABILITY = 'filesystem.acl.revoke';
     private const JOB_CANDIDATES = 5;
     /** Same page size as the admin setup list (Criteria(1, 100), sorted by name). */
     private const LIST_LIMIT = 100;
@@ -44,7 +49,7 @@ final class SetupReadAccessOverview
      * The first LIST_LIMIT setups in the order of the admin list (name),
      * with the newest gaps of all `acl` setups loaded in one query.
      *
-     * @return list<array{id: string, readMode: string, convertible: bool, gap: array{jobId: string, finishedAt: string, skipped: int, reports: list<array<mixed>>}|null}>
+     * @return list<array{id: string, readMode: string, convertible: bool, gap: array{jobId: string, finishedAt: string, skipped: int, reports: list<array<mixed>>}|null, unprotected: bool, agentOutdated: bool}>
      */
     public function setups(): array
     {
@@ -63,6 +68,8 @@ final class SetupReadAccessOverview
             'convertible' => self::mode($row) === ReadMode::Acl
                 && $this->resolver->resolve(self::decode($row['values'])) === ReadMode::Capability,
             'gap' => $gaps[(string) $row['id']] ?? null,
+            'unprotected' => !array_key_exists('widenMode', self::decode($row['options'])),
+            'agentOutdated' => self::agentOutdated($row),
         ], $rows);
     }
 
@@ -87,10 +94,26 @@ final class SetupReadAccessOverview
     private function rows(?int $limit = null): array
     {
         return $this->connection->fetchAllAssociative(
-            'SELECT LOWER(HEX(`id`)) AS `id`, `name`, `read_mode`, `values`, `action_ids`, `maintenance_action_ids`, '
-            . 'LOWER(HEX(`prepare_action_id`)) AS `prepare` FROM `muwa_agent_setup` ORDER BY `name`, `short_name`'
+            'SELECT LOWER(HEX(`setup`.`id`)) AS `id`, `setup`.`name`, `read_mode`, `values`, `options`, `action_ids`, `maintenance_action_ids`, '
+            . 'LOWER(HEX(`prepare_action_id`)) AS `prepare`, `host`.`capabilities` AS `host_capabilities`, `host`.`last_seen_at` AS `host_seen` '
+            . 'FROM `muwa_agent_setup` AS `setup` LEFT JOIN `muwa_agent_host` AS `host` ON `host`.`id` = `setup`.`agent_host_id` '
+            . 'ORDER BY `setup`.`name`, `setup`.`short_name`'
             . ($limit === null ? '' : ' LIMIT ' . $limit)
         );
+    }
+
+    /**
+     * A bound agent that sent a heartbeat without `filesystem.acl.revoke`.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function agentOutdated(array $row): bool
+    {
+        if ($row['host_seen'] === null || $row['host_capabilities'] === null) {
+            return false;
+        }
+
+        return !in_array(self::REVOKE_CAPABILITY, self::decode($row['host_capabilities']), true);
     }
 
     /** @param array<string, mixed> $row */
@@ -139,9 +162,9 @@ final class SetupReadAccessOverview
         return $this->connection->fetchAllAssociative(
             'SELECT `id`, `action`, `finished_at`, `step_reports` FROM ('
             . 'SELECT LOWER(HEX(`id`)) AS `id`, LOWER(HEX(`agent_action_id`)) AS `action`, `finished_at`, `step_reports`, '
-            . 'ROW_NUMBER() OVER (PARTITION BY `agent_action_id` ORDER BY `finished_at` DESC) AS `position` '
+            . 'ROW_NUMBER() OVER (PARTITION BY `agent_action_id` ORDER BY `finished_at` DESC, `id` DESC) AS `position` '
             . 'FROM `muwa_agent_job` WHERE `agent_action_id` IN (:ids) AND `step_reports` IS NOT NULL AND `finished_at` IS NOT NULL'
-            . ') AS `ranked` WHERE `position` <= ' . self::JOB_CANDIDATES . ' ORDER BY `finished_at` DESC',
+            . ') AS `ranked` WHERE `position` <= ' . self::JOB_CANDIDATES . ' ORDER BY `finished_at` DESC, `id` DESC',
             ['ids' => array_map(Uuid::fromHexToBytes(...), $actionIds)],
             ['ids' => ArrayParameterType::BINARY]
         );

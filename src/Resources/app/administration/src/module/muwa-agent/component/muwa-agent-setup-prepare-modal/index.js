@@ -1,6 +1,7 @@
 import template from './muwa-agent-setup-prepare-modal.html.twig';
 import { setupErrorCode, setupErrorMessage } from '../../helper/setup-error';
 import {
+    allFolders,
     grantReadFolders,
     stepReports,
     MAINTENANCE_PURPOSES,
@@ -119,8 +120,12 @@ export default {
                 && this.acl.can('muwa_agent.executor');
         },
 
+        /** acl grants and the gap check touch the grantRead folders; the capability check and revoke every folder. */
         folders() {
-            return grantReadFolders(this.setup);
+            const grantOnly = this.currentPurpose === 'gapCheck'
+                || (this.currentPurpose === 'prepare' && this.setup.readMode !== 'capability');
+
+            return grantOnly ? grantReadFolders(this.setup) : allFolders(this.setup);
         },
 
         hostOptions() {

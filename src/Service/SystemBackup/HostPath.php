@@ -18,7 +18,7 @@ namespace MuckiSafeAgentPlugin\Service\SystemBackup;
 final class HostPath
 {
     public const HOST_ROOT = '/host';
-    private const MAX_LENGTH = 255;
+    public const MAX_LENGTH = 255;
 
     /**
      * @throws \InvalidArgumentException relative path, root, control characters or longer than 255 bytes

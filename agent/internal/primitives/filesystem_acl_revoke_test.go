@@ -78,6 +78,38 @@ func TestAclRevokeRestoresPrivateMode(t *testing.T) {
 	}
 }
 
+// TestAclRevokeNeverWidensANarrowedMask grants, narrows the mode by hand
+// (chmod narrows the mask, the group bits show it) and revokes: the group
+// bits become group:: AND the old mask, so the hand narrowing stays.
+func TestAclRevokeNeverWidensANarrowedMask(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"dir/": 0o755, "file": 0o640})
+	h := newHarness(t, aclPolicy(root))
+	expect(t, h.run(context.Background(), aclStepWith("data", "")), "succeeded", "ok")
+	dir, file := filepath.Join(root, "dir"), filepath.Join(root, "file")
+	if _, ok := userPerm(t, dir, backupUID); !ok {
+		t.Fatal("fixture: dir has no entry for user 33")
+	}
+	if _, ok := userPerm(t, file, backupUID); !ok {
+		t.Fatal("fixture: file has no entry for user 33")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	expect(t, h.run(context.Background(), revokeStep("data", "")), "succeeded", "ok")
+	for path, want := range map[string]os.FileMode{dir: 0o700, file: 0o600} {
+		if got := modeOf(t, path); got != want {
+			t.Errorf("mode of %s is %o, want %o (revoke widened a narrowed mask)", filepath.Base(path), got, want)
+		}
+		if hasACL(t, path) {
+			t.Errorf("%s still has an access ACL", filepath.Base(path))
+		}
+	}
+}
+
 func TestAclRevokeKeepsForeignEntries(t *testing.T) {
 	root := flatTree(t, map[string]os.FileMode{"file": 0o600})
 	file := filepath.Join(root, "file")
@@ -270,6 +302,9 @@ func TestRevokeUserRecomputesTheMaskLikeSetfacl(t *testing.T) {
 		{"foreign user", withEntries(6, 0, 0, namedUser(backupUID, 5), namedUser(1000, 6), maskOf(7)), true, 1, 6},
 		{"named group and owning group", withEntries(6, 1, 0, namedUser(backupUID, 5), namedGroup(50, 4), maskOf(5)), true, 1, 5},
 		{"another user's entry only", withEntries(6, 0, 0, namedUser(1000, 4), maskOf(4)), false, 1, 4},
+		{"only the principal, narrowed mask", withEntries(7, 5, 0, namedUser(backupUID, 5), maskOf(0)), true, 0, 0},
+		{"owning group above a narrowed mask", withEntries(6, 6, 0, namedUser(backupUID, 4), maskOf(4)), true, 0, 4},
+		{"foreign user, narrowed mask", withEntries(6, 4, 0, namedUser(backupUID, 5), namedUser(1000, 6), maskOf(4)), true, 1, 4},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

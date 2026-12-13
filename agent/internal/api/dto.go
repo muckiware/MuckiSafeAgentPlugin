@@ -186,7 +186,8 @@ type CompletionResult struct {
 
 // StepReport is the structured result of one step (1-based), e.g. the
 // skipped or changed objects of filesystem.acl.read / filesystem.acl.revoke.
-// The executor limits Paths to 50 entries of at most 1024 characters.
+// The executor limits Paths to 50 entries of at most 1024 characters per
+// report and to 200 entries over all reports of a job.
 type StepReport struct {
 	Step        int      `json:"step"`
 	Primitive   string   `json:"primitive"`

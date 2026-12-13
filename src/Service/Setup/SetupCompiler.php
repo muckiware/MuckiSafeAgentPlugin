@@ -112,18 +112,8 @@ final class SetupCompiler
     }
 
     /**
-     * @param array<mixed> $blueprint
-     * @param array<mixed> $values
-     * @param array<mixed> $options
-     */
-    private function input(array $blueprint, array $values, array $options): SetupInput
-    {
-        return $this->valuesValidator->validate($this->blueprintValidator->validate($blueprint), $values, $options);
-    }
-
-    /**
      * The read mode changes only checks, never paths/destinations, so the
-     * previous input is rebuilt in the default mode.
+     * previous input is rebuilt in mode `acl`.
      *
      * @param array{blueprint: array<mixed>, values: array<mixed>, options: array<mixed>}|null $stored
      */
@@ -133,7 +123,7 @@ final class SetupCompiler
             return true;
         }
         try {
-            $previous = $this->input($stored['blueprint'], $stored['values'], $stored['options']);
+            $previous = $this->storedInput($stored['blueprint'], $stored['values'], $stored['options'], ReadMode::Acl);
         } catch (SetupException) {
             return true; // stored state no longer valid: recommend the full install
         }

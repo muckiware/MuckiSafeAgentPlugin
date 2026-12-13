@@ -1,7 +1,7 @@
 import template from './muwa-agent-setup-list.html.twig';
 import './muwa-agent-setup-list.scss';
 import { setupErrorMessage, resolveBlobError } from '../../helper/setup-error';
-import { hasGrantReadFolder, widensMode } from '../../helper/setup-prepare';
+import { hasFolder, hasGrantReadFolder, widensMode } from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 const { Mixin } = Shopware;
@@ -50,6 +50,10 @@ export default {
         /** The conversion writes /host sources: editor plus system backup privilege (server: same ACL). */
         canConvert() {
             return this.acl.can('muwa_agent.editor') && this.acl.can('muwa_agent.system_backup');
+        },
+
+        isExecutor() {
+            return this.acl.can('muwa_agent.executor');
         },
 
         setupColumns() {
@@ -121,8 +125,19 @@ export default {
             });
         },
 
+        /** "Leserechte jetzt setzen" and "Lücken prüfen" (mode acl) need a folder with grantRead. */
         canPrepare(setup) {
-            return this.acl.can('muwa_agent.executor') && hasGrantReadFolder(setup);
+            return this.isExecutor && hasGrantReadFolder(setup);
+        },
+
+        /** Prepare job: acl grants the grantRead folders, capability checks every folder (also without grantRead). */
+        canCheckAccess(setup) {
+            return this.isExecutor && (this.isAcl(setup) ? hasGrantReadFolder(setup) : hasFolder(setup));
+        },
+
+        /** Revoke covers every folder in both modes (earlier grants), also without grantRead. */
+        canRevoke(setup) {
+            return this.isExecutor && hasFolder(setup);
         },
 
         readMode(setup) {
@@ -140,6 +155,16 @@ export default {
 
         isConvertible(setup) {
             return this.isAcl(setup) && this.readAccess[setup.id]?.convertible === true;
+        },
+
+        /** Saved before 0.9.0 and not yet protected: `bin/console muwa:agent:setup:protect`. */
+        isUnprotected(setup) {
+            return this.readAccess[setup.id]?.unprotected === true;
+        },
+
+        /** The bound agent lacks filesystem.acl.revoke (older than 0.9.0): backups fail until it is updated. */
+        isAgentOutdated(setup) {
+            return this.readAccess[setup.id]?.agentOutdated === true;
         },
 
         gap(setup) {

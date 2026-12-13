@@ -19,7 +19,8 @@ final class SetupAdministrationTest extends TestCase
     private const PREPARE_MODAL = 'component/muwa-agent-setup-prepare-modal/';
     private const CONVERSION_MODAL = 'component/muwa-agent-setup-conversion-modal/';
     private const STEP_REPORTS = 'component/muwa-agent-setup-step-reports/';
-    private const READ_MODE_KEYS = ['capability', 'acl', 'capabilityHint', 'aclHint', 'widens', 'convertible', 'gapBadge', 'gapNone', 'downgraded'];
+    private const READ_MODE_KEYS = ['capability', 'acl', 'capabilityHint', 'aclHint', 'widens', 'convertible', 'gapBadge', 'gapNone', 'downgraded', 'unprotected', 'unprotectedHint', 'agentOutdated', 'agentOutdatedHint'];
+    private const DOWNGRADE_KEYS = ['title', 'intro', 'hint', 'confirm'];
     private const REASONS = ['sameHost', 'hostMount', 'capability', 'noNewPrivileges'];
     private const MAINTENANCE_KEYS = ['checkAccess', 'grantNow', 'gapCheck', 'revoke', 'convert'];
     private const HOST_TITLES = ['dumpDirectory', 'credentials', 'countEntries', 'containerControl', 'agentVersion', 'install', 'sources'];
@@ -47,6 +48,7 @@ final class SetupAdministrationTest extends TestCase
         'technical_name_taken',
         'action_not_found',
         'operation_failed',
+        'read_mode_downgrade',
     ];
 
     private function read(string $path): string
@@ -125,7 +127,7 @@ final class SetupAdministrationTest extends TestCase
             self::assertStringContainsString("acl.can('muwa_agent.executor')", $script);
             self::assertStringContainsString('hasGrantReadFolder', $script);
         }
-        self::assertStringContainsString('v-if="canPrepare(item)"', $this->read(self::MODULE . self::PAGE . 'muwa-agent-setup-list.html.twig'));
+        self::assertStringContainsString('v-if="canPrepare(item) && isAcl(item)"', $this->read(self::MODULE . self::PAGE . 'muwa-agent-setup-list.html.twig'));
         self::assertStringContainsString('v-if="canPrepare"', $this->read(self::MODULE . 'component/muwa-agent-setup-hooks/muwa-agent-setup-hooks.html.twig'));
         self::assertStringContainsString('this.prepareSetup?.id', $hooks);
         self::assertStringContainsString('if (!this.isExisting)', $this->read(self::MODULE . self::WIZARD . 'index.js'));
@@ -242,6 +244,71 @@ final class SetupAdministrationTest extends TestCase
         }
         self::assertStringContainsString("acl.can('muwa_agent.system_backup')", $script);
         self::assertStringContainsString('<muwa-agent-setup-conversion-modal', $template);
+    }
+
+    /** F2/F5: the list warns about setups without update protection and about bound agents older than 0.9.0. */
+    public function testListShowsUnprotectedAndOutdatedAgentBadges(): void
+    {
+        $template = $this->read(self::MODULE . self::PAGE . 'muwa-agent-setup-list.html.twig');
+        $script = $this->read(self::MODULE . self::PAGE . 'index.js');
+
+        self::assertStringContainsString('?.unprotected === true', $script);
+        self::assertStringContainsString('?.agentOutdated === true', $script);
+        foreach (['unprotected', 'unprotectedHint', 'agentOutdated', 'agentOutdatedHint'] as $key) {
+            self::assertStringContainsString('muwa-agent.setup.readMode.' . $key, $template, $key);
+        }
+        self::assertMatchesRegularExpression('/v-if="isUnprotected\(item\)"/', $template);
+        self::assertMatchesRegularExpression('/v-if="isAgentOutdated\(item\)"/', $template);
+    }
+
+    /** S8: "Zugriff prüfen" (capability) and "Leserechte zurücknehmen" do not need a grantRead folder. */
+    public function testMaintenanceMenuOffersCheckAndRevokeWithoutGrantReadFolder(): void
+    {
+        $template = $this->read(self::MODULE . self::PAGE . 'muwa-agent-setup-list.html.twig');
+        $script = $this->read(self::MODULE . self::PAGE . 'index.js');
+
+        self::assertMatchesRegularExpression('/canCheckAccess\(setup\) \{\s*return this\.isExecutor && \(this\.isAcl\(setup\) \? hasGrantReadFolder\(setup\) : hasFolder\(setup\)\);/', $script);
+        self::assertMatchesRegularExpression('/canRevoke\(setup\) \{\s*return this\.isExecutor && hasFolder\(setup\);/', $script);
+        self::assertStringContainsString('v-if="canCheckAccess(item)"', $template);
+        self::assertStringContainsString('v-if="canPrepare(item) && isAcl(item)"', $template);
+        self::assertStringContainsString('v-if="canRevoke(item)"', $template);
+        self::assertStringContainsString('export function hasFolder(setup)', $this->read(self::MODULE . 'helper/setup-prepare.js'));
+    }
+
+    /** F3: a 409 read_mode_downgrade opens a confirmation listing the sources; confirming saves again with the flag. */
+    public function testWizardConfirmsReadModeDowngrade(): void
+    {
+        $script = $this->read(self::MODULE . self::WIZARD . 'index.js');
+        $template = $this->read(self::MODULE . self::WIZARD . 'muwa-agent-setup-wizard.html.twig');
+
+        self::assertStringContainsString("setupErrorCode(exception) !== 'read_mode_downgrade'", $script);
+        self::assertStringContainsString('confirmDowngrade: true', $script);
+        self::assertStringContainsString('onConfirmDowngrade()', $script);
+        self::assertMatchesRegularExpression('/<sw-modal\s+v-if="downgrade"/', $template);
+        self::assertStringContainsString('v-for="source in downgrade.sources"', $template);
+        foreach (self::DOWNGRADE_KEYS as $key) {
+            self::assertStringContainsString('muwa-agent.setup.downgrade.' . $key, $template, $key);
+        }
+        self::assertStringNotContainsString('help-text', $template);
+    }
+
+    /** S7: the run list shows the read gaps of a run. */
+    public function testRunListShowsReadGaps(): void
+    {
+        $template = $this->read(self::MODULE . 'page/muwa-agent-run-list/muwa-agent-run-list.html.twig');
+        $script = $this->read(self::MODULE . 'page/muwa-agent-run-list/index.js');
+
+        self::assertStringContainsString("property: 'readGapCount'", $script);
+        self::assertStringContainsString('#column-readGapCount="{ item }"', $template);
+        self::assertStringContainsString("\$t('muwa-agent.run.readGapBadge', { count: item.readGapCount })", $template);
+        foreach (['de-DE', 'en-GB'] as $locale) {
+            $run = json_decode($this->read(self::MODULE . 'snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR)['muwa-agent']['run'];
+            foreach (['readGapLabel', 'readGapBadge'] as $key) {
+                self::assertNotEmpty($run[$key] ?? null, $locale . ' run.' . $key);
+                self::assertDoesNotMatchRegularExpression('/[|@]/', $run[$key], $locale);
+            }
+            self::assertStringContainsString('{count}', $run['readGapBadge'], $locale);
+        }
     }
 
     public function testWizardShowsReadModeAndWidenModeSwitches(): void
@@ -595,6 +662,9 @@ final class SetupAdministrationTest extends TestCase
         }
         foreach (self::MAINTENANCE_KEYS as $key) {
             self::assertNotEmpty($root['setup']['maintenance'][$key] ?? null, $locale . ' setup.maintenance.' . $key);
+        }
+        foreach (self::DOWNGRADE_KEYS as $key) {
+            self::assertNotEmpty($root['setup']['downgrade'][$key] ?? null, $locale . ' setup.downgrade.' . $key);
         }
         foreach (['unprotectedText', 'capabilityWithoutTitle', 'capabilityWithoutText'] as $key) {
             self::assertNotEmpty($root['systemBackup']['readAccess'][$key] ?? null, $locale . ' systemBackup.readAccess.' . $key);

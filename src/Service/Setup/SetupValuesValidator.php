@@ -14,6 +14,7 @@ namespace MuckiSafeAgentPlugin\Service\Setup;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Database;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Folder;
+use MuckiSafeAgentPlugin\Service\SystemBackup\HostPath;
 
 /**
  * Validates the host values and options a user enters for a Blueprint.
@@ -46,7 +47,7 @@ final class SetupValuesValidator
      * @param array<mixed> $values
      * @param array<mixed> $options
      */
-    public function validate(Blueprint $blueprint, array $values, array $options, ReadMode $readMode = ReadMode::Acl): SetupInput
+    public function validate(Blueprint $blueprint, array $values, array $options, ReadMode $readMode): SetupInput
     {
         $errors = [];
         $effective = $this->extendBlueprint($blueprint, $values, $errors);
@@ -141,7 +142,7 @@ final class SetupValuesValidator
             'database' => [$database->hasDump(), $identifier],
             'dbUser' => [$database->engine === Database::ENGINE_POSTGRESQL, $identifier],
             'unit' => [$blueprint->runtime->isSystemd(), PolicyRules::isUnit(...)],
-            'dumpPath' => [($database->dumpLocation['kind'] ?? null) === Database::DUMP_OWN, PolicyRules::isCleanAbsolutePath(...)],
+            'dumpPath' => [($database->dumpLocation['kind'] ?? null) === Database::DUMP_OWN, self::isHostPath(...)],
             'healthUrl' => [$blueprint->healthCheck !== null, PolicyRules::isProbeUrl(...)],
         ];
     }
@@ -217,7 +218,7 @@ final class SetupValuesValidator
         foreach ($effective->folders as $folder) {
             $entry = $input[$folder->key] ?? null;
             $path = is_array($entry) ? ($entry['path'] ?? null) : null;
-            if (!is_string($path) || !PolicyRules::isCleanAbsolutePath($path)) {
+            if (!is_string($path) || !self::isHostPath($path)) {
                 $errors[] = 'values.folders.' . $folder->key . '.path';
                 continue;
             }
@@ -357,6 +358,15 @@ final class SetupValuesValidator
         }
 
         return $flags;
+    }
+
+    /**
+     * A clean absolute path that HostPath::normalize() accepts (at most 255
+     * bytes), so a capability setup can always write it as /host source.
+     */
+    private static function isHostPath(string $path): bool
+    {
+        return PolicyRules::isCleanAbsolutePath($path) && strlen($path) <= HostPath::MAX_LENGTH;
     }
 
     private static function isLabel(string $label): bool

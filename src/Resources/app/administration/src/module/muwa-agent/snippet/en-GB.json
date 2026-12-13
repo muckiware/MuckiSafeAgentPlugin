@@ -182,7 +182,8 @@
       "maintenance_not_available": "This maintenance job does not exist for this setup (no folder with read access or not in the matching read mode).",
       "agent_outdated": "The agent is too old for this job. Please update the agent (needs filesystem.acl.revoke).",
       "missing_privilege": "The “System backup” privilege is missing (host folders as backup sources).",
-      "conversion_not_possible": "The setup cannot be switched to capability. Missing conditions:"
+      "conversion_not_possible": "The setup cannot be switched to capability. Missing conditions:",
+      "read_mode_downgrade": "Saving would switch the read mode back to ACL and remove the setup's /host sources from the repository. Please confirm this first."
     },
     "action": {
       "createButton": "Create action",
@@ -288,7 +289,9 @@
         "succeeded": "Succeeded",
         "failed": "Failed",
         "unknown": "Unknown"
-      }
+      },
+      "readGapLabel": "Gaps",
+      "readGapBadge": "Gaps: {count}"
     },
     "job": {
       "attemptLabel": "Attempt",
@@ -566,8 +569,8 @@
         "finish": "Done",
         "saveSuccess": "The hooks have been created.",
         "removeSuccess": "The hooks have been removed.",
-        "capabilitySourcesHint": "Capability mode: saving the hooks writes the source folders into the repository as /host paths. This needs the System backup privilege.",
-        "capabilityPrivilegeMissing": "You lack the System backup privilege. The hooks of this setup cannot be saved."
+        "capabilitySourcesHint": "Capability mode: the source folders are stored in the repository as /host paths. Binding for the first time, choosing another repository or changing source folders writes new /host paths and needs the System backup privilege. Renaming and options work without it.",
+        "capabilityPrivilegeMissing": "You lack the System backup privilege. You can rename this setup and change its options, but not bind hooks, choose another repository or change source folders."
       },
       "host": {
         "dumpDirectory": "1. Create the dump directory",
@@ -739,7 +742,11 @@
           "hostMount": "/host is not mounted",
           "capability": "CAP_DAC_READ_SEARCH missing in the container",
           "noNewPrivileges": "NoNewPrivs is set"
-        }
+        },
+        "unprotected": "Update protection missing – run bin/console muwa:agent:setup:protect",
+        "unprotectedHint": "This setup was saved before 0.9.0 and is not protected yet. Without protection the agent silently skips private files. Run bin/console muwa:agent:setup:protect on the Shopware server.",
+        "agentOutdated": "Agent too old – backups fail until the agent is updated",
+        "agentOutdatedHint": "The bound agent does not report filesystem.acl.revoke (older than 0.9.0). It rejects the actions of this setup with action_rejected. Update the agent on the host."
       },
       "maintenance": {
         "checkAccess": "Check access",
@@ -777,6 +784,12 @@
         "convertButton": "Switch",
         "success": "The setup now runs in capability mode. Please download the new policy and install it on the host.",
         "revokeOffer": "Afterwards revoke the read access set earlier."
+      },
+      "downgrade": {
+        "title": "Switch read mode back to ACL",
+        "intro": "The capability conditions are no longer met. Saving switches the setup to ACL mode and removes these /host sources from the Facility repository:",
+        "hint": "Afterwards check the backup paths and the override in the repository, otherwise the service data is missing from the backup.",
+        "confirm": "Switch back and save"
       }
     }
   },

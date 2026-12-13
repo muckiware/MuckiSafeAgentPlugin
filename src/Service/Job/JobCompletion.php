@@ -12,6 +12,7 @@
 namespace MuckiSafeAgentPlugin\Service\Job;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use MuckiSafeAgentPlugin\Api\JobCompleteRequest;
 use MuckiSafeAgentPlugin\Api\JobCompleteResponse;
 use MuckiSafeAgentPlugin\Service\Action\CanonicalJson;
@@ -31,6 +32,9 @@ use Shopware\Core\Framework\Uuid\Uuid;
  */
 final class JobCompletion
 {
+    /** read_gap_count is a signed INT; huge agent counts are clamped, not rejected. */
+    private const MAX_READ_GAPS = 2147483647;
+
     public function __construct(
         private readonly Connection $connection,
         private readonly OutputTailNormalizer $outputNormalizer,
@@ -142,7 +146,8 @@ final class JobCompletion
     }
 
     /**
-     * Accumulates the paths a real (non dry-run) read step skipped on the backup run.
+     * Accumulates the paths a real (non dry-run) read step skipped on the backup
+     * run, clamped to MAX_READ_GAPS in total.
      *
      * @param list<array<string, mixed>> $stepReports
      */
@@ -151,16 +156,17 @@ final class JobCompletion
         $gaps = 0;
         foreach ($stepReports as $report) {
             if ($report['primitive'] === 'filesystem.acl.read' && $report['dryRun'] === false) {
-                $gaps += (int) $report['skipped'];
+                $gaps = min(self::MAX_READ_GAPS, $gaps + min(self::MAX_READ_GAPS, max(0, (int) $report['skipped'])));
             }
         }
         if ($gaps <= 0 || $backupRunId === '') {
             return;
         }
         $this->connection->executeStatement(
-            'UPDATE `muwa_agent_backup_run` SET `read_gap_count` = COALESCE(`read_gap_count`, 0) + :gaps '
+            'UPDATE `muwa_agent_backup_run` SET `read_gap_count` = LEAST(COALESCE(`read_gap_count`, 0) + :gaps, ' . self::MAX_READ_GAPS . ') '
             . 'WHERE `id` = :runId',
-            ['gaps' => $gaps, 'runId' => $backupRunId]
+            ['gaps' => $gaps, 'runId' => $backupRunId],
+            ['gaps' => ParameterType::INTEGER]
         );
     }
 

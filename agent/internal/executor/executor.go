@@ -118,7 +118,7 @@ func (e *Executor) Execute(ctx context.Context, job agent.Job, gate agent.StepGa
 		err := primitive.Run(ctx, StepContext{
 			Job: job, Index: index, Step: step, Started: started, Policy: snapshot,
 			Stdout: stdout, Stderr: stderr, Gate: gate, processes: e.Processes,
-			Report: func(report api.StepReport) { reports = append(reports, e.stepReport(index, report)) },
+			Report: func(report api.StepReport) { reports = append(reports, e.stepReport(index, report, reports)) },
 		})
 		if errors.Is(err, ErrNotTerminated) {
 			e.logger().Error("process of a step could not be terminated", "job", job.ID, "step", index+1)
@@ -168,16 +168,24 @@ func (e *Executor) stepFailure(index int, code, summary string, stdout, stderr *
 
 const (
 	maxReportPaths = 50
-	maxPathRunes   = 1024
+	// maxTotalReportPaths keeps the completion body small: paths of all
+	// reports of a job together, counts stay complete.
+	maxTotalReportPaths = 200
+	maxPathRunes        = 1024
 )
 
-// stepReport numbers a report and keeps it within the wire limits; paths
-// pass through the redactor. The caller's slice stays untouched.
-func (e *Executor) stepReport(index int, report api.StepReport) api.StepReport {
+// stepReport numbers a report and keeps it within the wire limits (50 paths
+// per report, 200 over all reports so far); paths pass through the
+// redactor. The caller's slice stays untouched.
+func (e *Executor) stepReport(index int, report api.StepReport, earlier []api.StepReport) api.StepReport {
 	report.Step = index + 1
+	budget := maxTotalReportPaths
+	for _, previous := range earlier {
+		budget -= len(previous.Paths)
+	}
 	paths := report.Paths
-	if len(paths) > maxReportPaths {
-		paths = paths[:maxReportPaths]
+	if limit := max(0, min(maxReportPaths, budget)); len(paths) > limit {
+		paths = paths[:limit]
 	}
 	report.Paths = make([]string, len(paths))
 	for i, path := range paths {

@@ -39,6 +39,7 @@ export default {
                 { property: 'status', dataIndex: 'status', label: this.$t('muwa-agent.run.statusLabel') },
                 { property: 'duration', label: this.$t('muwa-agent.run.durationLabel'), sortable: false },
                 { property: 'primaryErrorCode', dataIndex: 'primaryErrorCode', label: this.$t('muwa-agent.run.primaryErrorLabel') },
+                { property: 'readGapCount', dataIndex: 'readGapCount', label: this.$t('muwa-agent.run.readGapLabel') },
             ];
         },
     },

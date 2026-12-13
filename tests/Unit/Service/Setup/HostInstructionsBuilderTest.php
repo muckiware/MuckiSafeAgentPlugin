@@ -181,7 +181,7 @@ final class HostInstructionsBuilderTest extends TestCase
         $data['blueprint']['runtime']['stopDuringBackup'] = true;
         $data['blueprint']['healthCheck']['phase'] = 'finally';
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
-        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app-1'] + self::nextcloud()->values, []);
+        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app-1'] + self::nextcloud()->values, [], ReadMode::Acl);
 
         $steps = (new HostInstructionsBuilder())->build('nextcloud', $input, true);
 
@@ -260,6 +260,6 @@ final class HostInstructionsBuilderTest extends TestCase
         $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/' . $template . '.json'), true, 512, JSON_THROW_ON_ERROR);
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
 
-        return (new SetupValuesValidator())->validate($blueprint, $values, []);
+        return (new SetupValuesValidator())->validate($blueprint, $values, [], ReadMode::Acl);
     }
 }

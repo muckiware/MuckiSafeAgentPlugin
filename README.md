@@ -171,8 +171,8 @@ The plugin decides it; it cannot be forced.
   as `/host<path>` sources into the bound Facility repository (no per-service override mounts
   needed) and the policy checks carry `readCapability: dacReadSearch`, so
   `filesystem.assert-readable` checks the way restic reads. A backup never changes permissions on
-  the host. The button "Set read access now" is then "Check access". Saving needs the privilege
-  `muwa_agent.system_backup`.
+  the host. The button "Set read access now" is then "Check access". Writing new `/host` sources
+  needs the privilege `muwa_agent.system_backup`.
 * **`acl`** (fallback, for example an agent on another host or a container without the
   capability): `filesystem.acl.read` sets a read ACL entry for the backup user, but since 0.9.0 it
   no longer widens visible permissions. Objects whose mode would change are skipped when the
@@ -187,8 +187,14 @@ The plugin decides it; it cannot be forced.
   group, the first run reads everything anew and the old group is no longer thinned out by forget;
   clean it up once by hand.
 * **Existing setups keep their behaviour** (`widenMode` is set for all folders on update and on
-  activation). If that protection did not run (for example after a failed update), run
-  `bin/console muwa:agent:setup:protect`.
+  activation). If that protection did not run (for example after a failed update), the setup list
+  shows "Update protection missing"; run `bin/console muwa:agent:setup:protect`.
+* **Falling back to `acl`.** When the conditions of a `capability` setup no longer hold, saving it
+  switches it back to `acl` and removes its `/host` sources from the repository. If it has such
+  sources, the save first answers `409 read_mode_downgrade` with the sources and the wizard asks
+  for confirmation (then check the repository's backup paths and override mounts). Saving a
+  `capability` setup needs `muwa_agent.system_backup` only when it writes new `/host` paths (first
+  binding, another repository, changed source folders); renaming or options do not.
 
 **Secrets and owners that run `chmod` themselves.** In mode `acl`, widening or the ACL mask can
 break private keys (OpenSSH rejects keys readable by the group) and an owner's own `chmod` resets
@@ -197,9 +203,20 @@ change permissions themselves (for example Hermes), only in mode `capability`. N
 prefer `capability`; `acl` is a fallback.
 
 **Deployment order.** Update the plugin, run `bin/console cache:clear`, then update the agent on
-the host (0.9.0 is required for `readCapability` and `acl.revoke`; an older agent is refused with
-`agent_outdated`), then install the changed policy. If the legacy protection failed, run
+the host right away, then install the changed policy. If the legacy protection failed, run
 `bin/console muwa:agent:setup:protect`.
+
+* Between the plugin and the agent update, setup backups fail with `action_rejected`: the setup
+  actions now carry `widenMode`, which an agent older than 0.9.0 does not know. The setup list
+  shows "Agent too old" for setups whose bound agent lacks `filesystem.acl.revoke`. Update the
+  agent immediately after the plugin. Updating the agent first would be worse: the old actions
+  without `widenMode` would then silently skip private data.
+* An old agent fails in three ways: maintenance jobs (check access, gap check, revoke) are refused
+  by the plugin with `agent_outdated` before anything is written; pre hooks (and every other
+  action with `widenMode` or `acl.revoke`) fail on the agent with `action_rejected`; a policy with
+  `readCapability` (mode `capability`) is rejected by the old agent when it loads the policy.
+* The systemd unit gained `CAP_FSETID` (keeps the setgid bit of directories when ACLs change);
+  it only takes effect when the unit is installed anew, so update the agent with `install.sh`.
 
 The step-by-step meaning of the policy and action fields is explained in
 `docs/configuration-guide.md`.

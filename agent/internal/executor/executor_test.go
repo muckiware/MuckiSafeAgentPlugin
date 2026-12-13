@@ -308,6 +308,34 @@ func TestStepReportPathsAreTruncatedAndRedacted(t *testing.T) {
 	}
 }
 
+func TestStepReportPathsAreLimitedToABudgetAcrossAllReports(t *testing.T) {
+	paths := make([]string, 60)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("/p/%d", i)
+	}
+	primitive := &fakePrimitive{hook: func(step StepContext) {
+		for range 3 {
+			step.Report(api.StepReport{Primitive: "filesystem.acl.read", Skipped: 60, Paths: paths})
+		}
+	}}
+	result := newExecutor(t, primitive).Execute(context.Background(), job(t, "jellyfin", "immich"), gateOpen)
+
+	if len(result.StepReports) != 6 {
+		t.Fatalf("got %d reports, want 6", len(result.StepReports))
+	}
+	total := 0
+	for i, report := range result.StepReports {
+		want := min(50, max(0, 200-50*i))
+		if len(report.Paths) != want || report.Skipped != 60 || report.Paths == nil {
+			t.Fatalf("report %d has %d paths (nil %v), skipped %d; want %d paths", i, len(report.Paths), report.Paths == nil, report.Skipped, want)
+		}
+		total += len(report.Paths)
+	}
+	if total != 200 {
+		t.Fatalf("total paths %d, want 200", total)
+	}
+}
+
 func TestUnterminatedProcessKeepsStepReports(t *testing.T) {
 	primitive := &fakePrimitive{
 		fail: map[string]error{"immich": fmt.Errorf("stop: %w", ErrNotTerminated)},

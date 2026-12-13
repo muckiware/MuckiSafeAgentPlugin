@@ -64,6 +64,24 @@ final class SetupSourceWriter
     }
 
     /**
+     * Backup paths (`/host<path>`) of the given own entries, in stored order;
+     * empty when the repository is gone or none of them is left.
+     *
+     * @param list<string> $ownedEntryIds
+     * @return list<string>
+     */
+    public function ownPaths(string $repositoryId, array $ownedEntryIds): array
+    {
+        $entries = $ownedEntryIds === [] ? null : $this->entries($repositoryId);
+        if ($entries === null) {
+            return [];
+        }
+        [, $own] = self::split($entries, $ownedEntryIds);
+
+        return array_values(array_map(static fn (array $entry): string => (string) ($entry['backupPath'] ?? ''), $own));
+    }
+
+    /**
      * Replaces the own entries by one entry per host path (an unchanged path
      * keeps its entry id).
      *

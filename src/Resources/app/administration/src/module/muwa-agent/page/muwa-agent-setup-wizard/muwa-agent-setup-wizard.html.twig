@@ -277,6 +277,45 @@
                         </div>
                     {% endblock %}
                 </sw-card>
+
+                {% block muwa_agent_setup_wizard_downgrade_modal %}
+                    <sw-modal
+                        v-if="downgrade"
+                        :title="$t('muwa-agent.setup.downgrade.title')"
+                        variant="default"
+                        @modal-close="downgrade = null"
+                    >
+                        <p>{{ $t('muwa-agent.setup.downgrade.intro') }}</p>
+                        <ul class="muwa-agent-setup-wizard__downgrade-sources">
+                            <li
+                                v-for="source in downgrade.sources"
+                                :key="source"
+                            >
+                                <code>{{ source }}</code>
+                            </li>
+                        </ul>
+                        <p>{{ $t('muwa-agent.setup.downgrade.hint') }}</p>
+
+                        <template #modal-footer>
+                            <sw-button
+                                size="small"
+                                :disabled="isBusy"
+                                @click="downgrade = null"
+                            >
+                                {{ $t('global.default.cancel') }}
+                            </sw-button>
+                            <sw-button
+                                size="small"
+                                variant="danger"
+                                :disabled="!canEdit"
+                                :is-loading="isBusy"
+                                @click="onConfirmDowngrade"
+                            >
+                                {{ $t('muwa-agent.setup.downgrade.confirm') }}
+                            </sw-button>
+                        </template>
+                    </sw-modal>
+                {% endblock %}
             </sw-card-view>
         </template>
     </sw-page>

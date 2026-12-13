@@ -144,6 +144,17 @@ final class JobCompletionTest extends TestCase
         self::assertSame(5, (int) $this->runGapCount());
     }
 
+    public function testHugeSkippedCountsAreClampedToTheColumnMaximum(): void
+    {
+        $otherJobId = $this->insertLeasedJob('running', $this->otherHostId);
+
+        $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$this->report(PHP_INT_MAX), $this->report(PHP_INT_MAX)]));
+        $this->completion()->complete($this->otherHostId, $this->wireUuid($otherJobId), $this->requestWithReports([$this->report(PHP_INT_MAX)]));
+
+        self::assertSame(2147483647, (int) $this->runGapCount());
+        self::assertSame('succeeded', $this->jobStatus($this->jobId));
+    }
+
     public function testDryRunReportsDoNotCountAsGaps(): void
     {
         $this->completion()->complete($this->hostId, $this->wireUuid($this->jobId), $this->requestWithReports([$this->report(4, true)]));

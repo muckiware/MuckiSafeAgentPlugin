@@ -182,7 +182,8 @@
       "maintenance_not_available": "Für diese Einrichtung gibt es diesen Wartungs-Job nicht (kein Ordner mit Leserechten oder nicht im passenden Lesemodus).",
       "agent_outdated": "Der Agent ist zu alt für diesen Job. Bitte den Agent aktualisieren (benötigt filesystem.acl.revoke).",
       "missing_privilege": "Dafür fehlt das Recht „Systemsicherung“ (Host-Ordner als Backup-Quelle).",
-      "conversion_not_possible": "Die Einrichtung kann nicht auf Capability umgestellt werden. Fehlende Bedingungen:"
+      "conversion_not_possible": "Die Einrichtung kann nicht auf Capability umgestellt werden. Fehlende Bedingungen:",
+      "read_mode_downgrade": "Das Speichern würde den Lesemodus auf ACL zurückstellen und die /host-Quellen der Einrichtung aus dem Repository entfernen. Bitte bestätige das zuerst."
     },
     "action": {
       "createButton": "Action anlegen",
@@ -288,7 +289,9 @@
         "succeeded": "Erfolgreich",
         "failed": "Fehlgeschlagen",
         "unknown": "Unbekannt"
-      }
+      },
+      "readGapLabel": "Lücken",
+      "readGapBadge": "Lücken: {count}"
     },
     "job": {
       "attemptLabel": "Versuch",
@@ -566,8 +569,8 @@
         "finish": "Fertig",
         "saveSuccess": "Die Hooks wurden angelegt.",
         "removeSuccess": "Die Hooks wurden entfernt.",
-        "capabilitySourcesHint": "Modus Capability: Beim Speichern der Hooks werden die Quellordner als /host-Pfade ins Repository geschrieben. Dafür ist das Recht Systemsicherung nötig.",
-        "capabilityPrivilegeMissing": "Dir fehlt das Recht Systemsicherung. Die Hooks dieser Einrichtung können nicht gespeichert werden."
+        "capabilitySourcesHint": "Modus Capability: Die Quellordner stehen als /host-Pfade im Repository. Erstes Binden, ein anderes Repository oder geänderte Quellordner schreiben neue /host-Pfade. Dafür ist das Recht Systemsicherung nötig. Umbenennen und Optionen gehen ohne dieses Recht.",
+        "capabilityPrivilegeMissing": "Dir fehlt das Recht Systemsicherung. Du kannst diese Einrichtung umbenennen und ihre Optionen ändern, aber keine Hooks binden, kein anderes Repository wählen und keine Quellordner ändern."
       },
       "host": {
         "dumpDirectory": "1. Dump-Verzeichnis anlegen",
@@ -739,7 +742,11 @@
           "hostMount": "/host ist nicht eingebunden",
           "capability": "CAP_DAC_READ_SEARCH fehlt im Container",
           "noNewPrivileges": "NoNewPrivs ist gesetzt"
-        }
+        },
+        "unprotected": "Bestandsschutz fehlt – bin/console muwa:agent:setup:protect ausführen",
+        "unprotectedHint": "Diese Einrichtung wurde vor 0.9.0 gespeichert und ist noch nicht geschützt. Ohne Schutz überspringt der Agent private Dateien still. Führe auf dem Shopware-Server bin/console muwa:agent:setup:protect aus.",
+        "agentOutdated": "Agent zu alt – Backups scheitern bis zum Agent-Update",
+        "agentOutdatedHint": "Der gebundene Agent meldet filesystem.acl.revoke nicht (älter als 0.9.0). Er lehnt die Actions dieser Einrichtung mit action_rejected ab. Aktualisiere den Agent auf dem Host."
       },
       "maintenance": {
         "checkAccess": "Zugriff prüfen",
@@ -777,6 +784,12 @@
         "convertButton": "Umstellen",
         "success": "Die Einrichtung läuft jetzt im Modus Capability. Bitte die neue Policy herunterladen und auf dem Host einspielen.",
         "revokeOffer": "Danach die früher gesetzten Leserechte zurücknehmen."
+      },
+      "downgrade": {
+        "title": "Lesemodus auf ACL zurückstellen",
+        "intro": "Die Bedingungen für Capability sind nicht mehr erfüllt. Beim Speichern wechselt die Einrichtung in den Modus ACL und entfernt diese /host-Quellen aus dem Facility-Repository:",
+        "hint": "Danach Backup-Pfade und Override im Repository prüfen, sonst fehlen die Dienstdaten im Backup.",
+        "confirm": "Zurückstellen und speichern"
       }
     }
   },

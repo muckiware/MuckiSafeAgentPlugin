@@ -13,6 +13,7 @@ namespace MuckiSafeAgentPlugin\Service\Setup;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use MuckiSafeAgentPlugin\Service\SystemBackup\HostPath;
 use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -40,9 +41,13 @@ use Shopware\Core\Framework\Uuid\Uuid;
  *
  * /host sources (spec 5.3): a `capability` setup with a hook target writes
  * its folders and own dump path as `/host<path>` entries into the bound
- * Facility repository (ids in `backup_path_ids`, SetupSourceWriter); that
- * needs `muwa_agent.system_backup`. Retarget, removed hooks, a switch to
- * `acl` and delete remove them from the previous repository.
+ * Facility repository (ids in `backup_path_ids`, SetupSourceWriter). A save
+ * that creates new /host paths (first binding, other repository, changed
+ * source paths) needs `muwa_agent.system_backup`; renaming or options alone
+ * do not. Retarget, removed hooks, a switch to `acl` and delete remove them
+ * from the previous repository. A save that would switch a `capability`
+ * setup with own sources back to `acl` needs the draft's `confirmDowngrade`
+ * (ReadModeDowngradeException before any write); resave() never asks.
  */
 final class SetupConfigurator
 {
@@ -90,6 +95,8 @@ final class SetupConfigurator
                 'blueprint' => $stored['blueprint'],
                 'values' => $stored['values'],
                 'options' => array_replace($stored['options'], $optionsOverride),
+                // a side effect with an explicit mode, never a user's downgrade
+                'confirmDowngrade' => true,
             ]);
             $disabled = $this->disabledIds($stored);
             $result = $this->saveInTransaction($draft, $context, $mode);
@@ -191,29 +198,43 @@ final class SetupConfigurator
         $readMode = $forcedMode === null ? $this->readMode($draft, $stored) : ['mode' => $forcedMode, 'downgraded' => false];
         $compiled = $this->compileDraft($draft, $stored, $readMode['mode']);
         $plan = $this->checkBeforeWrite($draft, $stored, $compiled, $context);
-
-        $actionIds = $this->actions->sync($draft, $compiled['input'], $compiled['preview']['actions'], $stored['actionIds'] ?? []);
-        $setup = new SetupIdentity($draft->shortName, $draft->name);
-        $maintenanceIds = $this->actions->syncMaintenance($setup, $compiled['input'], $plan['maintenance'], $stored['maintenanceIds'] ?? []);
-        $hookIds = $this->detachRemoved($plan['removed'], $stored['hookIds'] ?? [], $context);
-        if ($plan['retarget']) {
-            $hookIds = $this->detachAll($hookIds, $stored['actionIds'] ?? [], $context);
-        }
-        if ($plan['target'] !== null) {
-            $hookIds = $this->hooks->attach($plan['target'], $actionIds, $compiled['input']->options, $context);
-        }
-        $backupPathIds = $this->syncSources($stored, $plan['target'], $compiled['input']);
-        $ids = ['actionIds' => $actionIds, 'hookIds' => $hookIds, 'target' => $plan['target'], 'maintenanceIds' => $maintenanceIds, 'backupPathIds' => $backupPathIds];
+        $ids = $this->writeLinked($draft, $stored, $compiled + $plan, $context);
         $id = $this->writeRow($draft, $stored, $compiled, $ids);
 
-        return ['id' => $id, 'actionIds' => $actionIds, 'hookIds' => $hookIds, 'preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']]
+        return ['id' => $id, 'actionIds' => $ids['actionIds'], 'hookIds' => $ids['hookIds'], 'preview' => $compiled['preview'], 'pathsChanged' => $compiled['pathsChanged']]
             + ['readMode' => $readMode['mode']->value, 'readModeDowngraded' => $readMode['downgraded']];
+    }
+
+    /**
+     * Writes everything the setup row links to: actions, maintenance actions,
+     * hooks (dropped phases, retarget, attach) and /host sources.
+     *
+     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, maintenanceIds: array<string, string|null>, backupPathIds: list<string>, target: array{facilityRepositoryId: string, agentHostId: string}|null}|null $stored
+     * @param array{input: SetupInput, preview: array{actions: array<string, PhaseAction>}, target: array{facilityRepositoryId: string, agentHostId: string}|null, removed: array<string, string>, retarget: bool, maintenance: array<string, PhaseAction|null>} $work compiled draft plus the checked plan
+     * @return array{actionIds: array<string, string>, hookIds: array<string, string>, target: array{facilityRepositoryId: string, agentHostId: string}|null, maintenanceIds: array<string, string|null>, backupPathIds: list<string>}
+     */
+    private function writeLinked(SetupDraft $draft, ?array $stored, array $work, Context $context): array
+    {
+        $input = $work['input'];
+        $actionIds = $this->actions->sync($draft, $input, $work['preview']['actions'], $stored['actionIds'] ?? []);
+        $setup = new SetupIdentity($draft->shortName, $draft->name);
+        $maintenanceIds = $this->actions->syncMaintenance($setup, $input, $work['maintenance'], $stored['maintenanceIds'] ?? []);
+        $hookIds = $this->detachRemoved($work['removed'], $stored['hookIds'] ?? [], $context);
+        if ($work['retarget']) {
+            $hookIds = $this->detachAll($hookIds, $stored['actionIds'] ?? [], $context);
+        }
+        if ($work['target'] !== null) {
+            $hookIds = $this->hooks->attach($work['target'], $actionIds, $input->options, $context);
+        }
+        $backupPathIds = $this->syncSources($stored, $work['target'], $input);
+
+        return ['actionIds' => $actionIds, 'hookIds' => $hookIds, 'target' => $work['target'], 'maintenanceIds' => $maintenanceIds, 'backupPathIds' => $backupPathIds];
     }
 
     /**
      * All checks of a save that need the compiled draft, before the first write.
      *
-     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, maintenanceIds: array<string, string|null>, target: array{facilityRepositoryId: string, agentHostId: string}|null}|null $stored
+     * @param array{actionIds: array<string, string>, hookIds: array<string, string>, maintenanceIds: array<string, string|null>, target: array{facilityRepositoryId: string, agentHostId: string}|null, readMode: ReadMode, backupPathIds: list<string>}|null $stored
      * @param array{input: SetupInput, preview: array{actions: array<string, PhaseAction>}} $compiled
      * @return array{target: array{facilityRepositoryId: string, agentHostId: string}|null, removed: array<string, string>, retarget: bool, maintenance: array<string, PhaseAction|null>}
      */
@@ -221,7 +242,8 @@ final class SetupConfigurator
     {
         $phaseActions = $compiled['preview']['actions'];
         $target = $draft->hooksGiven ? $draft->hooks : ($stored['target'] ?? null);
-        $this->assertMayWriteSources($target, $compiled['input']->readMode, $context);
+        $this->assertDowngradeConfirmed($draft, $stored, $compiled['input']->readMode);
+        $this->assertMayWriteSources($target, $compiled['input'], $stored, $context);
         $removed = array_diff_key($stored['actionIds'] ?? [], $phaseActions);
         $retarget = $stored !== null && $stored['target'] !== $target;
         $this->assertNoActiveJobs($stored, $removed, $retarget);
@@ -237,20 +259,66 @@ final class SetupConfigurator
 
     /**
      * A capability setup with a hook target writes /host sources into the
-     * Facility repository: like the system backup, that needs
-     * `muwa_agent.system_backup` besides the editor privilege. Contexts
-     * without an admin source (system, CLI) are allowed.
+     * Facility repository: like the system backup, creating new /host paths
+     * needs `muwa_agent.system_backup` besides the editor privilege. A save
+     * that keeps the repository and the source paths (rename, options) does
+     * not. Contexts without an admin source (system, CLI) are allowed.
      *
      * @param array{facilityRepositoryId: string, agentHostId: string}|null $target
+     * @param array{target: array{facilityRepositoryId: string, agentHostId: string}|null, backupPathIds: list<string>}|null $stored
      * @throws SetupException missing_privilege
      */
-    private function assertMayWriteSources(?array $target, ReadMode $readMode, Context $context): void
+    private function assertMayWriteSources(?array $target, SetupInput $input, ?array $stored, Context $context): void
     {
-        if ($target === null || $readMode !== ReadMode::Capability || $context->isAllowed(self::SOURCE_PRIVILEGE)) {
+        if ($target === null || $input->readMode !== ReadMode::Capability || $context->isAllowed(self::SOURCE_PRIVILEGE)) {
+            return;
+        }
+        if (!$this->createsHostPaths($target['facilityRepositoryId'], $input, $stored)) {
             return;
         }
 
         throw new SetupException(SetupException::MISSING_PRIVILEGE, sprintf('Missing privilege "%s".', self::SOURCE_PRIVILEGE), ['hooks']);
+    }
+
+    /**
+     * True when the save would write /host paths the repository does not
+     * hold as the setup's own entries yet: first binding, another repository
+     * or a changed set of source paths.
+     *
+     * @param array{target: array{facilityRepositoryId: string, agentHostId: string}|null, backupPathIds: list<string>}|null $stored
+     */
+    private function createsHostPaths(string $repositoryId, SetupInput $input, ?array $stored): bool
+    {
+        if ($stored === null || ($stored['target']['facilityRepositoryId'] ?? null) !== $repositoryId) {
+            return true;
+        }
+        $wanted = array_map(HostPath::toSource(...), SetupSourceWriter::sourcePaths($input));
+        $owned = $this->sources->ownPaths($repositoryId, $stored['backupPathIds']);
+        sort($wanted, SORT_STRING);
+        sort($owned, SORT_STRING);
+
+        return $wanted !== $owned;
+    }
+
+    /**
+     * Spec F3: a save that switches a `capability` setup back to `acl` removes
+     * its own /host sources; without `confirmDowngrade` it stops here, before
+     * any write, and names the sources.
+     *
+     * @param array{target: array{facilityRepositoryId: string, agentHostId: string}|null, readMode: ReadMode, backupPathIds: list<string>}|null $stored
+     * @throws ReadModeDowngradeException
+     */
+    private function assertDowngradeConfirmed(SetupDraft $draft, ?array $stored, ReadMode $mode): void
+    {
+        $repositoryId = $stored['target']['facilityRepositoryId'] ?? null;
+        if ($draft->confirmDowngrade || $repositoryId === null || $stored === null
+            || $stored['readMode'] !== ReadMode::Capability || $mode !== ReadMode::Acl) {
+            return;
+        }
+        $sources = $this->sources->ownPaths($repositoryId, $stored['backupPathIds']);
+        if ($sources !== []) {
+            throw new ReadModeDowngradeException($repositoryId, $sources);
+        }
     }
 
     /**

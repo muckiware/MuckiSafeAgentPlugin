@@ -20,13 +20,16 @@ namespace MuckiSafeAgentPlugin\Service\Setup;
  *   stored origin and blueprint copy stay the reference), see SetupConfigurator.
  * - `hooks` key absent (`hooksGiven` false): keep the stored hook target;
  *   `hooks: null`: remove the setup's hooks; `hooks: {...}`: set/change target.
+ * - `confirmDowngrade` (optional bool, default false): the user confirmed that
+ *   a switch from `capability` back to `acl` removes the setup's /host sources
+ *   (ReadModeDowngradeException otherwise).
  */
 final readonly class SetupDraft
 {
     public const NAME_MAX_LENGTH = 255;
 
     private const REQUIRED = ['name', 'shortName', 'blueprint', 'values', 'options'];
-    private const OPTIONAL = ['id', 'templateId', 'hooks'];
+    private const OPTIONAL = ['id', 'templateId', 'hooks', 'confirmDowngrade'];
     /** Sorted, compared against the sorted payload keys. */
     private const HOOK_KEYS = ['agentHostId', 'facilityRepositoryId'];
 
@@ -45,7 +48,8 @@ final readonly class SetupDraft
         public array $values,
         public array $options,
         public ?array $hooks,
-        public bool $hooksGiven
+        public bool $hooksGiven,
+        public bool $confirmDowngrade
     ) {
     }
 
@@ -71,7 +75,8 @@ final readonly class SetupDraft
             $payload['values'],
             $payload['options'],
             self::hooks($payload['hooks'] ?? null),
-            array_key_exists('hooks', $payload)
+            array_key_exists('hooks', $payload),
+            ($payload['confirmDowngrade'] ?? false) === true
         );
     }
 
@@ -93,6 +98,7 @@ final readonly class SetupDraft
             'values' => is_array($payload['values']),
             'options' => is_array($payload['options']),
             'hooks' => $hooks === null || (is_array($hooks) && self::isHooks($hooks)),
+            'confirmDowngrade' => is_bool($payload['confirmDowngrade'] ?? false),
         ];
     }
 

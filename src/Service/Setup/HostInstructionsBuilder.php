@@ -154,8 +154,9 @@ final class HostInstructionsBuilder
 
     /**
      * Mode capability needs agent 0.9.0 (readCapability in the policy, the
-     * revoke maintenance job); an older agent rejects the policy key. The
-     * plugin is updated first, the agent second.
+     * revoke maintenance job); an older agent rejects the policy key and,
+     * until it is updated, every setup action with widenMode (action_rejected).
+     * The plugin is updated first, the agent right after it.
      *
      * @return list<string>
      */
@@ -165,6 +166,8 @@ final class HostInstructionsBuilder
             'mucki-agent --version',
             '#    Ergebnis muss 0.9.0 oder neuer sein (Policy-Schlüssel readCapability, Leserechte zurücknehmen).',
             '#    Reihenfolge: zuerst das Plugin im Shop aktualisieren, dann den Agent auf dem Host, dann diese Policy installieren.',
+            '#    Den Agent unmittelbar nach dem Plugin aktualisieren: bis dahin scheitern Einrichtungs-Backups mit action_rejected'
+            . ' (ein alter Agent kennt widenMode nicht).',
             '#    Beim Umstellen einer bestehenden Einrichtung beginnt im Facility-Repository eine neue Snapshot-Gruppe'
             . ' (/host-Pfade); die alte Gruppe wird nicht mehr ausgedünnt und kann einmalig von Hand aufgeräumt werden.',
         ];

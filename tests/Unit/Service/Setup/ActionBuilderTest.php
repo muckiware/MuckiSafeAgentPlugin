@@ -357,7 +357,7 @@ final class ActionBuilderTest extends TestCase
         $input = (new SetupValuesValidator())->validate(
             self::blueprint('nextcloud'),
             self::values('nextcloud'),
-            ['keep' => 3, 'maximumKeep' => 5]
+            ['keep' => 3, 'maximumKeep' => 5], ReadMode::Acl
         );
 
         $steps = json_decode((new ActionBuilder())->build('nextcloud', $input)['pre']->definition, true, 512, JSON_THROW_ON_ERROR)['steps'];
@@ -368,7 +368,7 @@ final class ActionBuilderTest extends TestCase
     public function testMissingKeepThrows(): void
     {
         $input = self::input('nextcloud');
-        $broken = new SetupInput($input->blueprint, $input->values, []);
+        $broken = new SetupInput($input->blueprint, $input->values, [], ReadMode::Acl);
 
         $this->expectException(\LogicException::class);
 
@@ -443,7 +443,7 @@ final class ActionBuilderTest extends TestCase
 
     private static function input(string $template): SetupInput
     {
-        return (new SetupValuesValidator())->validate(self::blueprint($template), self::values($template), []);
+        return (new SetupValuesValidator())->validate(self::blueprint($template), self::values($template), [], ReadMode::Acl);
     }
 
     private static function capabilityInput(string $template): SetupInput
@@ -459,7 +459,7 @@ final class ActionBuilderTest extends TestCase
         $data['blueprint']['healthCheck']['phase'] = 'finally';
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
 
-        return (new SetupValuesValidator())->validate($blueprint, ['appContainer' => $appContainer] + self::values('nextcloud'), []);
+        return (new SetupValuesValidator())->validate($blueprint, ['appContainer' => $appContainer] + self::values('nextcloud'), [], ReadMode::Acl);
     }
 
     private static function inputWithConfigNotGranted(): SetupInput
@@ -473,7 +473,7 @@ final class ActionBuilderTest extends TestCase
         unset($folder);
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
 
-        return (new SetupValuesValidator())->validate($blueprint, self::values('nextcloud'), []);
+        return (new SetupValuesValidator())->validate($blueprint, self::values('nextcloud'), [], ReadMode::Acl);
     }
 
     private static function blueprint(string $template): Blueprint

@@ -698,6 +698,36 @@
       }
     },
     {
+      "name": "acl-revoke-dry-run-null",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "dryRun": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-revoke-unknown-field",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "recursive": true
+          }
+        ]
+      }
+    },
+    {
       "name": "acl-revoke-missing-principal",
       "valid": false,
       "definition": {

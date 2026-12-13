@@ -21,6 +21,7 @@ use MuckiSafeAgentPlugin\Service\Job\PrepareWindow;
 use MuckiSafeAgentPlugin\Service\Hook\RepositoryHookConfigurator;
 use MuckiSafeAgentPlugin\Service\Hook\RepositoryHookDraft;
 use MuckiSafeAgentPlugin\Service\Setup\MaintenancePurpose;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeDowngradeException;
 use MuckiSafeAgentPlugin\Service\Setup\ReadModeResolver;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\Service\Setup\SetupDraft;
@@ -1005,17 +1006,100 @@ final class SetupConfiguratorTest extends TestCase
         self::assertNull($this->setupRow($result['id'])['backup_path_ids']);
     }
 
+    public function testDowngradeWithOwnSourcesNeedsConfirmationBeforeAnyWrite(): void
+    {
+        $first = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+        $before = $this->setupRow($first['id']);
+
+        try {
+            $this->configuratorIn(HostEnvironmentFiles::create(true, true, true))
+                ->save($this->draft('nextcloud', ['id' => $first['id'], 'name' => 'Renamed'], [], ['sameHost' => true]), $this->context);
+            self::fail('Expected ReadModeDowngradeException.');
+        } catch (ReadModeDowngradeException $exception) {
+            self::assertSame($this->repositoryId, $exception->repositoryId);
+            self::assertSame(self::NEXTCLOUD_SOURCES, $exception->sources);
+        }
+
+        self::assertEquals($before, $this->setupRow($first['id']));
+        self::assertSame(self::NEXTCLOUD_SOURCES, $this->sources($this->repositoryId));
+    }
+
     public function testDowngradeToAclRemovesSources(): void
     {
         $first = $this->configuratorIn(HostEnvironmentFiles::capable())
             ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
 
         $second = $this->configuratorIn(HostEnvironmentFiles::create(true, true, true))
-            ->save($this->draft('nextcloud', ['id' => $first['id']], [], ['sameHost' => true]), $this->context);
+            ->save($this->draft('nextcloud', ['id' => $first['id'], 'confirmDowngrade' => true], [], ['sameHost' => true]), $this->context);
 
         self::assertTrue($second['readModeDowngraded']);
+        self::assertSame('acl', $second['readMode']);
         self::assertSame([], $this->sources($this->repositoryId));
         self::assertSame([], $this->backupPathIds($first['id']));
+    }
+
+    public function testEditorWithoutSystemBackupMayDowngradeWithConfirmation(): void
+    {
+        $first = $this->configuratorIn(HostEnvironmentFiles::capable())
+            ->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+
+        $second = $this->configuratorIn(HostEnvironmentFiles::create(true, true, true))
+            ->save($this->draft('nextcloud', ['id' => $first['id'], 'confirmDowngrade' => true], [], ['sameHost' => true]), $this->editorContext());
+
+        self::assertSame('acl', $second['readMode']);
+        self::assertSame([], $this->sources($this->repositoryId));
+    }
+
+    public function testEditorWithoutSystemBackupMayRenameACapabilitySetup(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+
+        $second = $configurator->save($this->draft('nextcloud', ['id' => $first['id'], 'name' => 'Renamed'], ['keep' => 7], ['sameHost' => true]), $this->editorContext());
+
+        self::assertSame('capability', $second['readMode']);
+        self::assertSame('Renamed', $this->setupRow($first['id'])['name']);
+        self::assertSame(self::NEXTCLOUD_SOURCES, $this->sources($this->repositoryId));
+    }
+
+    public function testEditorWithoutSystemBackupCannotChangeSourcePaths(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', ['hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+        $before = $this->setupRow($first['id']);
+        $values = ['sameHost' => true, 'folders' => ['data' => ['path' => '/srv/other/data'], 'config' => ['path' => '/srv/nextcloud/html/config']]];
+
+        $this->assertSetupException(SetupException::MISSING_PRIVILEGE, ['hooks'], fn () => $configurator
+            ->save($this->draft('nextcloud', ['id' => $first['id']], [], $values), $this->editorContext()));
+
+        self::assertEquals($before, $this->setupRow($first['id']));
+        self::assertSame(self::NEXTCLOUD_SOURCES, $this->sources($this->repositoryId));
+    }
+
+    public function testEditorWithoutSystemBackupCannotBindOrRetargetACapabilitySetup(): void
+    {
+        $configurator = $this->configuratorIn(HostEnvironmentFiles::capable());
+        $first = $configurator->save($this->draft('nextcloud', [], [], ['sameHost' => true]), $this->context);
+
+        $this->assertSetupException(SetupException::MISSING_PRIVILEGE, ['hooks'], fn () => $configurator
+            ->save($this->draft('nextcloud', ['id' => $first['id'], 'hooks' => $this->hooks()], [], ['sameHost' => true]), $this->editorContext()));
+        self::assertSame([], $this->sources($this->repositoryId));
+
+        $configurator->save($this->draft('nextcloud', ['id' => $first['id'], 'hooks' => $this->hooks()], [], ['sameHost' => true]), $this->context);
+        $otherRepository = $this->insertFacilityRepository();
+        $this->assertSetupException(SetupException::MISSING_PRIVILEGE, ['hooks'], fn () => $configurator
+            ->save($this->draft('nextcloud', ['id' => $first['id'], 'hooks' => $this->hooks($otherRepository)], [], ['sameHost' => true]), $this->editorContext()));
+        self::assertSame(self::NEXTCLOUD_SOURCES, $this->sources($this->repositoryId));
+        self::assertSame([], $this->sources($otherRepository));
+    }
+
+    private function editorContext(): Context
+    {
+        $context = new Context(new AdminApiSource(null, null));
+        $context->getSource()->setPermissions(['muwa_agent.editor']);
+
+        return $context;
     }
 
     public function testCapabilityHooksWithoutSystemBackupPrivilegeWriteNothing(): void
