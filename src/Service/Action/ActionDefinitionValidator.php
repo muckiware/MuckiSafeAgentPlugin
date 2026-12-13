@@ -125,10 +125,12 @@ final class ActionDefinitionValidator
      * Shared shape of filesystem.acl.read and filesystem.acl.revoke: a path
      * and a principal alias, an optional relativePath and the given
      * optional booleans.
+     *
+     * @param string ...$flags
      */
     private function aclStep(\stdClass $step, string $path, string ...$flags): void
     {
-        $this->exactFields($step, ['primitive', 'pathAlias', 'principalAlias'], ['relativePath', ...$flags], $path);
+        $this->exactFields($step, ['primitive', 'pathAlias', 'principalAlias'], ['relativePath', ...array_values($flags)], $path);
         $this->alias($step->pathAlias, $path . '.pathAlias');
         $this->alias($step->principalAlias, $path . '.principalAlias');
         if (property_exists($step, 'relativePath')) {

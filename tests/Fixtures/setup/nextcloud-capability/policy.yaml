@@ -13,6 +13,10 @@
 # sudo chmod 0600 /srv/nccap/secrets/backup.cnf
 # #    docker-compose.yml, Dienst der Datenbank:  - /srv/nccap/secrets/backup.cnf:/etc/mysql/backup.cnf:ro
 # sudo find /srv/nccap/data | wc -l
+# mucki-agent --version
+# #    Ergebnis muss 0.9.0 oder neuer sein (Policy-Schlüssel readCapability, Leserechte zurücknehmen).
+# #    Reihenfolge: zuerst das Plugin im Shop aktualisieren, dann den Agent auf dem Host, dann diese Policy installieren.
+# #    Beim Umstellen einer bestehenden Einrichtung beginnt im Facility-Repository eine neue Snapshot-Gruppe (/host-Pfade); die alte Gruppe wird nicht mehr ausgedünnt und kann einmalig von Hand aufgeräumt werden.
 # sudo install -o root -g root -m 0644 nccap.yaml /etc/mucki-agent/policies/nccap.yaml
 # sudo mucki-agent config validate --config /etc/mucki-agent/config.yaml
 # sudo ./install.sh

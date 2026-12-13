@@ -160,6 +160,47 @@ Rules to know:
   detail page of a managed action says so). Adapt values in the wizard or use your own template
   instead.
 
+### Read modes: capability (default) and ACL (fallback)
+
+Since 0.9.0 every setup has a read mode, shown as a badge in the setup list and in step "Options".
+The plugin decides it; it cannot be forced.
+
+* **`capability`**: used when the setup is marked "same host", `/host` is mounted in the MuckiSafe
+  container, `CAP_DAC_READ_SEARCH` is in its bounding set and `NoNewPrivs` is 0. restic then reads
+  every file without ACLs. The setup generates no `filesystem.acl.read` steps, writes its folders
+  as `/host<path>` sources into the bound Facility repository (no per-service override mounts
+  needed) and the policy checks carry `readCapability: dacReadSearch`, so
+  `filesystem.assert-readable` checks the way restic reads. A backup never changes permissions on
+  the host. The button "Set read access now" is then "Check access". Saving needs the privilege
+  `muwa_agent.system_backup`.
+* **`acl`** (fallback, for example an agent on another host or a container without the
+  capability): `filesystem.acl.read` sets a read ACL entry for the backup user, but since 0.9.0 it
+  no longer widens visible permissions. Objects whose mode would change are skipped when the
+  backup user cannot read them and are reported as gaps (count plus the first 50 paths). Per
+  folder, "Allow widening visible permissions" (`widenMode`) restores the old behaviour. Use the
+  gap check (dry run) before the first backup.
+* **Taking back grants.** "Take back read access" (`filesystem.acl.revoke`, with preview) removes
+  the entries the agent set and restores the visible permissions (a private key is `0600` again).
+* **Converting.** An `acl` setup whose conditions are met shows "can be converted" and is
+  switched in one dialog, which also offers to replace override paths in the repository by
+  `/host` paths. restic groups snapshots by host and paths: `/host` paths start a new snapshot
+  group, the first run reads everything anew and the old group is no longer thinned out by forget;
+  clean it up once by hand.
+* **Existing setups keep their behaviour** (`widenMode` is set for all folders on update and on
+  activation). If that protection did not run (for example after a failed update), run
+  `bin/console muwa:agent:setup:protect`.
+
+**Secrets and owners that run `chmod` themselves.** In mode `acl`, widening or the ACL mask can
+break private keys (OpenSSH rejects keys readable by the group) and an owner's own `chmod` resets
+the mask, which makes the grant ineffective. Back up folders with secrets, or with owners that
+change permissions themselves (for example Hermes), only in mode `capability`. New setups should
+prefer `capability`; `acl` is a fallback.
+
+**Deployment order.** Update the plugin, run `bin/console cache:clear`, then update the agent on
+the host (0.9.0 is required for `readCapability` and `acl.revoke`; an older agent is refused with
+`agent_outdated`), then install the changed policy. If the legacy protection failed, run
+`bin/console muwa:agent:setup:protect`.
+
 The step-by-step meaning of the policy and action fields is explained in
 `docs/configuration-guide.md`.
 

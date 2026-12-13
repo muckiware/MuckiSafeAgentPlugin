@@ -19,22 +19,26 @@
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "immich-upload",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "immich-thumbs",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "immich-encoded-video",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "immich-profile",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.assert-readable",

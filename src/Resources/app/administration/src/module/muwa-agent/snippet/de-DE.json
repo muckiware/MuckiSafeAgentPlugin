@@ -574,7 +574,8 @@
         "credentials": "2. Zugangsdatei für die Datenbank anlegen (Passwort selbst eintragen) und read-only in den DB-Container mounten",
         "countEntries": "3. Große Ordner zählen und ggf. maxEntries im Assistenten anpassen",
         "containerControl": "4. Agent-Version und Restart-Policy des App-Containers prüfen",
-        "install": "5. Policy installieren",
+        "agentVersion": "5. Agent-Version prüfen (ab 0.9.0 für den Lesemodus Capability); zuerst Plugin, dann Agent aktualisieren",
+        "install": "6. Policy installieren",
         "sources": "Diese Host-Verzeichnisse müssen Quellen des Facility-Repositorys sein und im MuckiSafe-Container erreichbar"
       },
       "builder": {

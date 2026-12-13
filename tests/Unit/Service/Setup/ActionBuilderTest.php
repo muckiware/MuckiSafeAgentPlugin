@@ -384,6 +384,8 @@ final class ActionBuilderTest extends TestCase
     /**
      * Drops the alias-valued fields (they differ by short name) so that the
      * generated definition can be compared with an example structurally.
+     * widenMode is dropped as well: the examples set it on purpose (they
+     * check private data), generated setups opt in per folder.
      *
      * @param array<string, mixed> $definition
      * @return array<string, mixed>
@@ -392,7 +394,7 @@ final class ActionBuilderTest extends TestCase
     {
         foreach ($definition['steps'] as &$step) {
             foreach (array_keys($step) as $key) {
-                if (str_ends_with((string) $key, 'Alias')) {
+                if (str_ends_with((string) $key, 'Alias') || $key === 'widenMode') {
                     unset($step[$key]);
                 }
             }

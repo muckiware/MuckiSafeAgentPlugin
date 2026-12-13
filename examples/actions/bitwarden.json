@@ -10,7 +10,8 @@
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "bitwarden-data",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.assert-readable",

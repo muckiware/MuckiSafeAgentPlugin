@@ -574,7 +574,8 @@
         "credentials": "2. Create the database credentials file (enter the password yourself) and mount it read-only into the DB container",
         "countEntries": "3. Count large folders and adjust maxEntries in the wizard if needed",
         "containerControl": "4. Check the agent version and the restart policy of the app container",
-        "install": "5. Install the policy",
+        "agentVersion": "5. Check the agent version (0.9.0 or later for read mode capability); update the plugin first, then the agent",
+        "install": "6. Install the policy",
         "sources": "These host directories must be sources of the Facility repository and reachable in the MuckiSafe container"
       },
       "builder": {

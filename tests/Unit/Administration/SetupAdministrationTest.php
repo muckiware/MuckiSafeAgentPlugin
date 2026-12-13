@@ -22,7 +22,7 @@ final class SetupAdministrationTest extends TestCase
     private const READ_MODE_KEYS = ['capability', 'acl', 'capabilityHint', 'aclHint', 'widens', 'convertible', 'gapBadge', 'gapNone', 'downgraded'];
     private const REASONS = ['sameHost', 'hostMount', 'capability', 'noNewPrivileges'];
     private const MAINTENANCE_KEYS = ['checkAccess', 'grantNow', 'gapCheck', 'revoke', 'convert'];
-    private const HOST_TITLES = ['dumpDirectory', 'credentials', 'countEntries', 'containerControl', 'install', 'sources'];
+    private const HOST_TITLES = ['dumpDirectory', 'credentials', 'countEntries', 'containerControl', 'agentVersion', 'install', 'sources'];
 
     private const STEP_PRIMITIVES = [
         'docker.container.exec', 'docker.container.control', 'filesystem.acl.read', 'filesystem.assert-readable',

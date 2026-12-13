@@ -4,6 +4,67 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.0]
+
+Plugin and agent 0.9.0 are released together. Update order: plugin update, `bin/console
+cache:clear`, then the agent on the host.
+
+- Setups get a read mode, `capability` or `acl`, decided by the plugin (the user cannot force it).
+  `capability` applies when the setup is marked "same host", `/host` is mounted in the MuckiSafe
+  container, `CAP_DAC_READ_SEARCH` is in its bounding set and `NoNewPrivs` is 0; otherwise `acl`
+  (fallback). In mode `capability` the setup generates no `filesystem.acl.read` steps, adds its
+  sources as `/host<path>` to the bound Facility repository (own entries are tracked by id and
+  replaced on the next save) and the policy checks carry the new key `readCapability:
+  dacReadSearch`, so `filesystem.assert-readable` proves the access restic really has. A backup
+  no longer changes the permissions of private files on the host. The "Set read access now"
+  button becomes "Check access". A setup in mode `capability` is switched back to `acl` when the
+  conditions no longer hold (`readModeDowngraded`); the status check warns about it.
+- Agent `filesystem.acl.read` no longer widens visible permissions: an object whose visible mode
+  (group bits = ACL mask) would change is skipped when the principal cannot read it anyway, and
+  reported with count and the first 50 paths (also on failure). New optional step fields
+  `widenMode` (`true` restores the behaviour up to 0.8.x) and `dryRun` (decides, writes nothing).
+  Regular files now only get read (no `x`) from `acl.read`; directories keep read and search.
+- New agent primitive `filesystem.acl.revoke` (additive in DSL v1, capability reported in the
+  heartbeat): takes back the principal's `user:<uid>` entries and restores the visible group bits
+  (for example a private key is `0600` again), keeps other named entries, supports `dryRun`.
+- Setup maintenance jobs (job kind `prepare`): "Check access"/"Set read access now", gap check
+  (dry run), revoke preview and "Take back read access". Each setup gets generated actions
+  `setup-<short name>-<purpose>`; they count as setup-owned for the delete guard. The error code
+  `prepare_not_available` is replaced by `maintenance_not_available`; an agent older than 0.9.0
+  gets `agent_outdated` before any write.
+- Existing setups can be switched to `capability` in one step (admin, conversion dialog): the
+  setup is recompiled, existing backup paths of the bound repository that equal a source folder
+  (override convention `<path>:<path>:ro`) are preselected for replacement by `/host<path>`, and
+  "Take back read access" is offered right after. Hint: restic groups snapshots by host and
+  paths, so `/host` paths start a new snapshot group and the first run reads everything anew; the
+  old group is no longer thinned out by forget and can be cleaned up once by hand.
+- Grandfathering: existing setups keep their widening behaviour (`widenMode` is set per folder;
+  the wizard pre-fills it as `true` for setups saved before 0.9.0). Widening is an opt-in per
+  folder in step "Options" ("Allow widening visible permissions"). The setup list shows a read
+  mode badge, "can be converted" and, for `acl` setups, the gap badge from the last run
+  (warning status on the agent run).
+- Legacy protection runs on plugin update (`postUpdate`) and on activate, idempotently and without
+  a version gate, and sets `widenMode` for every folder of unprotected setups. New console command
+  `bin/console muwa:agent:setup:protect` repeats it (for example if the update failed because of an
+  old container cache or the Facility plugin was unavailable); the status shows the number of
+  unprotected setups.
+- Saving a setup in mode `capability` requires the privilege `muwa_agent.system_backup`, because the
+  setup then writes `/host` sources into a Facility repository; the `/host` source guard accepts
+  those writes only from the setup (marked write context) and compares the paths against the
+  setup's own stored sources.
+- New admin route `GET /api/_action/muwa/agent/setup/read-access` (privilege
+  `muwa_agent.viewer`): read modes, convertible setups and the recorded gaps of all setups.
+- Schema (migration `1796600000`): `muwa_agent_setup.read_mode` (default `acl`),
+  `backup_path_ids` and `maintenance_action_ids`; `muwa_agent_job.step_reports` (counts and
+  truncated path lists per step, also for failed steps) and `muwa_agent_backup_run.read_gap_count`
+  (gap warning of a run). Step reports are part of the shared protocol fixtures.
+- Examples (`examples/actions/*`) now set `"widenMode": true` on their `filesystem.acl.read`
+  steps, because they check private data with `assert-readable`. New setups should use mode
+  `capability` instead.
+- Known limitation (also in 0.8): the agent's systemd unit lacks `CAP_FSETID`, so an ACL or mode
+  change on a directory of a foreign group can clear its setgid bit. A grant or revoke of the
+  agent on such directories therefore may change `g+s`.
+
 ## [0.8.3]
 
 - Actions list: "Delete" in the context menu is now active for `muwa_agent.editor`. The new route
