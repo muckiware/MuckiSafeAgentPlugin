@@ -246,3 +246,32 @@ func TestExamplePoliciesLoadAsCentralFileAndPolicyDirectory(t *testing.T) {
 		t.Fatalf("writable paths %v, %v", paths, err)
 	}
 }
+
+// TestDecodeCheckReadCapability accepts dacReadSearch as the only read
+// capability of a check.
+func TestDecodeCheckReadCapability(t *testing.T) {
+	const anchor = "  immich-upload-required-readable:\n    pathAlias: immich-upload\n"
+	if !strings.Contains(referencePolicy, anchor) {
+		t.Fatal("reference policy lacks the check anchor")
+	}
+	withCapability := func(value string) string {
+		return strings.Replace(referencePolicy, anchor, anchor+"    readCapability: "+value+"\n", 1)
+	}
+	p, err := loadPolicy(t, withCapability("dacReadSearch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _ := p.Entry(sectionChecks, "immich-upload-required-readable")
+	if c := entry.(checkEntry); c.ReadCapability != readCapabilityDacReadSearch || !c.readSearch() {
+		t.Fatalf("check %+v", c)
+	}
+	entry, _ = p.Entry(sectionChecks, "immich-current-run-output")
+	if c := entry.(checkEntry); c.ReadCapability != "" || c.readSearch() {
+		t.Fatalf("a check without the key must not read with a capability: %+v", c)
+	}
+	for _, value := range []string{"all", "DacReadSearch", "dac_read_search", "CAP_DAC_READ_SEARCH", "[dacReadSearch]"} {
+		if _, err := loadPolicy(t, withCapability(value)); err == nil {
+			t.Errorf("readCapability %s must be rejected", value)
+		}
+	}
+}

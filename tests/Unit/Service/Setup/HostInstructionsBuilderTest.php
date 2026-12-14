@@ -12,6 +12,7 @@ namespace MuckiSafeAgentPlugin\tests\Unit\Service\Setup;
 
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\HostInstructionsBuilder;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupInput;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
 use PHPUnit\Framework\TestCase;
@@ -180,7 +181,7 @@ final class HostInstructionsBuilderTest extends TestCase
         $data['blueprint']['runtime']['stopDuringBackup'] = true;
         $data['blueprint']['healthCheck']['phase'] = 'finally';
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
-        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app-1'] + self::nextcloud()->values, []);
+        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app-1'] + self::nextcloud()->values, [], ReadMode::Acl);
 
         $steps = (new HostInstructionsBuilder())->build('nextcloud', $input, true);
 
@@ -190,6 +191,49 @@ final class HostInstructionsBuilderTest extends TestCase
         self::assertSame('mucki-agent --version', $commands[0]);
         self::assertContains("docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' nextcloud-app-1", $commands);
         self::assertNotContains('muwa-agent.setup.host.containerControl', array_column((new HostInstructionsBuilder())->build('nextcloud', self::nextcloud(), true), 'title'));
+    }
+
+    public function testCapabilityModeNamesAgentVersion(): void
+    {
+        $capability = new SetupInput(
+            self::nextcloud()->blueprint,
+            self::nextcloud()->values,
+            self::nextcloud()->options,
+            ReadMode::Capability
+        );
+
+        $steps = (new HostInstructionsBuilder())->build('nextcloud', $capability, true);
+
+        $titles = array_column($steps, 'title');
+        $index = array_search('muwa-agent.setup.host.agentVersion', $titles, true);
+        self::assertIsInt($index);
+        self::assertSame(array_search('muwa-agent.setup.host.install', $titles, true) - 1, $index);
+        $commands = $steps[$index]['commands'];
+        self::assertSame('mucki-agent --version', $commands[0]);
+        self::assertStringContainsString('0.9.0', implode("\n", $commands));
+        self::assertStringContainsString('Plugin', implode("\n", $commands));
+        self::assertNotContains(
+            'muwa-agent.setup.host.agentVersion',
+            array_column((new HostInstructionsBuilder())->build('nextcloud', self::nextcloud(), true), 'title')
+        );
+    }
+
+    public function testCapabilityModeHasOneVersionCheckWithContainerControl(): void
+    {
+        $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/nextcloud.json'), true, 512, JSON_THROW_ON_ERROR);
+        $data['blueprint']['runtime']['stopDuringBackup'] = true;
+        $data['blueprint']['healthCheck']['phase'] = 'finally';
+        $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
+        $input = (new SetupValuesValidator())->validate(
+            $blueprint,
+            ['appContainer' => 'nextcloud-app-1'] + self::nextcloud()->values,
+            [],
+            ReadMode::Capability
+        );
+
+        $lines = array_merge(...array_column((new HostInstructionsBuilder())->build('nextcloud', $input, true), 'commands'));
+
+        self::assertCount(1, array_keys($lines, 'mucki-agent --version', true));
     }
 
     private static function nextcloud(): SetupInput
@@ -216,6 +260,6 @@ final class HostInstructionsBuilderTest extends TestCase
         $data = json_decode((string) file_get_contents(self::TEMPLATE_DIRECTORY . '/' . $template . '.json'), true, 512, JSON_THROW_ON_ERROR);
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
 
-        return (new SetupValuesValidator())->validate($blueprint, $values, []);
+        return (new SetupValuesValidator())->validate($blueprint, $values, [], ReadMode::Acl);
     }
 }

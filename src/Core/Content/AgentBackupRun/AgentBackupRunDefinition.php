@@ -20,6 +20,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\PrimaryKey;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\Required;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\WriteProtected;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\IdField;
+use Shopware\Core\Framework\DataAbstractionLayer\Field\IntField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\StringField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\UpdatedAtField;
 
@@ -54,6 +55,7 @@ final class AgentBackupRunDefinition extends EntityDefinition
             (new DateTimeField('finished_at', 'finishedAt'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
             (new StringField('primary_error_code', 'primaryErrorCode'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
             (new StringField('primary_error_summary', 'primaryErrorSummary'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
+            (new IntField('read_gap_count', 'readGapCount'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE)),
             new CreatedAtField(),
             new UpdatedAtField(),
         ]);

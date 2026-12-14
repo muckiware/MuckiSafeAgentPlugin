@@ -12,6 +12,7 @@ namespace MuckiSafeAgentPlugin\tests\Unit\Service\Setup;
 
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -61,6 +62,21 @@ final class SetupValuesValidatorTest extends TestCase
         yield 'extra key on existing folder' => ['nextcloud', self::withFolder('nextcloud', 'data', ['path' => '/srv/data', 'label' => 'X']), 'values.folders.data.label'];
     }
 
+    public function testPathsLongerThan255BytesAreFieldErrors(): void
+    {
+        $long = '/' . str_repeat('ä', 128);
+        $values = self::nextcloud();
+        $values['folders']['data']['path'] = $long;
+        $values['dumpPath'] = $long;
+
+        $this->expectFields('nextcloud', $values, self::OPTIONS, ['values.dumpPath', 'values.folders.data.path']);
+
+        $values['folders']['data']['path'] = '/' . str_repeat('a', 254);
+        $values['dumpPath'] = '/' . str_repeat('b', 254);
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), $values, self::OPTIONS, ReadMode::Acl);
+        self::assertSame('/' . str_repeat('b', 254), $input->values['dumpPath']);
+    }
+
     public function testCollectsAllFieldErrors(): void
     {
         $values = ['dbContainer' => 'my db', 'database' => 'a/b', 'dumpPath' => 'x', 'principalGid' => 0] + self::nextcloud();
@@ -72,7 +88,7 @@ final class SetupValuesValidatorTest extends TestCase
 
     public function testAcceptsValidValuesAndAppliesDefaults(): void
     {
-        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), self::OPTIONS);
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), self::OPTIONS, ReadMode::Acl);
 
         self::assertSame([
             'dbContainer' => 'nextcloud-db',
@@ -90,7 +106,7 @@ final class SetupValuesValidatorTest extends TestCase
 
     public function testAppliesOptionDefaults(): void
     {
-        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), self::OPTIONS);
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), self::OPTIONS, ReadMode::Acl);
 
         self::assertSame([
             'keep' => 7,
@@ -100,12 +116,64 @@ final class SetupValuesValidatorTest extends TestCase
             'failOnError' => true,
             'defaultTimeoutSeconds' => 600,
             'maxTimeoutSeconds' => 1800,
+            'widenMode' => ['data' => false, 'config' => false],
         ], $input->options);
+        self::assertSame(ReadMode::Acl, $input->readMode);
+    }
+
+    public function testWidenModeMissingKeysAreFalse(): void
+    {
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), self::OPTIONS + ['widenMode' => ['config' => true]], ReadMode::Acl);
+
+        self::assertSame(['data' => false, 'config' => true], $input->options['widenMode']);
+    }
+
+    public function testUnknownWidenModeKeyIsRejected(): void
+    {
+        $this->expectFields('nextcloud', self::nextcloud(), self::OPTIONS + ['widenMode' => ['nope' => true, 'data' => true]], ['options.widenMode.nope']);
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function invalidWidenMode(): iterable
+    {
+        yield 'not a map' => [true, 'options.widenMode'];
+        yield 'string flag' => [['data' => 'yes'], 'options.widenMode.data'];
+        yield 'int flag' => [['config' => 1], 'options.widenMode.config'];
+    }
+
+    #[DataProvider('invalidWidenMode')]
+    public function testRejectsInvalidWidenMode(mixed $widenMode, string $field): void
+    {
+        $this->expectFields('nextcloud', self::nextcloud(), self::OPTIONS + ['widenMode' => $widenMode], [$field]);
+    }
+
+    public function testCapabilityModeStoresWidenModeAndKeepsTheMode(): void
+    {
+        $input = (new SetupValuesValidator())->validate(
+            self::blueprint('nextcloud'),
+            self::nextcloud(),
+            self::OPTIONS + ['widenMode' => ['data' => true]],
+            ReadMode::Capability
+        );
+
+        self::assertSame(ReadMode::Capability, $input->readMode);
+        self::assertSame(['data' => true, 'config' => false], $input->options['widenMode']);
+    }
+
+    public function testWidenModeCoversAddedFolders(): void
+    {
+        $original = self::blueprint('database-folders');
+        $values = self::databaseFolders();
+        $values['folders']['media'] = ['path' => '/srv/media', 'label' => 'Medien'];
+
+        $input = (new SetupValuesValidator())->validate($original, $values, self::OPTIONS + ['widenMode' => ['media' => true]], ReadMode::Acl);
+
+        self::assertSame(['data' => false, 'media' => true], $input->options['widenMode']);
     }
 
     public function testMissingKeepAndMaximumsGetDefaults(): void
     {
-        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), []);
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), [], ReadMode::Acl);
 
         self::assertSame(10, $input->options['keep']);
         self::assertSame(10, $input->options['maximumKeep']);
@@ -115,7 +183,7 @@ final class SetupValuesValidatorTest extends TestCase
     public function testExplicitOptionsAreKept(): void
     {
         $options = self::OPTIONS + ['maxEntries' => ['config' => 50], 'failOnError' => false, 'defaultTimeoutSeconds' => 45, 'maxTimeoutSeconds' => 45];
-        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), $options);
+        $input = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloud(), $options, ReadMode::Acl);
 
         self::assertSame(['data' => 100000, 'config' => 50], $input->options['maxEntries']);
         self::assertFalse($input->options['failOnError']);
@@ -155,7 +223,7 @@ final class SetupValuesValidatorTest extends TestCase
         $values['folders']['media'] = ['path' => '/srv/media', 'label' => 'Medien'];
         $original = self::blueprint('database-folders');
 
-        $input = (new SetupValuesValidator())->validate($original, $values, self::OPTIONS + ['maxEntries' => ['media' => 5]]);
+        $input = (new SetupValuesValidator())->validate($original, $values, self::OPTIONS + ['maxEntries' => ['media' => 5]], ReadMode::Acl);
 
         self::assertCount(1, $original->folders);
         self::assertCount(2, $input->blueprint->folders);
@@ -217,12 +285,12 @@ final class SetupValuesValidatorTest extends TestCase
     {
         $validator = new SetupValuesValidator();
 
-        $immich = $validator->validate(self::blueprint('immich'), self::immich(), self::OPTIONS);
+        $immich = $validator->validate(self::blueprint('immich'), self::immich(), self::OPTIONS, ReadMode::Acl);
         self::assertSame('postgres', $immich->values['dbUser']);
         self::assertArrayNotHasKey('dumpPath', $immich->values);
-        $jellyfin = $validator->validate(self::blueprint('jellyfin'), self::jellyfin(), self::OPTIONS);
+        $jellyfin = $validator->validate(self::blueprint('jellyfin'), self::jellyfin(), self::OPTIONS, ReadMode::Acl);
         self::assertSame('jellyfin.service', $jellyfin->values['unit']);
-        $bitwarden = $validator->validate(self::blueprint('bitwarden'), self::bitwarden() + ['sameHost' => true, 'principalUid' => 1000], self::OPTIONS);
+        $bitwarden = $validator->validate(self::blueprint('bitwarden'), self::bitwarden() + ['sameHost' => true, 'principalUid' => 1000], self::OPTIONS, ReadMode::Acl);
         self::assertSame('bitwarden-api', $bitwarden->values['appContainer']);
         self::assertSame(1000, $bitwarden->values['principalUid']);
         self::assertTrue($bitwarden->values['sameHost']);
@@ -236,12 +304,12 @@ final class SetupValuesValidatorTest extends TestCase
         $blueprint = (new BlueprintValidator())->validate($data['blueprint']);
 
         try {
-            (new SetupValuesValidator())->validate($blueprint, self::nextcloud(), self::OPTIONS);
+            (new SetupValuesValidator())->validate($blueprint, self::nextcloud(), self::OPTIONS, ReadMode::Acl);
             self::fail('Expected SetupException.');
         } catch (SetupException $exception) {
             self::assertSame(['values.appContainer'], $exception->fields);
         }
-        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app'] + self::nextcloud(), self::OPTIONS);
+        $input = (new SetupValuesValidator())->validate($blueprint, ['appContainer' => 'nextcloud-app'] + self::nextcloud(), self::OPTIONS, ReadMode::Acl);
         self::assertSame('nextcloud-app', $input->values['appContainer']);
     }
 
@@ -253,7 +321,7 @@ final class SetupValuesValidatorTest extends TestCase
     private function expectFields(string $template, array $values, array $options, array $fields): void
     {
         try {
-            (new SetupValuesValidator())->validate(self::blueprint($template), $values, $options);
+            (new SetupValuesValidator())->validate(self::blueprint($template), $values, $options, ReadMode::Acl);
             self::fail('Expected SetupException.');
         } catch (SetupException $exception) {
             self::assertSame(SetupException::INVALID_VALUES, $exception->errorCode);

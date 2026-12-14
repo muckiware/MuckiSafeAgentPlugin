@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:muwa:agent:protocol:v1:job-complete-request",
   "title": "Job completion request",
-  "description": "Byte limits are enforced by the server beyond this schema: summary at most 4096 UTF-8 bytes, decoded tails at most 65536 bytes per stream, raw body at most 262144 bytes. Outcome succeeded carries no tail or encoding fields; ambiguous carries no tails. A tail requires its encoding field.",
+  "description": "Byte limits are enforced by the server beyond this schema: summary at most 4096 UTF-8 bytes, decoded tails at most 65536 bytes per stream, raw body at most 262144 bytes. Outcome succeeded carries no tail or encoding fields; ambiguous carries no tails. A tail requires its encoding field. stepReports (at most 64) are allowed for every outcome.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -60,6 +60,69 @@
         "utf-8",
         "base64"
       ]
+    },
+    "stepReports": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step",
+          "primitive",
+          "dryRun",
+          "visited",
+          "changed",
+          "skipped",
+          "modeChanged",
+          "foreignKept",
+          "paths"
+        ],
+        "properties": {
+          "step": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "string",
+            "enum": [
+              "filesystem.acl.read",
+              "filesystem.acl.revoke"
+            ]
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "visited": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "modeChanged": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "foreignKept": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "paths": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        }
+      }
     }
   }
 }

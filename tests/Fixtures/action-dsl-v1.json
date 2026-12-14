@@ -17,7 +17,8 @@
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "bitwarden-data",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.assert-readable",
@@ -29,8 +30,8 @@
           }
         ]
       },
-      "canonical": "{\"steps\":[{\"arguments\":{},\"commandAlias\":\"bitwarden-full-backup\",\"containerAlias\":\"bitwarden-mssql\",\"primitive\":\"docker.container.exec\"},{\"pathAlias\":\"bitwarden-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"checkAlias\":\"bitwarden-current-full-backup\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"bitwarden-required-files\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
-      "sha256": "902b1baa1ecd6717a4f1ae097954071592686b1c2c4c89c773a4085e59cfc5a9"
+      "canonical": "{\"steps\":[{\"arguments\":{},\"commandAlias\":\"bitwarden-full-backup\",\"containerAlias\":\"bitwarden-mssql\",\"primitive\":\"docker.container.exec\"},{\"pathAlias\":\"bitwarden-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"checkAlias\":\"bitwarden-current-full-backup\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"bitwarden-required-files\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
+      "sha256": "896229cc667281f752c7f236936f1a46a6f517bae7a4c91057ec46b32a34da45"
     },
     {
       "name": "bitwarden-post",
@@ -64,12 +65,14 @@
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "jellyfin-data",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "jellyfin-config",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.assert-readable",
@@ -81,8 +84,8 @@
           }
         ]
       },
-      "canonical": "{\"steps\":[{\"operation\":\"stop\",\"primitive\":\"service.control\",\"serviceAlias\":\"jellyfin\"},{\"pathAlias\":\"jellyfin-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"pathAlias\":\"jellyfin-config\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"checkAlias\":\"jellyfin-required-data\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"jellyfin-required-config\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
-      "sha256": "93098754e8110ba69bbb2be8a9e8e9c991570b0f0d03fc716ff84eb740a8ba9b"
+      "canonical": "{\"steps\":[{\"operation\":\"stop\",\"primitive\":\"service.control\",\"serviceAlias\":\"jellyfin\"},{\"pathAlias\":\"jellyfin-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"pathAlias\":\"jellyfin-config\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"checkAlias\":\"jellyfin-required-data\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"jellyfin-required-config\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
+      "sha256": "cd0e24668f96eeb0d222b648ebbaad1770bdadd40a2e9b804c8fc68ee40209e3"
     },
     {
       "name": "jellyfin-finally",
@@ -131,22 +134,26 @@
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "immich-upload",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "immich-thumbs",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "immich-encoded-video",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "immich-profile",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.assert-readable",
@@ -170,8 +177,8 @@
           }
         ]
       },
-      "canonical": "{\"steps\":[{\"destinationAlias\":\"immich-manual-backups\",\"nameFromRunId\":true,\"primitive\":\"file.write-pipeline\",\"sourceCommandAlias\":\"immich-pg-dump\",\"transforms\":[\"gzip\"]},{\"keep\":10,\"manifestAlias\":\"immich-manual-backups\",\"pathAlias\":\"immich-upload\",\"primitive\":\"file.retention\"},{\"pathAlias\":\"immich-upload\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"pathAlias\":\"immich-thumbs\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"pathAlias\":\"immich-encoded-video\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"pathAlias\":\"immich-profile\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"checkAlias\":\"immich-upload-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-thumbs-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-encoded-video-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-profile-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-current-run-output\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
-      "sha256": "a3078fae987461f017cb075c8f8a8d4bd5897435710a0c3c7fb20043c774e8da"
+      "canonical": "{\"steps\":[{\"destinationAlias\":\"immich-manual-backups\",\"nameFromRunId\":true,\"primitive\":\"file.write-pipeline\",\"sourceCommandAlias\":\"immich-pg-dump\",\"transforms\":[\"gzip\"]},{\"keep\":10,\"manifestAlias\":\"immich-manual-backups\",\"pathAlias\":\"immich-upload\",\"primitive\":\"file.retention\"},{\"pathAlias\":\"immich-upload\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"pathAlias\":\"immich-thumbs\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"pathAlias\":\"immich-encoded-video\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"pathAlias\":\"immich-profile\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"checkAlias\":\"immich-upload-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-thumbs-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-encoded-video-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-profile-required-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"immich-current-run-output\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
+      "sha256": "b384f22f8d258d969b13cbbf8c8410aba85b8798f385ce5714457e9d9db44595"
     },
     {
       "name": "immich-post",
@@ -255,6 +262,76 @@
       "sha256": "a93eb7c14e82cf3ba09339515d69e5f11099273c09d01fb7285885a1e510f807"
     },
     {
+      "name": "acl-read-widen-mode",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"pathAlias\":\"jellyfin-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true}],\"version\":1}",
+      "sha256": "9c8cc207c8524bc1f987f8706a133389509ed53bca94cfcc90f704fc187a0d29"
+    },
+    {
+      "name": "acl-read-dry-run",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "relativePath": "metadata",
+            "dryRun": true,
+            "widenMode": false
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"dryRun\":true,\"pathAlias\":\"jellyfin-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"relativePath\":\"metadata\",\"widenMode\":false}],\"version\":1}",
+      "sha256": "46fb6d7763fb278ffe3833015b85321de0a7c934dba2d22e76b86474bc9da8af"
+    },
+    {
+      "name": "acl-revoke",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup"
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"pathAlias\":\"jellyfin-data\",\"primitive\":\"filesystem.acl.revoke\",\"principalAlias\":\"muckisafe-backup\"}],\"version\":1}",
+      "sha256": "4a148a3d77aeff1814986e2f57e0d3faa0c113fc344e0d681ad24de4b54a2b8a"
+    },
+    {
+      "name": "acl-revoke-dry-run",
+      "valid": true,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "relativePath": "metadata",
+            "dryRun": true
+          }
+        ]
+      },
+      "canonical": "{\"steps\":[{\"dryRun\":true,\"pathAlias\":\"jellyfin-data\",\"primitive\":\"filesystem.acl.revoke\",\"principalAlias\":\"muckisafe-backup\",\"relativePath\":\"metadata\"}],\"version\":1}",
+      "sha256": "0c80a63bf47862f289e230296241f3c93a7caa99bcc99c244c564c5f741a1780"
+    },
+    {
       "name": "nextcloud-app-stop-pre",
       "valid": true,
       "definition": {
@@ -283,12 +360,14 @@
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "nextcloud-data",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.acl.read",
             "pathAlias": "nextcloud-config",
-            "principalAlias": "muckisafe-backup"
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
           },
           {
             "primitive": "filesystem.assert-readable",
@@ -304,8 +383,8 @@
           }
         ]
       },
-      "canonical": "{\"steps\":[{\"containerAlias\":\"nextcloud-app\",\"operation\":\"stop\",\"primitive\":\"docker.container.control\"},{\"destinationAlias\":\"nextcloud-db-dumps\",\"nameFromRunId\":true,\"primitive\":\"file.write-pipeline\",\"sourceCommandAlias\":\"nextcloud-mariadb-dump\",\"transforms\":[\"gzip\"]},{\"keep\":14,\"manifestAlias\":\"nextcloud-db-dumps\",\"pathAlias\":\"nextcloud-dumps\",\"primitive\":\"file.retention\"},{\"pathAlias\":\"nextcloud-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"pathAlias\":\"nextcloud-config\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\"},{\"checkAlias\":\"nextcloud-data-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"nextcloud-config-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"nextcloud-current-run-output\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
-      "sha256": "80cb8b2b2fbde4f65693f24e03b3e525192e73cfdcc813a726631805ea35cee3"
+      "canonical": "{\"steps\":[{\"containerAlias\":\"nextcloud-app\",\"operation\":\"stop\",\"primitive\":\"docker.container.control\"},{\"destinationAlias\":\"nextcloud-db-dumps\",\"nameFromRunId\":true,\"primitive\":\"file.write-pipeline\",\"sourceCommandAlias\":\"nextcloud-mariadb-dump\",\"transforms\":[\"gzip\"]},{\"keep\":14,\"manifestAlias\":\"nextcloud-db-dumps\",\"pathAlias\":\"nextcloud-dumps\",\"primitive\":\"file.retention\"},{\"pathAlias\":\"nextcloud-data\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"pathAlias\":\"nextcloud-config\",\"primitive\":\"filesystem.acl.read\",\"principalAlias\":\"muckisafe-backup\",\"widenMode\":true},{\"checkAlias\":\"nextcloud-data-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"nextcloud-config-readable\",\"primitive\":\"filesystem.assert-readable\"},{\"checkAlias\":\"nextcloud-current-run-output\",\"primitive\":\"filesystem.assert-readable\"}],\"version\":1}",
+      "sha256": "c5131d69541fc5c6b4e99d35a0e797868e8eb00b6c83ff32fda3191e88fb9a16"
     },
     {
       "name": "nextcloud-app-stop-finally",
@@ -539,6 +618,124 @@
             "primitive": "filesystem.acl.read",
             "pathAlias": "jellyfin-data",
             "principalAlias": 33
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-read-widen-mode-string",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "widenMode": "yes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-read-widen-mode-null",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "widenMode": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-read-dry-run-number",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.read",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "dryRun": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-revoke-widen-mode",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "widenMode": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-revoke-dry-run-string",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "dryRun": "true"
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-revoke-dry-run-null",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "dryRun": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-revoke-unknown-field",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data",
+            "principalAlias": "muckisafe-backup",
+            "recursive": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "acl-revoke-missing-principal",
+      "valid": false,
+      "definition": {
+        "version": 1,
+        "steps": [
+          {
+            "primitive": "filesystem.acl.revoke",
+            "pathAlias": "jellyfin-data"
           }
         ]
       }

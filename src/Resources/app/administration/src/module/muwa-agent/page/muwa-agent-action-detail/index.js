@@ -142,7 +142,8 @@ export default {
         },
 
         /**
-         * actionIds is a JSON map (phase => action id); DAL filters cannot look into it,
+         * actionIds (phase => action id) and maintenanceActionIds (purpose => action id,
+         * gapCheck/revokePreview/revoke) are JSON maps; DAL filters cannot look into them,
          * so the few setups are loaded and filtered here.
          */
         async loadManagingSetup() {
@@ -152,7 +153,9 @@ export default {
                     .create('muwa_agent_setup')
                     .search(new Criteria(1, 500), Shopware.Context.api);
                 this.managingSetup = setups.find((setup) => (
-                    Object.values(setup.actionIds || {}).includes(this.actionId) || setup.prepareActionId === this.actionId
+                    Object.values(setup.actionIds || {}).includes(this.actionId)
+                    || setup.prepareActionId === this.actionId
+                    || Object.values(setup.maintenanceActionIds || {}).includes(this.actionId)
                 )) || null;
             } catch {
                 this.managingSetup = null;

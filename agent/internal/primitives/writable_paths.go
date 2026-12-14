@@ -10,8 +10,8 @@ import (
 )
 
 // WritablePaths lists the host paths the primitives modify, outermost first
-// and without nested duplicates: filesystem.acl.read writes ACLs below every
-// path alias root, file.write-pipeline and file.retention write to the
+// and without nested duplicates: filesystem.acl.read and .revoke write ACLs
+// below every path alias root, file.write-pipeline and file.retention write to the
 // destination directories. The systemd unit keeps the whole file system
 // read-only except the state directory and exactly these paths.
 func WritablePaths(p *policy.Policy) ([]string, error) {

@@ -18,6 +18,11 @@ use MuckiSafeAgentPlugin\Service\Setup\Blueprint\HealthCheck;
 /**
  * Turns a validated setup into DSL-v1 action definitions per phase. All aliases
  * come from AliasNames and match the ones PolicyBuilder emits.
+ *
+ * Read mode (spec 5.2/5.6): `capability` reads without ACLs, so the pre phase
+ * has no acl.read; `acl` grants per folder with grantRead and passes
+ * `widenMode: true` only for folders whose option is on. Maintenance actions
+ * (prepare, gap check, revoke) come from buildMaintenance().
  */
 final class ActionBuilder
 {
@@ -49,23 +54,81 @@ final class ActionBuilder
     }
 
     /**
-     * Read-access-only action: ACL grants plus readability checks for the
-     * folders with grantRead. Null if no folder needs read access.
+     * Maintenance action of a setup, run as a prepare job (spec 5.2/5.7/5.8):
+     * - Prepare: `acl` grants (acl.read, widenMode per option) and checks the
+     *   folders with grantRead; `capability` only checks all folders.
+     * - GapCheck: `acl` only, acl.read as dry run for the grantRead folders.
+     * - RevokePreview/Revoke: acl.revoke (dry run / for real) for all folders
+     *   and the own dump path, in both modes (earlier grants are revoked too).
+     * Null when the purpose has nothing to do.
      */
-    public function buildPrepare(string $shortName, SetupInput $input): ?PhaseAction
+    public function buildMaintenance(string $shortName, SetupInput $input, MaintenancePurpose $purpose): ?PhaseAction
     {
         $names = new AliasNames($shortName);
-        $folders = array_values(array_filter($input->blueprint->folders, static fn ($folder): bool => $folder->grantRead));
-        if ($folders === []) {
-            return null;
+        $steps = match ($purpose) {
+            MaintenancePurpose::Prepare => $this->prepareSteps($names, $input),
+            MaintenancePurpose::GapCheck => $this->gapCheckSteps($names, $input),
+            MaintenancePurpose::RevokePreview => $this->revokeSteps($names, $input, true),
+            MaintenancePurpose::Revoke => $this->revokeSteps($names, $input, false),
+        };
+
+        return $steps === [] ? null : new PhaseAction(JobPhase::Pre, $this->encode($steps), IdempotencyClass::Safe);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function prepareSteps(AliasNames $names, SetupInput $input): array
+    {
+        if ($input->readMode === ReadMode::Capability) {
+            return array_map(fn ($folder): array => $this->assertReadableStep($names->folderCheck($folder->key)), $input->blueprint->folders);
         }
-        $keys = array_map(static fn ($folder): string => $folder->key, $folders);
-        $steps = [
-            ...array_map(fn (string $key): array => $this->aclReadStep($names, $key), $keys),
+        $keys = $this->grantedFolderKeys($input);
+
+        return [
+            ...array_map(fn (string $key): array => $this->aclReadStep($names, $input, $key), $keys),
             ...array_map(fn (string $key): array => $this->assertReadableStep($names->folderCheck($key)), $keys),
         ];
+    }
 
-        return new PhaseAction(JobPhase::Pre, $this->encode($steps), IdempotencyClass::Safe);
+    /** @return list<array<string, mixed>> */
+    private function gapCheckSteps(AliasNames $names, SetupInput $input): array
+    {
+        if ($input->readMode !== ReadMode::Acl) {
+            return [];
+        }
+
+        return array_map(
+            fn (string $key): array => $this->aclReadStep($names, $input, $key) + ['dryRun' => true],
+            $this->grantedFolderKeys($input)
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function revokeSteps(AliasNames $names, SetupInput $input, bool $dryRun): array
+    {
+        $aliases = array_map(static fn ($folder): string => $names->folderPath($folder->key), $input->blueprint->folders);
+        $database = $input->blueprint->database;
+        if ($database->hasDump() && !$database->dumpsIntoFolder()) {
+            $aliases[] = $names->dumpPath();
+        }
+        $flags = $dryRun ? ['dryRun' => true] : [];
+
+        return array_map(
+            static fn (string $alias): array => ['primitive' => 'filesystem.acl.revoke', 'pathAlias' => $alias, 'principalAlias' => $names->principal()] + $flags,
+            array_values(array_unique($aliases))
+        );
+    }
+
+    /** @return list<string> keys of the folders with grantRead */
+    private function grantedFolderKeys(SetupInput $input): array
+    {
+        $keys = [];
+        foreach ($input->blueprint->folders as $folder) {
+            if ($folder->grantRead) {
+                $keys[] = $folder->key;
+            }
+        }
+
+        return $keys;
     }
 
     /** @return list<array<string, mixed>> */
@@ -82,9 +145,11 @@ final class ActionBuilder
             ];
         }
         array_push($steps, ...$this->dumpAndContainerStopSteps($names, $input));
-        foreach ($blueprint->folders as $folder) {
-            if ($folder->grantRead) {
-                $steps[] = $this->aclReadStep($names, $folder->key);
+        if ($input->readMode === ReadMode::Acl) {
+            foreach ($blueprint->folders as $folder) {
+                if ($folder->grantRead) {
+                    $steps[] = $this->aclReadStep($names, $input, $folder->key);
+                }
             }
         }
 
@@ -162,13 +227,19 @@ final class ActionBuilder
     }
 
     /** @return array<string, mixed> */
-    private function aclReadStep(AliasNames $names, string $folderKey): array
+    private function aclReadStep(AliasNames $names, SetupInput $input, string $folderKey): array
     {
-        return [
+        $step = [
             'primitive' => 'filesystem.acl.read',
             'pathAlias' => $names->folderPath($folderKey),
             'principalAlias' => $names->principal(),
         ];
+        $widenMode = $input->options['widenMode'] ?? [];
+        if ($input->readMode === ReadMode::Acl && is_array($widenMode) && ($widenMode[$folderKey] ?? false) === true) {
+            $step['widenMode'] = true;
+        }
+
+        return $step;
     }
 
     /** @return array<string, mixed> */

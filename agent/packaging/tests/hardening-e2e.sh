@@ -266,6 +266,8 @@ test_provisioned_install_starts_the_hardened_service() {
         actual=$(systemctl show -p "${property%%=*}" --value mucki-agent.service)
         [[ $actual == "${property#*=}"* ]] || fail "unit property ${property%%=*} is '$actual', expected '${property#*=}'"
     done
+    actual=$(systemctl show -p CapabilityBoundingSet --value mucki-agent.service)
+    [[ " $actual " == *" cap_fsetid "* ]] || fail "CapabilityBoundingSet lacks cap_fsetid: '$actual'"
     ok "provisioned install starts the hardened service, heartbeats reach the control plane"
 }
 

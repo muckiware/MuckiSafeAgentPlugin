@@ -18,11 +18,14 @@ use Symfony\Component\HttpFoundation\Response;
 use MuckiSafeAgentPlugin\Core\Defaults as PluginDefaults;
 use MuckiSafeAgentPlugin\Service\Action\ActionConfigurationException;
 use MuckiSafeAgentPlugin\Service\Hook\HookConfigurationException;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeDowngradeException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 
 /**
  * Shared request/response handling of the setup admin controllers: error
- * body {error, fields?, detail?}, no-store, strict JSON object payloads.
+ * body {error, fields?, detail?} ({error, reasons} for conversion_not_possible,
+ * 409 {error, repositoryId, sources} for read_mode_downgrade), no-store, strict
+ * JSON object payloads.
  * Exceptions of the hook and action configurators (which SetupConfigurator
  * lets through) keep the status codes of RepositoryHookController and
  * ActionController. Request payloads are never logged (they contain host
@@ -41,7 +44,8 @@ trait SetupApiResponses
         SetupException::SHORT_NAME_TAKEN => Response::HTTP_CONFLICT,
         SetupException::HOOK_CONFLICT => Response::HTTP_CONFLICT,
         SetupException::JOB_RUNNING => Response::HTTP_CONFLICT,
-        SetupException::PREPARE_NOT_AVAILABLE => Response::HTTP_UNPROCESSABLE_ENTITY,
+        SetupException::MAINTENANCE_NOT_AVAILABLE => Response::HTTP_UNPROCESSABLE_ENTITY,
+        SetupException::AGENT_OUTDATED => Response::HTTP_UNPROCESSABLE_ENTITY,
         SetupException::PREPARE_RUNNING => Response::HTTP_CONFLICT,
         SetupException::AGENT_BUSY => Response::HTTP_CONFLICT,
         SetupException::AGENT_UNAVAILABLE => Response::HTTP_UNPROCESSABLE_ENTITY,
@@ -50,6 +54,8 @@ trait SetupApiResponses
         SetupException::SETUP_NOT_FOUND => Response::HTTP_NOT_FOUND,
         SetupException::TEMPLATE_NOT_FOUND => Response::HTTP_NOT_FOUND,
         SetupException::TEMPLATE_READ_ONLY => Response::HTTP_FORBIDDEN,
+        SetupException::MISSING_PRIVILEGE => Response::HTTP_FORBIDDEN,
+        SetupException::CONVERSION_NOT_POSSIBLE => Response::HTTP_UNPROCESSABLE_ENTITY,
     ];
 
     private const HOOK_STATUS = [
@@ -74,6 +80,13 @@ trait SetupApiResponses
             $result = $operation();
 
             return $result instanceof Response ? $result : $this->noStore($result);
+        } catch (ReadModeDowngradeException $exception) {
+            $this->logger->notice($exception->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
+
+            return $this->noStore(
+                ['error' => ReadModeDowngradeException::CODE, 'repositoryId' => $exception->repositoryId, 'sources' => $exception->sources],
+                Response::HTTP_CONFLICT
+            );
         } catch (SetupException $exception) {
             return $this->failure($exception, $exception->errorCode, $exception->fields, null, self::SETUP_STATUS[$exception->errorCode] ?? Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (HookConfigurationException $exception) {
@@ -102,7 +115,10 @@ trait SetupApiResponses
             $this->logger->notice($exception->getMessage(), PluginDefaults::DEFAULT_LOGGER_CONFIG);
         }
         $body = ['error' => $code];
-        if ($fields !== []) {
+        if ($code === SetupException::CONVERSION_NOT_POSSIBLE) {
+            // The failed read mode conditions, not field paths.
+            $body['reasons'] = $fields;
+        } elseif ($fields !== []) {
             $body['fields'] = $fields;
         }
         if ($detail !== null) {

@@ -17,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+use MuckiSafeAgentPlugin\Service\Setup\MaintenancePurpose;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupPrepareExecutor;
 
@@ -37,13 +38,24 @@ final class SetupPrepareController
     #[Route(path: self::BASE . '/{id}/prepare', name: 'api.action.muwa.agent.setup.prepare.start', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.executor']], methods: ['POST'])]
     public function start(string $id, Request $request): Response
     {
-        return $this->handle(function () use ($id, $request): array {
+        return $this->startPurpose($id, $request, MaintenancePurpose::Prepare);
+    }
+
+    #[Route(path: self::BASE . '/{id}/maintenance/{purpose}', name: 'api.action.muwa.agent.setup.maintenance.start', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.executor']], methods: ['POST'])]
+    public function startMaintenance(string $id, string $purpose, Request $request): Response
+    {
+        return $this->startPurpose($id, $request, MaintenancePurpose::tryFrom($purpose));
+    }
+
+    private function startPurpose(string $id, Request $request, ?MaintenancePurpose $purpose): Response
+    {
+        return $this->handle(function () use ($id, $request, $purpose): array {
             $agentHostId = $this->payload($request)['agentHostId'] ?? null;
-            if (!is_string($agentHostId)) {
+            if (!is_string($agentHostId) || $purpose === null) {
                 throw new SetupException(self::INVALID_REQUEST, 'Invalid request.');
             }
 
-            return ['jobId' => $this->executor->start($this->hexId($id), $this->hexId($agentHostId))];
+            return ['jobId' => $this->executor->start($this->hexId($id), $this->hexId($agentHostId), $purpose)];
         });
     }
 

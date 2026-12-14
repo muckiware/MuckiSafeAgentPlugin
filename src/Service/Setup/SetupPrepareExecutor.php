@@ -34,6 +34,7 @@ final class SetupPrepareExecutor
      * agent also needs claim latency and completion time within that window.
      */
     private const MIN_TIMEOUT_SECONDS = 60;
+    private const REVOKE_CAPABILITY = 'filesystem.acl.revoke';
 
     public function __construct(
         private readonly Connection $connection,
@@ -45,10 +46,13 @@ final class SetupPrepareExecutor
     }
 
     /** @return string hex job id */
-    public function start(string $setupId, string $agentHostId): string
+    public function start(string $setupId, string $agentHostId, MaintenancePurpose $purpose = MaintenancePurpose::Prepare): string
     {
-        $actionId = $this->configurator->ensurePrepareAction($setupId)
-            ?? throw new SetupException(SetupException::PREPARE_NOT_AVAILABLE, 'The setup has no folder with read access.');
+        // Order matters: everything before ensureMaintenanceAction is read-only, so rejected requests leave no writes.
+        $this->assertSetupExists($setupId);
+        $this->assertAgentCapable($agentHostId, $purpose);
+        $actionId = $this->configurator->ensureMaintenanceAction($setupId, $purpose)
+            ?? throw new SetupException(SetupException::MAINTENANCE_NOT_AVAILABLE, 'The maintenance job is not available for this setup.');
         $this->assertNotBusy($actionId, $agentHostId);
         $now = $this->serverNow();
         try {
@@ -68,13 +72,13 @@ final class SetupPrepareExecutor
         return $jobId;
     }
 
-    /** @return array{status: string, claimed: bool, resultCode: ?string, resultSummary: ?string, finishedAt: ?string} */
+    /** @return array{status: string, claimed: bool, resultCode: ?string, resultSummary: ?string, finishedAt: ?string, stepReports: array<mixed>} */
     public function status(string $jobId): array
     {
         // Nothing else reaps while the agent is offline: an unclaimed job must still reach timed_out here.
         $this->jobReaper->reap();
         $row = $this->connection->fetchAssociative(
-            'SELECT `status`, `claimed_at`, `result_code`, `result_summary`, `finished_at` FROM `muwa_agent_job` '
+            'SELECT `status`, `claimed_at`, `result_code`, `result_summary`, `finished_at`, `step_reports` FROM `muwa_agent_job` '
             . "WHERE `id` = UNHEX(:id) AND `kind` = 'prepare'",
             ['id' => $jobId]
         );
@@ -90,7 +94,39 @@ final class SetupPrepareExecutor
             'finishedAt' => $row['finished_at'] === null
                 ? null
                 : (new \DateTimeImmutable((string) $row['finished_at'], new \DateTimeZone('UTC')))->format(\DATE_ATOM),
+            'stepReports' => $this->decodeReports($row['step_reports']),
         ];
+    }
+
+    /** @return array<mixed> */
+    private function decodeReports(mixed $raw): array
+    {
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function assertSetupExists(string $setupId): void
+    {
+        if ($this->connection->fetchOne('SELECT 1 FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)', ['id' => $setupId]) === false) {
+            throw new SetupException(SetupException::SETUP_NOT_FOUND, 'Setup not found.');
+        }
+    }
+
+    /** Purposes using filesystem.acl.revoke need an agent that reports it; prepare is never gated. */
+    private function assertAgentCapable(string $agentHostId, MaintenancePurpose $purpose): void
+    {
+        if ($purpose === MaintenancePurpose::Prepare) {
+            return;
+        }
+        $raw = $this->connection->fetchOne('SELECT `capabilities` FROM `muwa_agent_host` WHERE `id` = UNHEX(:id)', ['id' => $agentHostId]);
+        $capabilities = is_string($raw) ? json_decode($raw, true) : null;
+        if ($raw === false) {
+            throw new SetupException(SetupException::AGENT_UNAVAILABLE, 'The agent cannot run the maintenance job.');
+        }
+        if (!is_array($capabilities) || !in_array(self::REVOKE_CAPABILITY, $capabilities, true)) {
+            throw new SetupException(SetupException::AGENT_OUTDATED, 'The agent does not support this maintenance job.');
+        }
     }
 
     private function assertNotBusy(string $actionId, string $agentHostId): void

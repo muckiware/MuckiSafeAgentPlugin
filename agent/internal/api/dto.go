@@ -180,6 +180,24 @@ type CompletionResult struct {
 	StderrTail     *string `json:"stderrTail,omitempty"`
 	StdoutEncoding *string `json:"stdoutEncoding,omitempty"`
 	StderrEncoding *string `json:"stderrEncoding,omitempty"`
+	// StepReports carries structured per-step results; allowed for every outcome.
+	StepReports []StepReport `json:"stepReports,omitempty"`
+}
+
+// StepReport is the structured result of one step (1-based), e.g. the
+// skipped or changed objects of filesystem.acl.read / filesystem.acl.revoke.
+// The executor limits Paths to 50 entries of at most 1024 characters per
+// report and to 200 entries over all reports of a job.
+type StepReport struct {
+	Step        int      `json:"step"`
+	Primitive   string   `json:"primitive"`
+	DryRun      bool     `json:"dryRun"`
+	Visited     int64    `json:"visited"`
+	Changed     int64    `json:"changed"`
+	Skipped     int64    `json:"skipped"`
+	ModeChanged int64    `json:"modeChanged"`
+	ForeignKept int64    `json:"foreignKept"`
+	Paths       []string `json:"paths"`
 }
 
 var resultCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)

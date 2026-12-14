@@ -142,7 +142,8 @@ final class SetupPrepareControllerHttpTest extends TestCase
 
         $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/prepare', ['agentHostId' => $this->hostId]);
 
-        self::assertSame(['error' => 'prepare_not_available'], $this->json($executor, Response::HTTP_UNPROCESSABLE_ENTITY));
+        // Task 8: the code was renamed from prepare_not_available (generic for every purpose).
+        self::assertSame(['error' => 'maintenance_not_available'], $this->json($executor, Response::HTTP_UNPROCESSABLE_ENTITY));
         self::assertSame(0, $this->jobCount());
     }
 
@@ -239,7 +240,7 @@ final class SetupPrepareControllerHttpTest extends TestCase
         $executor->jsonRequest('GET', self::BASE . '/prepare-job/' . $jobId);
         $body = $this->json($executor, Response::HTTP_OK);
 
-        self::assertSame(['status', 'claimed', 'resultCode', 'resultSummary', 'finishedAt'], array_keys($body));
+        self::assertSame(['status', 'claimed', 'resultCode', 'resultSummary', 'finishedAt', 'stepReports'], array_keys($body));
         self::assertTrue($body['claimed']);
         self::assertSame('step_failed', $body['resultCode']);
         self::assertSame('step 2 failed', $body['resultSummary']);
@@ -255,6 +256,126 @@ final class SetupPrepareControllerHttpTest extends TestCase
         self::assertSame(['error' => 'prepare_job_not_found'], $this->json($executor, Response::HTTP_NOT_FOUND));
         $executor->jsonRequest('GET', self::BASE . '/prepare-job/' . Uuid::randomHex());
         self::assertSame(['error' => 'prepare_job_not_found'], $this->json($executor, Response::HTTP_NOT_FOUND));
+    }
+
+    public function testRevokePreviewStartsJob(): void
+    {
+        $setupId = $this->saveSetup();
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/revokePreview', ['agentHostId' => $this->hostId]);
+        $body = $this->json($executor, Response::HTTP_OK);
+
+        $row = $this->jobRow($body['jobId']);
+        self::assertSame('prepare', $row['kind']);
+        self::assertSame('queued', $row['status']);
+        $actionId = bin2hex((string) $row['agent_action_id']);
+        $stored = json_decode((string) $this->connection->fetchOne('SELECT `maintenance_action_ids` FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)', ['id' => $setupId]), true);
+        self::assertSame($stored['revokePreview'], $actionId);
+    }
+
+    public function testUnknownPurposeIs400(): void
+    {
+        $setupId = $this->saveSetup();
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/nope', ['agentHostId' => $this->hostId]);
+
+        self::assertSame(['error' => 'invalid_request'], $this->json($executor, Response::HTTP_BAD_REQUEST));
+        self::assertSame(0, $this->jobCount());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function gatedPurposeProvider(): iterable
+    {
+        yield 'revoke' => ['revoke'];
+        yield 'revokePreview' => ['revokePreview'];
+        yield 'gapCheck' => ['gapCheck'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('gatedPurposeProvider')]
+    public function testRevokeRejectsOutdatedAgent(string $purpose): void
+    {
+        $setupId = $this->saveSetup();
+        $this->connection->executeStatement('UPDATE `muwa_agent_host` SET `capabilities` = \'["filesystem.acl.read"]\'');
+        $before = $this->writeState($setupId);
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/' . $purpose, ['agentHostId' => $this->hostId]);
+
+        self::assertSame(['error' => 'agent_outdated'], $this->json($executor, Response::HTTP_UNPROCESSABLE_ENTITY));
+        self::assertSame(0, $this->jobCount());
+        self::assertSame($before, $this->writeState($setupId));
+    }
+
+    public function testOutdatedAgentWinsOverBusyAgent(): void
+    {
+        $setupId = $this->saveSetup();
+        $this->connection->executeStatement('UPDATE `muwa_agent_host` SET `capabilities` = \'["filesystem.acl.read"]\'');
+        $this->insertHookJob('running');
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/revoke', ['agentHostId' => $this->hostId]);
+
+        self::assertSame(['error' => 'agent_outdated'], $this->json($executor, Response::HTTP_UNPROCESSABLE_ENTITY));
+        self::assertSame(1, $this->jobCount());
+    }
+
+    public function testMaintenanceUnknownAgentIsUnavailable(): void
+    {
+        $setupId = $this->saveSetup();
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/revoke', ['agentHostId' => Uuid::randomHex()]);
+
+        self::assertSame(['error' => 'agent_unavailable'], $this->json($executor, Response::HTTP_UNPROCESSABLE_ENTITY));
+    }
+
+    /** @return array{string|false, int} */
+    private function writeState(string $setupId): array
+    {
+        return [
+            $this->connection->fetchOne('SELECT `maintenance_action_ids` FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)', ['id' => $setupId]),
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `muwa_agent_action`'),
+        ];
+    }
+
+    public function testPrepareIsNeverGatedByCapabilities(): void
+    {
+        $setupId = $this->saveSetup();
+        $this->connection->executeStatement('UPDATE `muwa_agent_host` SET `capabilities` = \'["filesystem.acl.read","filesystem.assert-readable","service.control"]\'');
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/prepare', ['agentHostId' => $this->hostId]);
+
+        $this->json($executor, Response::HTTP_OK);
+    }
+
+    public function testGapCheckNotAvailableInCapabilityMode(): void
+    {
+        $setupId = $this->saveSetup();
+        $this->connection->executeStatement("UPDATE `muwa_agent_setup` SET `read_mode` = 'capability' WHERE `id` = UNHEX(:id)", ['id' => $setupId]);
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+
+        $executor->jsonRequest('POST', self::BASE . '/' . $setupId . '/maintenance/gapCheck', ['agentHostId' => $this->hostId]);
+
+        self::assertSame(['error' => 'maintenance_not_available'], $this->json($executor, Response::HTTP_UNPROCESSABLE_ENTITY));
+        self::assertSame(0, $this->jobCount());
+    }
+
+    public function testStatusReturnsStepReports(): void
+    {
+        $jobId = $this->insertForeignPrepareJob('succeeded');
+        $executor = $this->browserWithPermissions(['muwa_agent.executor']);
+        $executor->jsonRequest('GET', self::BASE . '/prepare-job/' . $jobId);
+        self::assertSame([], $this->json($executor, Response::HTTP_OK)['stepReports']);
+
+        $reports = [['step' => 0, 'primitive' => 'filesystem.acl.revoke', 'status' => 'ok']];
+        $this->connection->executeStatement('UPDATE `muwa_agent_job` SET `step_reports` = :r', ['r' => json_encode($reports, JSON_THROW_ON_ERROR)]);
+        $executor->jsonRequest('GET', self::BASE . '/prepare-job/' . $jobId);
+
+        // MySQL JSON normalizes the key order.
+        self::assertEquals($reports, $this->json($executor, Response::HTTP_OK)['stepReports']);
     }
 
     private function saveSetup(): string
@@ -352,7 +473,7 @@ final class SetupPrepareControllerHttpTest extends TestCase
             'secret_ciphertext' => random_bytes(32),
             'secret_nonce' => random_bytes(24),
             'secret_key_version' => 1,
-            'capabilities' => '["filesystem.acl.read","filesystem.assert-readable","service.control"]',
+            'capabilities' => '["filesystem.acl.read","filesystem.acl.revoke","filesystem.assert-readable","service.control"]',
             'created_at' => (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT),
         ]);
 

@@ -5,14 +5,19 @@ package primitives
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/muckiware/MuckiSafeAgentPlugin/agent/internal/api"
 )
 
 const backupUID = 33
@@ -101,7 +106,7 @@ func readableAs(t *testing.T, root, relative string) error {
 		t.Fatal(err)
 	}
 	defer unix.Close(rootfd)
-	return asPrincipal(principalEntry{UID: backupUID, GID: backupUID}, func() error {
+	return asPrincipal(principalEntry{UID: backupUID, GID: backupUID}, false, func() error {
 		fd, err := openBeneath(rootfd, relative, readFlags)
 		if err == nil {
 			unix.Close(fd)
@@ -119,8 +124,9 @@ func TestACLGrantsReadAndSearchRecursively(t *testing.T) {
 		}
 	}
 
-	expect(t, h.run(context.Background(), aclStep("data")), "succeeded", "ok")
-	want := map[string]uint16{".": 5, "a.txt": 4, "sub": 5, "sub/b.bin": 5, "sub/deeper": 5, "sub/deeper/c.txt": 4}
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	want := map[string]uint16{".": 5, "a.txt": 4, "sub": 5, "sub/b.bin": 4, "sub/deeper": 5}
 	for relative, perm := range want {
 		if got, ok := userPerm(t, filepath.Join(root, relative), backupUID); !ok || got != perm {
 			t.Errorf("%s: user 33 has %o (%v), want %o", relative, got, ok, perm)
@@ -128,6 +134,14 @@ func TestACLGrantsReadAndSearchRecursively(t *testing.T) {
 		if err := readableAs(t, root, relative); err != nil {
 			t.Errorf("%s is not readable as the principal: %v", relative, err)
 		}
+	}
+	// c.txt is private (0600): a named entry would show as group read
+	if _, ok := userPerm(t, filepath.Join(root, "sub", "deeper", "c.txt"), backupUID); ok {
+		t.Error("the private sub/deeper/c.txt was granted")
+	}
+	if report := onlyReport(t, result); report.Visited != 6 || report.Changed != 5 || report.Skipped != 1 ||
+		!reflect.DeepEqual(report.Paths, []string{"sub/deeper/c.txt"}) {
+		t.Errorf("unexpected report %+v", report)
 	}
 	if _, ok := userPerm(t, filepath.Join(outside, "secret"), backupUID); ok {
 		t.Fatal("the symlink target outside the root was changed")
@@ -290,7 +304,7 @@ func TestACLSkipsAHardLinkThePrincipalCanAlreadyRead(t *testing.T) {
 	if _, ok := userPerm(t, public, backupUID); ok {
 		t.Fatal("a hard-linked file got a named entry")
 	}
-	for _, relative := range []string{"public.txt", "sub/public-link.txt", "a.txt", "sub/deeper/c.txt"} {
+	for _, relative := range []string{"public.txt", "sub/public-link.txt", "a.txt", "sub/deeper"} {
 		if err := readableAs(t, root, relative); err != nil {
 			t.Errorf("%s is not readable as the principal: %v", relative, err)
 		}
@@ -362,5 +376,275 @@ func TestCanReadEvaluatesTheACLLikeTheKernel(t *testing.T) {
 		if got := c.acl.canRead(st, uid, gid); got != c.want {
 			t.Errorf("%s: canRead = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// flatTree builds root/ (0750) with the given files and directories below
+// it; names ending in "/" are directories.
+func flatTree(t *testing.T, entries map[string]os.FileMode) string {
+	t.Helper()
+	root := filepath.Join(tempDir(t), "root")
+	if err := os.Mkdir(root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(root, 0o750)
+	names := make([]string, 0, len(entries))
+	for name := range entries {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		path := filepath.Join(root, name)
+		mode := entries[name]
+		if strings.HasSuffix(name, "/") {
+			if err := os.Mkdir(path, mode); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, []byte(name), mode); err != nil {
+			t.Fatal(err)
+		}
+		os.Chmod(path, mode)
+	}
+	return root
+}
+
+func aclStepWith(pathAlias, extra string) string {
+	return `{"primitive":"filesystem.acl.read","pathAlias":"` + pathAlias + `","principalAlias":"backup"` + extra + "}"
+}
+
+func modeOf(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
+}
+
+func hasACL(t *testing.T, path string) bool {
+	t.Helper()
+	_, err := unix.Lgetxattr(path, aclXattr, make([]byte, maxACLBytes))
+	if errors.Is(err, unix.ENODATA) {
+		return false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return true
+}
+
+func onlyReport(t *testing.T, result api.CompletionResult) api.StepReport {
+	t.Helper()
+	return onlyReportOf(t, result, "filesystem.acl.read")
+}
+
+func onlyReportOf(t *testing.T, result api.CompletionResult, primitive string) api.StepReport {
+	t.Helper()
+	if len(result.StepReports) != 1 {
+		t.Fatalf("expected one step report, got %+v", result.StepReports)
+	}
+	report := result.StepReports[0]
+	if report.Step != 1 || report.Primitive != primitive {
+		t.Fatalf("unexpected report header %+v", report)
+	}
+	return report
+}
+
+func TestAclReadSkipsPrivateFile(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"key": 0o600})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	key := filepath.Join(root, "key")
+	if mode := modeOf(t, key); mode != 0o600 {
+		t.Fatalf("mode of key is %o, want 600", mode)
+	}
+	if hasACL(t, key) {
+		t.Fatal("a private file got an ACL")
+	}
+	report := onlyReport(t, result)
+	if report.Skipped != 1 || report.Visited != 2 || report.Changed != 1 || report.ModeChanged != 0 || report.DryRun {
+		t.Fatalf("unexpected report %+v", report)
+	}
+	if !reflect.DeepEqual(report.Paths, []string{"key"}) {
+		t.Fatalf("paths %q, want [key]", report.Paths)
+	}
+}
+
+func TestAclReadSkipsPrivateDirectorySubtree(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"dir/": 0o700, "dir/file": 0o640})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	for _, relative := range []string{"dir", "dir/file"} {
+		if hasACL(t, filepath.Join(root, relative)) {
+			t.Fatalf("%s below a skipped directory got an ACL", relative)
+		}
+	}
+	if mode := modeOf(t, filepath.Join(root, "dir")); mode != 0o700 {
+		t.Fatalf("mode of dir is %o, want 700", mode)
+	}
+	report := onlyReport(t, result)
+	if report.Skipped != 1 || report.Visited != 2 || !reflect.DeepEqual(report.Paths, []string{"dir/"}) {
+		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestAclReadGrantsGroupReadableWithoutModeChange(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"a": 0o640})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	file := filepath.Join(root, "a")
+	if perm, ok := userPerm(t, file, backupUID); !ok || perm != aclPermRead {
+		t.Fatalf("user 33 has %o (%v), want r--", perm, ok)
+	}
+	if mode := modeOf(t, file); mode != 0o640 {
+		t.Fatalf("mode of a is %o, want 640", mode)
+	}
+	if err := readableAs(t, root, "a"); err != nil {
+		t.Fatalf("a is not readable as the principal: %v", err)
+	}
+	report := onlyReport(t, result)
+	if report.Visited != 2 || report.Changed != 2 || report.Skipped != 0 || len(report.Paths) != 0 {
+		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestAclReadWidenModeKeepsOldBehaviour(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"key": 0o600, "dir/": 0o700, "dir/file": 0o600})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStepWith("data", `,"widenMode":true`))
+	expect(t, result, "succeeded", "ok")
+	want := map[string]os.FileMode{"key": 0o640, "dir": 0o750, "dir/file": 0o640}
+	for relative, mode := range want {
+		if got := modeOf(t, filepath.Join(root, relative)); got != mode {
+			t.Errorf("mode of %s is %o, want %o", relative, got, mode)
+		}
+		if _, ok := userPerm(t, filepath.Join(root, relative), backupUID); !ok {
+			t.Errorf("%s has no entry for user 33", relative)
+		}
+		if err := readableAs(t, root, relative); err != nil {
+			t.Errorf("%s is not readable as the principal: %v", relative, err)
+		}
+	}
+	report := onlyReport(t, result)
+	if report.Visited != 4 || report.Changed != 4 || report.ModeChanged != 3 || report.Skipped != 0 || len(report.Paths) != 0 {
+		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestAclReadDryRunWritesNothing(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"a": 0o640, "key": 0o600})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStepWith("flat", `,"relativePath":"a","dryRun":true`),
+		aclStepWith("flat", `,"relativePath":"key","dryRun":true`))
+	expect(t, result, "succeeded", "ok")
+	for _, relative := range []string{".", "a", "key"} {
+		if hasACL(t, filepath.Join(root, relative)) {
+			t.Fatalf("a dry run wrote an ACL on %s", relative)
+		}
+	}
+	if len(result.StepReports) != 2 {
+		t.Fatalf("expected two step reports, got %+v", result.StepReports)
+	}
+	granted, skipped := result.StepReports[0], result.StepReports[1]
+	if !granted.DryRun || granted.Visited != 1 || granted.Changed != 1 || granted.Skipped != 0 {
+		t.Fatalf("unexpected report %+v", granted)
+	}
+	if !skipped.DryRun || skipped.Step != 2 || skipped.Changed != 0 || skipped.Skipped != 1 || !reflect.DeepEqual(skipped.Paths, []string{"key"}) {
+		t.Fatalf("unexpected report %+v", skipped)
+	}
+}
+
+func TestAclReadReportsAtMost50Paths(t *testing.T) {
+	entries := map[string]os.FileMode{}
+	for i := 0; i < 60; i++ {
+		entries[fmt.Sprintf("key-%02d", i)] = 0o600
+	}
+	root := flatTree(t, entries)
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	report := onlyReport(t, result)
+	if report.Skipped != 60 || len(report.Paths) != 50 {
+		t.Fatalf("skipped %d with %d paths, want 60 with 50", report.Skipped, len(report.Paths))
+	}
+}
+
+func TestAclReadReportsWhatItCountedWhenTheWalkFails(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"a": 0o640, "b/": 0o750, "b/c": 0o640})
+	h := newHarness(t, aclPolicy(root, "  tiny:\n    root: "+root+"\n    recursive: true\n    maxEntries: 3\n"))
+
+	result := h.run(context.Background(), aclStep("tiny"))
+	expect(t, result, "failed", codeVerification, "walk limit exceeded")
+	if report := onlyReport(t, result); report.Visited != 3 || report.Changed != 3 {
+		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestAclReadDoesNotSkipWhatThePrincipalCanAlreadyRead(t *testing.T) {
+	// other may read and search: a named entry would widen the visible
+	// mode, but the principal needs none
+	root := flatTree(t, map[string]os.FileMode{"public": 0o604, "open/": 0o705})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	for relative, mode := range map[string]os.FileMode{"public": 0o604, "open": 0o705} {
+		if got := modeOf(t, filepath.Join(root, relative)); got != mode {
+			t.Errorf("mode of %s is %o, want %o", relative, got, mode)
+		}
+		if hasACL(t, filepath.Join(root, relative)) {
+			t.Errorf("%s got an ACL", relative)
+		}
+	}
+	if report := onlyReport(t, result); report.Skipped != 0 || report.Visited != 3 {
+		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestAclReadExecutableReadableViaOtherIsUnchanged(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"tool": 0o744})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	// files get read only: the mask r-- keeps the visible group bits of
+	// 0744, so the entry is added and the file is neither skipped nor
+	// widened (with r-x it was skipped although other may read it)
+	tool := filepath.Join(root, "tool")
+	if perm, ok := userPerm(t, tool, backupUID); !ok || perm != aclPermRead {
+		t.Fatalf("user 33 has %o (%v), want r--", perm, ok)
+	}
+	if mode := modeOf(t, tool); mode != 0o744 {
+		t.Fatalf("mode of tool is %o, want 744", mode)
+	}
+	if report := onlyReport(t, result); report.Skipped != 0 || report.Visited != 2 || report.Changed != 2 || report.ModeChanged != 0 || len(report.Paths) != 0 {
+		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestAclReadExecutableGroupReadableGetsReadOnly(t *testing.T) {
+	root := flatTree(t, map[string]os.FileMode{"tool": 0o740})
+	h := newHarness(t, aclPolicy(root))
+
+	result := h.run(context.Background(), aclStep("data"))
+	expect(t, result, "succeeded", "ok")
+	tool := filepath.Join(root, "tool")
+	if perm, ok := userPerm(t, tool, backupUID); !ok || perm != aclPermRead {
+		t.Fatalf("user 33 has %o (%v), want r--", perm, ok)
+	}
+	if mode := modeOf(t, tool); mode != 0o740 {
+		t.Fatalf("mode of tool is %o, want 740", mode)
+	}
+	if report := onlyReport(t, result); report.Skipped != 0 || report.Changed != 2 {
+		t.Fatalf("unexpected report %+v", report)
 	}
 }

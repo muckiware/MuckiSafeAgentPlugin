@@ -77,7 +77,8 @@ type walker struct {
 	maxDepth   int
 	maxEntries int
 	entries    int
-	// visit receives an open descriptor of every directory and regular file.
+	// visit receives an open descriptor of every directory and regular file;
+	// errSkipSubtree for a directory keeps the walk out of it.
 	visit func(fd int, st *unix.Stat_t, relative string) error
 }
 
@@ -125,7 +126,11 @@ func (w *walker) child(dirfd int, name, relative string, depth int) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", relative, err)
 	}
-	if err := w.visit(fd, &opened, relative); err != nil {
+	err = w.visit(fd, &opened, relative)
+	if errors.Is(err, errSkipSubtree) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	if kind == unix.S_IFDIR {
@@ -135,6 +140,9 @@ func (w *walker) child(dirfd int, name, relative string, depth int) error {
 }
 
 var errWalkLimit = errors.New("walk limit exceeded")
+
+// errSkipSubtree is returned by a visit to not descend into a directory.
+var errSkipSubtree = errors.New("skip subtree")
 
 // sameObject verifies that fd is still the inspected object and returns its
 // current state (link count, mode) for further decisions.
@@ -176,20 +184,58 @@ func readNames(dirfd int, limit int) ([]string, error) {
 
 // asPrincipal runs fn on a dedicated OS thread whose file system identity is
 // exactly the principal: no supplementary groups, fsgid and fsuid switched,
-// which also drops the file capabilities of root. The goroutine never
-// unlocks the thread, so the runtime discards the thread afterwards. fn
-// must not start goroutines.
-func asPrincipal(principal principalEntry, fn func() error) error {
+// which also drops the file capabilities of root. With readSearch the
+// thread's effective set then holds CAP_DAC_READ_SEARCH and nothing else,
+// as a reader holding only that capability would. The goroutine never
+// unlocks the thread, so the runtime discards the thread afterwards and
+// neither identity nor capability reaches another goroutine. fn must not
+// start goroutines.
+func asPrincipal(principal principalEntry, readSearch bool, fn func() error) error {
 	result := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
-		if err := switchIdentity(principal); err != nil {
+		if err := enterPrincipal(principal, readSearch); err != nil {
 			result <- err
 			return
 		}
 		result <- fn()
 	}()
 	return <-result
+}
+
+// enterPrincipal switches the calling, locked thread to the principal and,
+// with readSearch, raises CAP_DAC_READ_SEARCH; any failure is an error, the
+// check never continues with a weaker identity.
+func enterPrincipal(principal principalEntry, readSearch bool) error {
+	if err := switchIdentity(principal); err != nil {
+		return err
+	}
+	if readSearch {
+		return raiseReadSearch()
+	}
+	return nil
+}
+
+// raiseReadSearch makes CAP_DAC_READ_SEARCH the only effective capability of
+// the calling thread. Switching fsuid away from 0 cleared it from the
+// effective set; the permitted set keeps it as long as the agent holds it.
+// capget/capset act on the calling thread only.
+func raiseReadSearch() error {
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	if err := unix.Capget(&header, &data[0]); err != nil {
+		return fmt.Errorf("read the thread capabilities: %w", err)
+	}
+	const word, bit = unix.CAP_DAC_READ_SEARCH / 32, uint32(1) << (unix.CAP_DAC_READ_SEARCH % 32)
+	if data[word].Permitted&bit == 0 {
+		return errors.New("raise CAP_DAC_READ_SEARCH: the agent does not hold it (check CapabilityBoundingSet)")
+	}
+	data[0].Effective, data[1].Effective = 0, 0
+	data[word].Effective = bit
+	if err := unix.Capset(&header, &data[0]); err != nil {
+		return fmt.Errorf("raise CAP_DAC_READ_SEARCH: %w", err)
+	}
+	return nil
 }
 
 func switchIdentity(principal principalEntry) error {

@@ -1,4 +1,4 @@
-// Package primitives implements the eight V1 action primitives
+// Package primitives implements the nine V1 action primitives
 // (implementation plan 2.7). A step only carries policy aliases and closed
 // values; every host path, unit, container, argv, URL and principal is
 // resolved from the job's immutable policy snapshot. Each primitive registers
@@ -78,6 +78,7 @@ func New(options Options) map[string]executor.Primitive {
 		"docker.container.exec":      &containerExec{docker: options.Docker},
 		"docker.container.control":   &containerControl{docker: options.Docker, stopGrace: 15 * time.Second, settle: 2 * time.Second, poll: 2 * time.Second},
 		"filesystem.acl.read":        &aclRead{},
+		"filesystem.acl.revoke":      &aclRevoke{},
 		"filesystem.assert-readable": &assertReadable{manifests: manifests},
 		"file.write-pipeline":        &writePipeline{docker: options.Docker, manifests: manifests},
 		"file.retention":             &retention{manifests: manifests},

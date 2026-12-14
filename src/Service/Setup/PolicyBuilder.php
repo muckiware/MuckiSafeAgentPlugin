@@ -194,7 +194,13 @@ final class PolicyBuilder
         ]];
     }
 
-    /** @return array<string, array<string, mixed>> */
+    /**
+     * ReadMode::Capability (spec 5.2): every check proves readability with
+     * CAP_DAC_READ_SEARCH; the key lives in the root-owned policy, not in the
+     * action, because the policy is the security boundary.
+     *
+     * @return array<string, array<string, mixed>>
+     */
     private function checks(AliasNames $names, SetupInput $input): array
     {
         $checks = [];
@@ -211,6 +217,11 @@ final class PolicyBuilder
                 'readableBy' => $names->principal(),
                 'minimumSize' => self::DUMP_MINIMUM_SIZE,
             ]);
+        }
+        if ($input->readMode === ReadMode::Capability) {
+            foreach ($checks as $alias => $check) {
+                $checks[$alias] = $check + ['readCapability' => PolicyRules::READ_CAPABILITY_DAC_READ_SEARCH];
+            }
         }
 
         return $checks;

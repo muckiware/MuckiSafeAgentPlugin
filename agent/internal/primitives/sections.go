@@ -277,7 +277,16 @@ type checkEntry struct {
 	Match            *matchRule `yaml:"match"`
 	// MinimumSize applies to the current-run output of a destination.
 	MinimumSize int64 `yaml:"minimumSize"`
+	// ReadCapability proves readability as the principal holding this one
+	// capability, as MuckiSafe's restic reads in the capability read mode.
+	ReadCapability string `yaml:"readCapability"`
 }
+
+// readCapabilityDacReadSearch is the only allowed read capability.
+const readCapabilityDacReadSearch = "dacReadSearch"
+
+// readSearch reports whether the check reads with CAP_DAC_READ_SEARCH.
+func (c checkEntry) readSearch() bool { return c.ReadCapability == readCapabilityDacReadSearch }
 
 // matchRule requires regular files with a fixed suffix in one directory.
 type matchRule struct {
@@ -298,6 +307,9 @@ func decodeCheck(_ string, node *yaml.Node) (any, error) {
 	}
 	if entry.MinimumSize < 0 {
 		return nil, errors.New("minimumSize must not be negative")
+	}
+	if entry.ReadCapability != "" && !entry.readSearch() {
+		return nil, fmt.Errorf("readCapability: %q is not supported, the only value is %s", entry.ReadCapability, readCapabilityDacReadSearch)
 	}
 	if entry.DestinationAlias != "" {
 		if entry.Recursive || entry.RelativePaths != nil || entry.Match != nil {

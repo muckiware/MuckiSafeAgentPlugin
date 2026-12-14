@@ -178,8 +178,12 @@
       "agent_busy": "Agent ist gerade beschäftigt, bitte später erneut.",
       "prepare_running": "Für diese Einrichtung läuft bereits ein Vorbereitungs-Job.",
       "rollback_active": "Der kontrollierte Rollback ist aktiv. Bitte später erneut versuchen.",
-      "prepare_not_available": "Für diese Einrichtung ist kein Ordner mit Leserechten vorgesehen.",
-      "prepare_job_not_found": "Der Vorbereitungs-Job existiert nicht mehr."
+      "prepare_job_not_found": "Der Vorbereitungs-Job existiert nicht mehr.",
+      "maintenance_not_available": "Für diese Einrichtung gibt es diesen Wartungs-Job nicht (kein Ordner mit Leserechten oder nicht im passenden Lesemodus).",
+      "agent_outdated": "Der Agent ist zu alt für diesen Job. Bitte den Agent aktualisieren (benötigt filesystem.acl.revoke).",
+      "missing_privilege": "Dafür fehlt das Recht „Systemsicherung“ (Host-Ordner als Backup-Quelle).",
+      "conversion_not_possible": "Die Einrichtung kann nicht auf Capability umgestellt werden. Fehlende Bedingungen:",
+      "read_mode_downgrade": "Das Speichern würde den Lesemodus auf ACL zurückstellen und die /host-Quellen der Einrichtung aus dem Repository entfernen. Bitte bestätige das zuerst."
     },
     "action": {
       "createButton": "Action anlegen",
@@ -285,7 +289,9 @@
         "succeeded": "Erfolgreich",
         "failed": "Fehlgeschlagen",
         "unknown": "Unbekannt"
-      }
+      },
+      "readGapLabel": "Lücken",
+      "readGapBadge": "Lücken: {count}"
     },
     "job": {
       "attemptLabel": "Versuch",
@@ -410,6 +416,12 @@
         "MUWA_MISSING_PRIVILEGE": "Dafür fehlen Ihnen Berechtigungen für Facility-Repositories.",
         "takeover": "Die Übernahme des Repositories ist fehlgeschlagen: {detail}",
         "generic": "Die Aktion ist fehlgeschlagen: {detail}"
+      },
+      "readAccess": {
+        "unprotectedTitle": "Einrichtungen ohne Bestandsschutz",
+        "unprotectedText": "{count} Einrichtungen haben den Bestandsschutz noch nicht erhalten und könnten Lücken melden. Auf dem Server ausführen:",
+        "capabilityWithoutTitle": "Einrichtungen im Modus Capability ohne Capability",
+        "capabilityWithoutText": "Diese Einrichtungen lesen mit der Capability, die Bedingungen sind aber nicht mehr erfüllt. Ihre Sicherungen scheitern, bis die Bedingungen wieder stimmen oder die Einrichtung neu gespeichert wird (dann Modus ACL)."
       }
     },
     "setup": {
@@ -478,7 +490,11 @@
         "next": "Weiter",
         "back": "Zurück",
         "toHooks": "Weiter zu den Hooks",
-        "saveSuccess": "Die Einrichtung wurde gespeichert."
+        "saveSuccess": "Die Einrichtung wurde gespeichert.",
+        "widenModeTitle": "Sichtbare Rechte (Modus ACL)",
+        "widenModeLabel": "„{folder}“: Sichtbare Rechte erweitern erlauben",
+        "widenModeHint": "Aus: Objekte, deren sichtbare Rechte (Gruppenbits) sich durch das Leserecht ändern würden, werden übersprungen und als Lücke gemeldet. An: Der Agent erweitert die Rechte wie bis Version 0.8. Nur im Modus ACL wirksam.",
+        "widenModeInherited": "Bestandsschutz übernommen: Bis Version 0.8 wurden Dateirechte erweitert, deshalb sind alle Schalter an. Ausschalten nur, wenn private Dateien nicht gesichert werden müssen."
       },
       "values": {
         "sameHostLabel": "Agent und MuckiSafe laufen auf demselben Host",
@@ -552,14 +568,17 @@
         "skip": "Überspringen",
         "finish": "Fertig",
         "saveSuccess": "Die Hooks wurden angelegt.",
-        "removeSuccess": "Die Hooks wurden entfernt."
+        "removeSuccess": "Die Hooks wurden entfernt.",
+        "capabilitySourcesHint": "Modus Capability: Die Quellordner stehen als /host-Pfade im Repository. Erstes Binden, ein anderes Repository oder geänderte Quellordner schreiben neue /host-Pfade. Dafür ist das Recht Systemsicherung nötig. Umbenennen und Optionen gehen ohne dieses Recht.",
+        "capabilityPrivilegeMissing": "Dir fehlt das Recht Systemsicherung. Du kannst diese Einrichtung umbenennen und ihre Optionen ändern, aber keine Hooks binden, kein anderes Repository wählen und keine Quellordner ändern."
       },
       "host": {
         "dumpDirectory": "1. Dump-Verzeichnis anlegen",
         "credentials": "2. Zugangsdatei für die Datenbank anlegen (Passwort selbst eintragen) und read-only in den DB-Container mounten",
         "countEntries": "3. Große Ordner zählen und ggf. maxEntries im Assistenten anpassen",
         "containerControl": "4. Agent-Version und Restart-Policy des App-Containers prüfen",
-        "install": "5. Policy installieren",
+        "agentVersion": "5. Agent-Version prüfen (ab 0.9.0 für den Lesemodus Capability); zuerst Plugin, dann Agent aktualisieren",
+        "install": "6. Policy installieren",
         "sources": "Diese Host-Verzeichnisse müssen Quellen des Facility-Repositorys sein und im MuckiSafe-Container erreichbar"
       },
       "builder": {
@@ -686,7 +705,91 @@
         "showOutput": "Ausgabe anzeigen",
         "pollFailed": "Der Status des Jobs konnte nicht abgefragt werden.",
         "pollRetrying": "Der Status des Jobs konnte zuletzt nicht abgefragt werden. Es wird weiter versucht.",
-        "blockHint": "Danach den Ordner im Facility-Repository als Backup-Pfad auswählen."
+        "blockHint": "Danach den Ordner im Facility-Repository als Backup-Pfad auswählen.",
+        "checkTitle": "Zugriff prüfen: {name}",
+        "checkIntro": "Der Agent prüft, ob er die folgenden Ordner mit der Capability lesen kann. Dateirechte werden nicht geändert.",
+        "checkSuccess": "Zugriff geprüft. Der Agent kann die Ordner lesen.",
+        "gapCheckTitle": "Lücken prüfen: {name}",
+        "gapCheckIntro": "Trockenlauf: Der Agent berechnet die Leserechte für die folgenden Ordner, schreibt nichts und meldet, welche Objekte übersprungen würden.",
+        "gapCheckSuccess": "Lückenprüfung abgeschlossen. Es wurde nichts geändert.",
+        "revokeTitle": "Leserechte zurücknehmen: {name}",
+        "revokeIntro": "Zuerst läuft ein Trockenlauf. Er zeigt, welche Einträge der Agent entfernen würde. Erst nach der Bestätigung werden die Leserechte zurückgenommen.",
+        "revokePreviewStart": "Vorschau starten",
+        "revokePreviewSuccess": "Vorschau abgeschlossen. Es wurde nichts geändert.",
+        "revokeContinue": "Weiter zur Rücknahme",
+        "revokeConfirmTitle": "Leserechte wirklich zurücknehmen?",
+        "revokeConfirmText": "Der Agent entfernt alle ACL-Einträge für die UID des Lesers unterhalb der Ordner der Einrichtung. Auch von Hand gesetzte Einträge für dieselbe UID verschwinden. Ordner mit geändertem sichtbaren Modus fallen auf ihre Basisrechte zurück. Danach kann der Agent im Modus ACL nicht mehr lesen, bis die Leserechte neu gesetzt werden.",
+        "revokeConfirmButton": "Leserechte jetzt zurücknehmen",
+        "revokeSuccess": "Leserechte zurückgenommen.",
+        "reportTitle": "Bericht"
+      },
+      "readMode": {
+        "label": "Lesemodus",
+        "capability": "Capability",
+        "acl": "ACL (Notlösung)",
+        "capabilityHint": "Der Agent liest die Ordner mit CAP_DAC_READ_SEARCH, ohne Dateirechte auf dem Host zu ändern.",
+        "aclHint": "Der Agent setzt ACL-Leserechte auf den Ordnern. Ordner, deren sichtbare Rechte sich dadurch ändern würden, werden übersprungen.",
+        "widens": "Erweitert Dateirechte auf dem Host",
+        "widensHint": "Mindestens ein Ordner darf beim Setzen der Leserechte die sichtbaren Rechte erweitern. Besser auf Capability umstellen oder den Schalter im Schritt Optionen ausschalten.",
+        "convertible": "Kann auf Capability umgestellt werden",
+        "gapBadge": "{count} Lücken ({date})",
+        "gapNone": "Keine Lücken ({date})",
+        "gapTitle": "Lücken beim Lesen: {name}",
+        "gapIntro": "Bericht des letzten Laufs mit Leserechte-Schritt vom {date}. Übersprungene Objekte werden nicht gesichert.",
+        "downgraded": "Die Bedingungen für Capability sind nicht mehr erfüllt. Die Einrichtung läuft jetzt im Modus ACL.",
+        "reasons": {
+          "sameHost": "Agent läuft nicht bestätigt auf diesem Host",
+          "hostMount": "/host ist nicht eingebunden",
+          "capability": "CAP_DAC_READ_SEARCH fehlt im Container",
+          "noNewPrivileges": "NoNewPrivs ist gesetzt"
+        },
+        "unprotected": "Bestandsschutz fehlt – bin/console muwa:agent:setup:protect ausführen",
+        "unprotectedHint": "Diese Einrichtung wurde vor 0.9.0 gespeichert und ist noch nicht geschützt. Ohne Schutz überspringt der Agent private Dateien still. Führe auf dem Shopware-Server bin/console muwa:agent:setup:protect aus.",
+        "agentOutdated": "Agent zu alt – Backups scheitern bis zum Agent-Update",
+        "agentOutdatedHint": "Der gebundene Agent meldet filesystem.acl.revoke nicht (älter als 0.9.0). Er lehnt die Actions dieser Einrichtung mit action_rejected ab. Aktualisiere den Agent auf dem Host."
+      },
+      "maintenance": {
+        "checkAccess": "Zugriff prüfen",
+        "grantNow": "Leserechte jetzt setzen",
+        "gapCheck": "Lücken prüfen",
+        "revoke": "Leserechte zurücknehmen",
+        "convert": "Auf Capability umstellen"
+      },
+      "report": {
+        "empty": "Der Agent hat keinen Bericht geliefert.",
+        "stepTitle": "Schritt {step}",
+        "dryRun": "Trockenlauf",
+        "visited": "Geprüfte Objekte",
+        "readChanged": "Objekte mit neuem Leserecht",
+        "gaps": "Übersprungen (Lücken)",
+        "revokeChanged": "Objekte mit entferntem Eintrag",
+        "modeChanged": "Objekte mit geändertem sichtbaren Modus",
+        "foreignKept": "Objekte mit beibehaltenen fremden Einträgen",
+        "hardLinks": "Übersprungen (Hardlinks)",
+        "gapPathsTitle": "Übersprungene Pfade (höchstens 50):",
+        "modePathsTitle": "Pfade mit geändertem sichtbaren Modus (höchstens 50):"
+      },
+      "conversion": {
+        "title": "Auf Capability umstellen: {name}",
+        "intro": "Die Einrichtung wird im Modus Capability neu erzeugt: Actions ohne ACL-Schritte, Policy mit Capability-Prüfung, neue YAML. Die Quellordner werden als /host-Pfade ins gebundene Repository geschrieben.",
+        "notPossibleTitle": "Umstellen nicht möglich",
+        "notPossibleText": "Folgende Bedingungen fehlen:",
+        "pathsTitle": "Vorhandene Backup-Pfade des Repositorys",
+        "pathsEmpty": "Das Repository hat keine weiteren Backup-Pfade.",
+        "pathsHint": "Markierte Pfade werden entfernt und durch die /host-Quellen ersetzt. Vorausgewählt sind Pfade, die einem Quellordner der Einrichtung entsprechen (Override-Mount).",
+        "sourcesTitle": "Neue Quellen",
+        "policyOrderHint": "Reihenfolge: Zuerst die neue Policy auf dem Host einspielen (Agent mit Capability-Unterstützung), dann die alten Leserechte zurücknehmen.",
+        "snapshotHint": "Snapshots: restic gruppiert nach Host und Pfaden. Mit /host-Pfaden beginnt eine neue Snapshot-Gruppe. Der erste Lauf liest alles neu, die alte Gruppe wird je nach Forget-Einstellung nicht mehr ausgedünnt und muss einmalig von Hand aufgeräumt werden.",
+        "overrideHint": "Den Override-Mount des Dienstes für die Quellordner kann man danach entfernen.",
+        "convertButton": "Umstellen",
+        "success": "Die Einrichtung läuft jetzt im Modus Capability. Bitte die neue Policy herunterladen und auf dem Host einspielen.",
+        "revokeOffer": "Danach die früher gesetzten Leserechte zurücknehmen."
+      },
+      "downgrade": {
+        "title": "Lesemodus auf ACL zurückstellen",
+        "intro": "Die Bedingungen für Capability sind nicht mehr erfüllt. Beim Speichern wechselt die Einrichtung in den Modus ACL und entfernt diese /host-Quellen aus dem Facility-Repository:",
+        "hint": "Danach Backup-Pfade und Override im Repository prüfen, sonst fehlen die Dienstdaten im Backup.",
+        "confirm": "Zurückstellen und speichern"
       }
     }
   },

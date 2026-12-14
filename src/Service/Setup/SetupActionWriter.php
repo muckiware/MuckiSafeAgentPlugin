@@ -104,39 +104,52 @@ final class SetupActionWriter
     }
 
     /**
-     * Prepare action of a setup (only ACL grant and readability checks), kept
-     * outside the phase actions. Saves/updates it (active) or, without an
-     * action, deactivates the current one.
+     * Maintenance actions of a setup (prepare, gap check, revoke; see
+     * MaintenancePurpose), kept outside the phase actions. Each one is
+     * saved/updated (active) or, without an action, the current one is
+     * deactivated.
      *
-     * @return string|null id of the active prepare action
+     * @param array<string, PhaseAction|null> $actions purpose value => action
+     * @param array<string, string|null> $currentIds purpose value => action id before this save
+     * @return array<string, string|null> purpose value => id of the active action
      */
-    public function syncPrepare(SetupIdentity $setup, SetupInput $input, ?PhaseAction $action, ?string $currentId): ?string
+    public function syncMaintenance(SetupIdentity $setup, SetupInput $input, array $actions, array $currentIds): array
     {
-        if ($action === null) {
-            if ($currentId !== null) {
-                $this->deactivate($currentId);
+        $ids = [];
+        foreach ($actions as $key => $action) {
+            $part = MaintenancePurpose::from((string) $key)->technicalPart();
+            $currentId = $currentIds[$key] ?? null;
+            if ($action === null) {
+                if ($currentId !== null) {
+                    $this->deactivate($currentId);
+                }
+                $ids[$key] = null;
+                continue;
             }
-
-            return null;
+            $ids[$key] = $this->persist($this->identity($setup->shortName, $part, $currentId), $this->label($setup->name, $part), $action, $input);
         }
 
-        return $this->persist($this->identity($setup->shortName, 'prepare', $currentId), $this->label($setup->name, 'prepare'), $action, $input);
+        return $ids;
     }
 
     /**
-     * A prepare job in flight blocks removing the prepare action or changing its definition.
+     * A maintenance job in flight blocks removing its action or changing its definition.
      *
-     * @throws SetupException job_running with field `phase.prepare`
+     * @param array<string, string|null> $currentIds purpose value => action id
+     * @param array<string, PhaseAction|null> $actions purpose value => new action
+     * @throws SetupException job_running with fields `phase.<purpose>`
      */
-    public function assertPrepareEditable(?string $currentId, ?PhaseAction $action): void
+    public function assertMaintenanceEditable(array $currentIds, array $actions): void
     {
-        if ($currentId === null) {
-            return;
+        $affected = [];
+        foreach ($actions as $key => $action) {
+            $currentId = $currentIds[$key] ?? null;
+            if ($currentId === null || ($action !== null && $this->sameDefinition($currentId, $action->definition))) {
+                continue;
+            }
+            $affected[$key] = $currentId;
         }
-        if ($action !== null && $this->sameDefinition($currentId, $action->definition)) {
-            return;
-        }
-        $this->assertNoActiveJobs(['prepare' => $currentId]);
+        $this->assertNoActiveJobs($affected);
     }
 
     private function sameDefinition(string $actionId, string $definition): bool

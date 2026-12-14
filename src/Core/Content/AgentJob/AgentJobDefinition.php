@@ -29,6 +29,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\Required;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\WriteProtected;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\IdField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\IntField;
+use Shopware\Core\Framework\DataAbstractionLayer\Field\JsonField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\LongTextField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\StringField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\UpdatedAtField;
@@ -88,6 +89,7 @@ final class AgentJobDefinition extends EntityDefinition
             // Failure tails are served only by the muwa_agent.executor output route, never by the generic API.
             (new LongTextField('stdout_tail', 'stdoutTail'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE))->removeFlag(ApiAware::class),
             (new LongTextField('stderr_tail', 'stderrTail'))->addFlags(new WriteProtected(Context::SYSTEM_SCOPE))->removeFlag(ApiAware::class),
+            (new JsonField('step_reports', 'stepReports'))->addFlags(new ApiAware(), new WriteProtected(Context::SYSTEM_SCOPE)),
             new CreatedAtField(),
             new UpdatedAtField(),
         ]);

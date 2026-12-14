@@ -57,8 +57,8 @@ Three pieces work together:
   where concrete host values appear: absolute paths, container names, command
   lines, systemd units, URLs, UIDs.
 * The **action** lives in the MuckiSafe administration. It is an ordered list
-  of steps. Each step names one of eight fixed **primitives** (the eighth,
-  `docker.container.control`, needs agent 0.7.0) and refers to policy entries
+  of steps. Each step names one of nine fixed **primitives** (`docker.container.control`
+  needs agent 0.7.0, `filesystem.acl.revoke` agent 0.9.0) and refers to policy entries
   by **alias** (a short name like `immich-db-dumps`). An action can never
   contain a path, a command or a URL.
 * A **hook** binds an action to a Facility repository, a phase (`pre`, `post`,
@@ -524,6 +524,30 @@ checks:
 It finds the file through the manifest (by job id), not by name pattern, so
 an old dump can never satisfy it.
 
+**Reading with a capability** (`readCapability`, optional, both kinds of
+check): when MuckiSafe reads with the capability `CAP_DAC_READ_SEARCH`
+instead of ACLs (read mode `capability`), the check must prove exactly that
+access:
+
+```yaml
+checks:
+  nextcloud-data-readable:
+    pathAlias: nextcloud-data
+    readableBy: muckisafe-backup
+    readCapability: dacReadSearch  # the only allowed value
+    recursive: true
+```
+
+The agent then checks as the principal **plus** `CAP_DAC_READ_SEARCH` and no
+other capability: every file is readable and every directory listable and
+searchable, regardless of owner, mode and ACLs. Only the checking thread
+holds the capability, and the agent discards that thread afterwards. Without
+the key the check uses the principal's plain permissions, so a private tree
+(`0700`/`0600`, owned by root) fails with `permission denied`. Any other
+value is a policy error. If the agent itself does not hold
+`CAP_DAC_READ_SEARCH` (systemd `CapabilityBoundingSet`), the check fails
+instead of checking without it.
+
 ### 3.7 `services`: systemd units
 
 Only for services that run natively under systemd (not in Docker).
@@ -603,7 +627,7 @@ An action is a JSON object with exactly two members:
 * Field order inside a step does not matter.
 * V1 has no parameters. Everything variable lives in the policy.
 
-### 4.1 Overview of the eight primitives
+### 4.1 Overview of the nine primitives
 
 | Primitive | Purpose | Step fields | Policy sections used |
 |---|---|---|---|
@@ -613,7 +637,8 @@ An action is a JSON object with exactly two members:
 | `docker.container.control` | stop/start/restart a container | `containerAlias`, `operation` | containers (with `control`) |
 | `file.write-pipeline` | write a command's stdout as a gzip dump | `sourceCommandAlias`, `destinationAlias`, `transforms`, `nameFromRunId` | commands, containers, destinations, paths |
 | `file.retention` | delete old dumps this agent wrote | `pathAlias`, `manifestAlias`, `keep` | destinations, paths |
-| `filesystem.acl.read` | grant the backup user read access | `pathAlias`, `principalAlias`, optional `relativePath` | paths, principals |
+| `filesystem.acl.read` | grant the backup user read access | `pathAlias`, `principalAlias`, optional `relativePath`, `widenMode`, `dryRun` | paths, principals |
+| `filesystem.acl.revoke` | take back the grants (agent 0.9.0) | `pathAlias`, `principalAlias`, optional `relativePath`, `dryRun` | paths, principals |
 | `filesystem.assert-readable` | prove readability | `checkAlias` | checks, paths/destinations, principals |
 
 ### 4.2 `service.control`
@@ -707,10 +732,20 @@ debug credentials or host names.
   "relativePath": "bwdata/env" }
 ```
 
-Adds a POSIX ACL entry `user:<uid>:r` (plus `x` for directories and
-executables) to the root, the optional `relativePath` below it and, if the
-path alias is `recursive`, to every directory and regular file below. Existing
-permissions are kept; already sufficient entries are left unchanged.
+Adds a POSIX ACL entry `user:<uid>:r` (plus `x` for directories; regular files
+get read only, never `x`) to the root, the optional `relativePath` below it
+and, if the path alias is `recursive`, to every directory and regular file
+below. Since 0.9.0 it **never changes the visible mode** (the group bits show
+the ACL mask): an object whose mode would change is left alone if the backup
+user can already read it, and skipped (a directory with its whole subtree)
+otherwise. The skipped paths are reported (count and the first 50) and the
+following `filesystem.assert-readable` fails on them. Two optional booleans:
+`widenMode: true` allows widening the mask as up to 0.8.x (the examples in
+`examples/actions/` use it because they check private data); `dryRun: true`
+decides the same but writes nothing. In read mode `capability` setups do not
+use this step at all (see the README: "Read modes"); new setups should prefer
+that mode, `acl.read` is the fallback. An owner who runs `chmod` himself
+resets the mask and with it the grant.
 
 * Symlinks and special files are skipped and never followed.
 * The ACL of a regular file with more than one hard link is never changed (it
@@ -724,6 +759,23 @@ permissions are kept; already sufficient entries are left unchanged.
 Because new files appear between runs (uploads, documents), put this step
 **in every run before** the matching readability check. Error:
 `verification_failed`.
+
+### 4.7a `filesystem.acl.revoke`
+
+```json
+{ "primitive": "filesystem.acl.revoke", "pathAlias": "nextcloud-data", "principalAlias": "muckisafe-backup",
+  "dryRun": true }
+```
+
+Agent 0.9.0. Takes back the grants of `filesystem.acl.read` with the same
+walker and limits: it removes the entry `user:<uid>` of the principal from
+every directory and regular file and restores the visible group bits (a
+private key is `0600` again). Other named entries stay (the mask is
+recomputed). A revoke never widens: group bits = `group::` AND the old mask
+(with other entries: the recomputed mask AND the old mask), so a mode narrowed
+by hand after the grant stays narrowed. Symlinks, special files, hard-linked files and default ACLs stay
+unchanged. `dryRun: true` only reports. The setup wizard offers it as "Take
+back read access" with a preview. Details: `docs/action-dsl-v1.md`.
 
 ### 4.8 `file.retention`
 
@@ -823,6 +875,9 @@ legacy commands (*pre/post backup command* in the Facility module) cannot get
 agent hooks: set those to *No execution* first.
 
 ### 5.2a Setting read access before the first backup
+
+This section describes mode `acl`. In mode `capability` the button reads "Check access" and only
+verifies readability; nothing is set on the host (see the README, "Read modes").
 
 The Facility folder browser greys out folders `www-data` cannot read, and a hook needs a finished
 repository, so the first read rights cannot come from a backup run. The setup therefore offers

@@ -35,13 +35,14 @@ final class SetupCompiler
      * @param array<mixed> $reference template blueprint (new setup) or stored copy (update)
      * @param array<mixed>|null $template current template blueprint of an update (health check may be restored from it)
      * @param array{blueprint: array<mixed>, values: array<mixed>, options: array<mixed>}|null $stored previous state of an update
+     * @param ReadMode $readMode decided by SetupConfigurator (ReadModeResolver plus the stored mode)
      * @return array{input: SetupInput, preview: array{policy: array<string, mixed>, yaml: string, actions: array<string, PhaseAction>, instructions: list<array{title: string, commands: list<string>}>, policyHash: string}, pathsChanged: bool}
      */
-    public function compile(SetupDraft $draft, array $reference, ?array $template, ?array $stored): array
+    public function compile(SetupDraft $draft, array $reference, ?array $template, ?array $stored, ReadMode $readMode): array
     {
         $blueprint = $this->blueprintValidator->validate($draft->blueprint);
         $this->assertMatchesReference($blueprint, $reference, $template);
-        $input = $this->valuesValidator->validate($blueprint, $draft->values, $draft->options);
+        $input = $this->valuesValidator->validate($blueprint, $draft->values, $draft->options, $readMode);
         $pathsChanged = $this->pathsChanged($draft->shortName, $input, $stored);
 
         return [
@@ -99,35 +100,30 @@ final class SetupCompiler
     }
 
     /**
-     * Input of a stored setup (blueprint/values/options as persisted).
+     * Input of a stored setup (blueprint/values/options/read mode as persisted).
      *
      * @param array<mixed> $blueprint
      * @param array<mixed> $values
      * @param array<mixed> $options
      */
-    public function storedInput(array $blueprint, array $values, array $options): SetupInput
+    public function storedInput(array $blueprint, array $values, array $options, ReadMode $readMode): SetupInput
     {
-        return $this->input($blueprint, $values, $options);
+        return $this->valuesValidator->validate($this->blueprintValidator->validate($blueprint), $values, $options, $readMode);
     }
 
     /**
-     * @param array<mixed> $blueprint
-     * @param array<mixed> $values
-     * @param array<mixed> $options
+     * The read mode changes only checks, never paths/destinations, so the
+     * previous input is rebuilt in mode `acl`.
+     *
+     * @param array{blueprint: array<mixed>, values: array<mixed>, options: array<mixed>}|null $stored
      */
-    private function input(array $blueprint, array $values, array $options): SetupInput
-    {
-        return $this->valuesValidator->validate($this->blueprintValidator->validate($blueprint), $values, $options);
-    }
-
-    /** @param array{blueprint: array<mixed>, values: array<mixed>, options: array<mixed>}|null $stored */
     private function pathsChanged(string $shortName, SetupInput $input, ?array $stored): bool
     {
         if ($stored === null) {
             return true;
         }
         try {
-            $previous = $this->input($stored['blueprint'], $stored['values'], $stored['options']);
+            $previous = $this->storedInput($stored['blueprint'], $stored['values'], $stored['options'], ReadMode::Acl);
         } catch (SetupException) {
             return true; // stored state no longer valid: recommend the full install
         }

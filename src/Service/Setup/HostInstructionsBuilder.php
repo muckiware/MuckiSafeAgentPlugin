@@ -43,6 +43,9 @@ final class HostInstructionsBuilder
         if ($input->blueprint->runtime->stopsContainer()) {
             $steps[] = $this->step('containerControl', $this->containerControl($input));
         }
+        if ($input->readMode === ReadMode::Capability) {
+            $steps[] = $this->step('agentVersion', $this->agentVersion());
+        }
         $steps[] = $this->step('install', $this->install($shortName, $pathsChanged));
         $sources = $this->sources($input, $dumpDirectory);
         if ($sources !== []) {
@@ -150,6 +153,27 @@ final class HostInstructionsBuilder
     }
 
     /**
+     * Mode capability needs agent 0.9.0 (readCapability in the policy, the
+     * revoke maintenance job); an older agent rejects the policy key and,
+     * until it is updated, every setup action with widenMode (action_rejected).
+     * The plugin is updated first, the agent right after it.
+     *
+     * @return list<string>
+     */
+    private function agentVersion(): array
+    {
+        return [
+            'mucki-agent --version',
+            '#    Ergebnis muss 0.9.0 oder neuer sein (Policy-Schlüssel readCapability, Leserechte zurücknehmen).',
+            '#    Reihenfolge: zuerst das Plugin im Shop aktualisieren, dann den Agent auf dem Host, dann diese Policy installieren.',
+            '#    Den Agent unmittelbar nach dem Plugin aktualisieren: bis dahin scheitern Einrichtungs-Backups mit action_rejected'
+            . ' (ein alter Agent kennt widenMode nicht).',
+            '#    Beim Umstellen einer bestehenden Einrichtung beginnt im Facility-Repository eine neue Snapshot-Gruppe'
+            . ' (/host-Pfade); die alte Gruppe wird nicht mehr ausgedünnt und kann einmalig von Hand aufgeräumt werden.',
+        ];
+    }
+
+    /**
      * docker.container.control needs agent 0.7.0; a restart policy "always"
      * restarts the stopped container when the Docker daemon restarts.
      *
@@ -157,9 +181,13 @@ final class HostInstructionsBuilder
      */
     private function containerControl(SetupInput $input): array
     {
-        return [
+        $version = $input->readMode === ReadMode::Capability ? [] : [
             'mucki-agent --version',
             '#    Ergebnis muss 0.7.0 oder neuer sein, sonst kann der Agent den Container nicht stoppen.',
+        ];
+
+        return [
+            ...$version,
             sprintf("docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' %s", $this->quote($this->stringValue($input->values, 'appContainer'))),
             '#    "always" startet den Container bei einem Neustart des Docker-Daemons auch während des Backups;'
             . ' "unless-stopped" oder "no" verwenden.',

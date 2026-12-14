@@ -1,6 +1,7 @@
 import template from './muwa-agent-system-backup.html.twig';
 import './muwa-agent-system-backup.scss';
 import { systemBackupErrorMessage } from '../../helper/system-backup-error';
+import { readModeReasons } from '../../helper/setup-error';
 
 const { Mixin } = Shopware;
 const { Criteria } = Shopware.Data;
@@ -49,6 +50,20 @@ export default {
 
         hostMounted() {
             return this.status.hostMounted === true;
+        },
+
+        /** Setup warnings: no update protection yet, capability setups whose conditions fail. */
+        readAccess() {
+            const readAccess = this.state?.readAccess ?? {};
+
+            return {
+                unprotectedCount: Number(readAccess.unprotectedCount ?? 0),
+                capabilityWithout: (readAccess.capabilityWithoutCapability ?? []).map((entry) => ({
+                    id: entry.id,
+                    name: entry.name,
+                    reasons: readModeReasons(this, entry.reasons ?? []).join(', '),
+                })),
+            };
         },
 
         sets() {

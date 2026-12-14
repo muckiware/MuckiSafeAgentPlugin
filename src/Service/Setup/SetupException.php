@@ -26,12 +26,16 @@ final class SetupException extends \RuntimeException
     public const TEMPLATE_READ_ONLY = 'template_read_only';
     public const HOOK_CONFLICT = 'hook_conflict';
     public const JOB_RUNNING = 'job_running';
-    public const PREPARE_NOT_AVAILABLE = 'prepare_not_available';
+    public const MAINTENANCE_NOT_AVAILABLE = 'maintenance_not_available';
+    public const AGENT_OUTDATED = 'agent_outdated';
     public const PREPARE_RUNNING = 'prepare_running';
     public const AGENT_BUSY = 'agent_busy';
     public const AGENT_UNAVAILABLE = 'agent_unavailable';
     public const ROLLBACK_ACTIVE = 'rollback_active';
     public const PREPARE_JOB_NOT_FOUND = 'prepare_job_not_found';
+    public const MISSING_PRIVILEGE = 'missing_privilege';
+    /** `fields` carries the failed read mode conditions (ReadModeResolver::failedConditions). */
+    public const CONVERSION_NOT_POSSIBLE = 'conversion_not_possible';
 
     /** @param list<string> $fields */
     public function __construct(

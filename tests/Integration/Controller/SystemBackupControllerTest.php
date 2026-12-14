@@ -17,6 +17,7 @@ use MuckiSafeAgentPlugin\Migration\Migration1796298149CreateSystemBackup;
 use MuckiSafeAgentPlugin\Service\Plugin\FacilityDependencyGuard;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupStatus;
 use MuckiSafeAgentPlugin\Service\SystemBackup\HostEnvironment;
+use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Psr\Log\NullLogger;
@@ -47,6 +48,7 @@ final class SystemBackupControllerTest extends TestCase
     private Connection $connection;
     /** @var list<string> */
     private array $repositoryIds = [];
+    private bool $usesSetups = false;
 
     protected function setUp(): void
     {
@@ -63,6 +65,31 @@ final class SystemBackupControllerTest extends TestCase
         foreach ($this->repositoryIds as $id) {
             $this->connection->executeStatement('DELETE FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $id]);
         }
+        if ($this->usesSetups) {
+            $this->connection->executeStatement('DELETE FROM `muwa_agent_setup`');
+        }
+    }
+
+    public function testStatusListsCapabilitySetupsWithoutCapability(): void
+    {
+        $this->usesSetups = true;
+        SetupTables::restore($this->connection);
+        $this->connection->executeStatement('DELETE FROM `muwa_agent_setup`');
+        $capabilityId = $this->insertSetup('cap-missing', 'capability', ['sameHost' => false], ['widenMode' => []]);
+        $this->insertSetup('acl-legacy', 'acl', ['sameHost' => true], ['keep' => 3]);
+
+        $browser = $this->browserWithPermissions(['muwa_agent.viewer']);
+        $browser->jsonRequest('GET', self::BASE);
+        $readAccess = $this->json($browser, Response::HTTP_OK)['readAccess'];
+
+        self::assertSame(['unprotectedCount', 'capabilityWithoutCapability'], array_keys($readAccess));
+        self::assertSame(1, $readAccess['unprotectedCount']);
+        self::assertCount(1, $readAccess['capabilityWithoutCapability']);
+        $entry = $readAccess['capabilityWithoutCapability'][0];
+        self::assertSame(['id', 'name', 'reasons'], array_keys($entry));
+        self::assertSame($capabilityId, $entry['id']);
+        self::assertSame('Setup cap-missing', $entry['name']);
+        self::assertSame('sameHost', $entry['reasons'][0]);
     }
 
     public function testViewerCanReadState(): void
@@ -334,6 +361,29 @@ final class SystemBackupControllerTest extends TestCase
             'provisioned' => (int) $provisioned,
             'created_at' => (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT),
         ]);
+
+        return $id;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @param array<string, mixed> $options
+     */
+    private function insertSetup(string $shortName, string $readMode, array $values, array $options): string
+    {
+        $id = Uuid::randomHex();
+        $this->connection->executeStatement(
+            'INSERT INTO `muwa_agent_setup` (`id`, `name`, `short_name`, `blueprint`, `values`, `options`, `action_ids`, `hook_ids`, `read_mode`, `created_at`) '
+            . 'VALUES (UNHEX(:id), :name, :shortName, \'{}\', :values, :options, \'{}\', \'{}\', :readMode, NOW(3))',
+            [
+                'id' => $id,
+                'name' => 'Setup ' . $shortName,
+                'shortName' => $shortName,
+                'values' => json_encode($values, JSON_THROW_ON_ERROR),
+                'options' => json_encode($options, JSON_THROW_ON_ERROR),
+                'readMode' => $readMode,
+            ]
+        );
 
         return $id;
     }
