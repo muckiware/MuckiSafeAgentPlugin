@@ -426,3 +426,13 @@ func corrupt(t *testing.T, journal *idempotency.Journal) {
 		t.Fatalf("expected a corrupt record, got %v", err)
 	}
 }
+
+func TestInterpretKeepsStepReportsOfAlreadyExecutedStepsOnTimeout(t *testing.T) {
+	reports := []api.StepReport{{Step: 1, Primitive: "filesystem.acl.read", Changed: 4}}
+	for _, outcome := range []string{"failed", "ambiguous"} {
+		got := interpret(api.CompletionResult{Outcome: outcome, ResultCode: "stopped_before_start", StepReports: reports}, errShutdown)
+		if got.Outcome != "timed_out" || len(got.StepReports) != 1 || got.StepReports[0].Changed != 4 {
+			t.Fatalf("%s: %+v", outcome, got)
+		}
+	}
+}

@@ -251,7 +251,11 @@ func backupScript(fixture referenceFixture, root string, scenario referenceScena
 	return s
 }
 
-// definitionJob builds a job from a complete action definition file.
+// definitionJob builds a job from a complete action definition file. The
+// reference trees hold private (0600/0700) objects that filesystem.acl.read
+// skips since 0.9.0; like the migration does for existing setups, the
+// reference acl.read steps run with widenMode, which keeps the 0.8.x
+// behaviour these scenarios were written for.
 func definitionJob(t *testing.T, jobID, definition string) agent.Job {
 	t.Helper()
 	var parsed struct {
@@ -262,9 +266,29 @@ func definitionJob(t *testing.T, jobID, definition string) agent.Job {
 	}
 	steps := make([]string, len(parsed.Steps))
 	for i, step := range parsed.Steps {
-		steps[i] = string(step)
+		steps[i] = withWidenMode(t, step)
 	}
 	return actionJob(t, jobID, steps...)
+}
+
+// withWidenMode adds widenMode: true to a filesystem.acl.read step.
+func withWidenMode(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var step map[string]any
+	if err := decoder.Decode(&step); err != nil {
+		t.Fatal(err)
+	}
+	if step["primitive"] != "filesystem.acl.read" {
+		return string(raw)
+	}
+	step["widenMode"] = true
+	encoded, err := json.Marshal(step)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
 }
 
 // coreBackup reads every file of the source tree with the identity of the
@@ -275,7 +299,7 @@ func coreBackup(root, source string, principal principalEntry) error {
 		return err
 	}
 	defer unix.Close(rootfd)
-	return asPrincipal(principal, func() error {
+	return asPrincipal(principal, false, func() error {
 		fd, err := openBeneath(rootfd, source, directoryFlags)
 		if err != nil {
 			return err

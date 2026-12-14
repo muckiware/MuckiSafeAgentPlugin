@@ -6,6 +6,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,7 +75,9 @@ func TestAssertReadableChecksAsThePrincipalNotAsRoot(t *testing.T) {
 	h := newHarness(t, checkPolicy(root))
 
 	expect(t, h.run(context.Background(), assertStep("files")), "failed", codeVerification, "permission denied")
-	expect(t, h.run(context.Background(), aclStep("data"), assertStep("files"), assertStep("tree")), "succeeded", "ok")
+	// the tree holds the private sub/deeper/c.txt (0600), which acl.read
+	// only grants with widenMode
+	expect(t, h.run(context.Background(), aclStepWith("data", `,"widenMode":true`), assertStep("files"), assertStep("tree")), "succeeded", "ok")
 }
 
 func TestAssertReadableRecursiveFindsAnUnreadableDescendant(t *testing.T) {
@@ -176,5 +180,144 @@ func TestAssertReadableNeverEscapesThroughAConcurrentSymlinkSwap(t *testing.T) {
 		if err := runDirect(t, h, "filesystem.assert-readable", "current-bak", time.Now().Add(-time.Hour)); err == nil {
 			t.Fatal("the check escaped through a swapped symlink")
 		}
+	}
+}
+
+// privateTree builds a root-owned tree only root can read:
+//
+//	root/            0700
+//	  private/       0700
+//	    secret       0600
+func privateTree(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(tempDir(t), "private-root")
+	private := filepath.Join(root, "private")
+	for _, dir := range []string{root, private} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		os.Chmod(dir, 0o700)
+	}
+	secret := filepath.Join(private, "secret")
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(secret, 0o600)
+	for _, path := range []string{root, private, secret} {
+		if err := os.Lchown(path, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func capabilityPolicy(root string) string {
+	return "version: 1\npaths:\n  private:\n    root: " + root + "\n    recursive: true\n" +
+		"principals:\n  backup:\n    uid: 33\n    gid: 33\n" + `checks:
+  plain:
+    pathAlias: private
+    readableBy: backup
+    recursive: true
+    relativePaths: [., private, private/secret]
+  capable:
+    pathAlias: private
+    readableBy: backup
+    readCapability: dacReadSearch
+    recursive: true
+    relativePaths: [., private, private/secret]
+`
+}
+
+// requireReadSearch skips where the test process itself lacks
+// CAP_DAC_READ_SEARCH (a default Docker container); the agent's unit and
+// CI's root runner have it.
+func requireReadSearch(t *testing.T) {
+	t.Helper()
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	if err := unix.Capget(&header, &data[0]); err != nil {
+		t.Fatal(err)
+	}
+	if data[0].Permitted&(1<<unix.CAP_DAC_READ_SEARCH) == 0 {
+		t.Skip("the test process lacks CAP_DAC_READ_SEARCH (docker run --cap-add=DAC_READ_SEARCH)")
+	}
+}
+
+func TestAssertReadableWithCapabilityReadsPrivateTree(t *testing.T) {
+	requireReadSearch(t)
+	root := privateTree(t)
+	h := newHarness(t, capabilityPolicy(root))
+
+	expect(t, h.run(context.Background(), assertStep("plain")), "failed", codeVerification, "permission denied")
+	expect(t, h.run(context.Background(), assertStep("capable")), "succeeded", "ok")
+}
+
+func TestAssertReadableWithoutCapabilityStillFails(t *testing.T) {
+	root := privateTree(t)
+	h := newHarness(t, capabilityPolicy(root))
+
+	expect(t, h.run(context.Background(), assertStep("plain")), "failed", codeVerification, "permission denied")
+}
+
+// TestAsPrincipalRaisesOnlyReadSearchOnTheLockedThread inspects the
+// effective set the principal's thread sees.
+func TestAsPrincipalRaisesOnlyReadSearchOnTheLockedThread(t *testing.T) {
+	requireReadSearch(t)
+	effective := func(readSearch bool) [2]uint32 {
+		t.Helper()
+		var got [2]uint32
+		err := asPrincipal(principalEntry{UID: backupUID, GID: backupUID}, readSearch, func() error {
+			header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+			var data [2]unix.CapUserData
+			err := unix.Capget(&header, &data[0])
+			got = [2]uint32{data[0].Effective, data[1].Effective}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := effective(true); got != [2]uint32{1 << unix.CAP_DAC_READ_SEARCH, 0} {
+		t.Fatalf("effective set %#x, want only CAP_DAC_READ_SEARCH", got)
+	}
+	if got := effective(false); got[0]&(1<<unix.CAP_DAC_READ_SEARCH) != 0 {
+		t.Fatalf("effective set %#x holds CAP_DAC_READ_SEARCH without the key", got)
+	}
+	// the capability never leaks to the test's own thread
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := unix.Capget(&header, &data[0]); err != nil || data[0].Effective&(1<<unix.CAP_DAC_OVERRIDE) == 0 {
+		t.Fatalf("the caller's thread lost its capabilities: %#x, %v", data[0].Effective, err)
+	}
+}
+
+// TestAsPrincipalFailsWhenReadSearchCannotBeRaised drops the capability
+// from the permitted set of a throwaway thread first: the switch must fail
+// instead of checking without it.
+func TestAsPrincipalFailsWhenReadSearchCannotBeRaised(t *testing.T) {
+	result := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread() // never unlocked: the thread is discarded
+		header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+		var data [2]unix.CapUserData
+		if err := unix.Capget(&header, &data[0]); err != nil {
+			result <- err
+			return
+		}
+		data[0].Permitted &^= 1 << unix.CAP_DAC_READ_SEARCH
+		data[0].Effective &^= 1 << unix.CAP_DAC_READ_SEARCH
+		data[0].Inheritable &^= 1 << unix.CAP_DAC_READ_SEARCH
+		if err := unix.Capset(&header, &data[0]); err != nil {
+			result <- err
+			return
+		}
+		result <- enterPrincipal(principalEntry{UID: backupUID, GID: backupUID}, true)
+	}()
+	err := <-result
+	if err == nil || !strings.Contains(err.Error(), "CAP_DAC_READ_SEARCH") {
+		t.Fatalf("raising a missing capability must fail: %v", err)
 	}
 }

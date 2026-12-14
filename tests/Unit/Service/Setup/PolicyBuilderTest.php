@@ -19,6 +19,7 @@ use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyRules;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyYamlRenderer;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupInput;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
@@ -138,7 +139,7 @@ final class PolicyBuilderTest extends TestCase
     {
         $raw = self::rawBlueprint('database-folders');
         $raw['database']['engine'] = 'mysql';
-        $input = (new SetupValuesValidator())->validate((new BlueprintValidator())->validate($raw), self::databaseFoldersValues(), []);
+        $input = (new SetupValuesValidator())->validate((new BlueprintValidator())->validate($raw), self::databaseFoldersValues(), [], ReadMode::Acl);
 
         $argv = (new PolicyBuilder())->build('app', $input)['commands']['app-db-dump']['argv'];
 
@@ -165,7 +166,7 @@ final class PolicyBuilderTest extends TestCase
             'failOnError' => true, 'defaultTimeoutSeconds' => 600, 'maxTimeoutSeconds' => 1800];
 
         try {
-            (new PolicyBuilder())->build('app', new SetupInput($blueprint, $values, $options));
+            (new PolicyBuilder())->build('app', new SetupInput($blueprint, $values, $options, ReadMode::Acl));
             self::fail('Expected SetupException.');
         } catch (SetupException $exception) {
             self::assertSame(SetupException::INVALID_VALUES, $exception->errorCode);
@@ -217,6 +218,45 @@ final class PolicyBuilderTest extends TestCase
             'readableBy' => 'vault-reader',
             'match' => ['directory' => 'bwdata/mssql/backups', 'suffix' => '.BAK', 'createdByCurrentRun' => true, 'minimumSize' => 1],
         ], $policy['checks']['vault-backup-output']);
+    }
+
+    public function testCapabilityModeHasNoAclReadAndCapabilityChecks(): void
+    {
+        $nextcloud = (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloudInput()->values, [], ReadMode::Capability);
+        $bitwarden = (new SetupValuesValidator())->validate(self::blueprint('bitwarden'), self::bitwardenValues(), [], ReadMode::Capability);
+
+        $checks = (new PolicyBuilder())->build('nextcloud', $nextcloud)['checks']
+            + (new PolicyBuilder())->build('vault', $bitwarden)['checks'];
+
+        self::assertSame(
+            ['nextcloud-data-readable', 'nextcloud-config-readable', 'nextcloud-db-dump-readable', 'vault-install-readable', 'vault-backup-output'],
+            array_keys($checks)
+        );
+        foreach ($checks as $alias => $check) {
+            self::assertSame(PolicyRules::READ_CAPABILITY_DAC_READ_SEARCH, $check['readCapability'] ?? null, $alias);
+        }
+        self::assertSame('dacReadSearch', PolicyRules::READ_CAPABILITY_DAC_READ_SEARCH);
+    }
+
+    public function testAclModeChecksHaveNoReadCapability(): void
+    {
+        foreach (self::allTemplatePolicies() as $policy) {
+            foreach ($policy['checks'] as $check) {
+                self::assertArrayNotHasKey('readCapability', $check);
+            }
+        }
+    }
+
+    public function testReadModeChangesOnlyTheChecks(): void
+    {
+        $acl = (new PolicyBuilder())->build('nextcloud', self::nextcloudInput());
+        $capability = (new PolicyBuilder())->build(
+            'nextcloud',
+            (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), self::nextcloudInput()->values, self::nextcloudInput()->options, ReadMode::Capability)
+        );
+
+        unset($acl['checks'], $capability['checks']);
+        self::assertSame($acl, $capability);
     }
 
     public function testRenderedYamlParsesBackToPolicy(): void
@@ -337,7 +377,7 @@ final class PolicyBuilderTest extends TestCase
         $input = (new SetupValuesValidator())->validate(
             self::blueprint('database-folders'),
             self::databaseFoldersValues(),
-            ['maxEntries' => ['data' => $maxEntries]]
+            ['maxEntries' => ['data' => $maxEntries]], ReadMode::Acl
         );
 
         $path = (new PolicyBuilder())->build('app', $input)['paths']['app-data'];
@@ -405,7 +445,7 @@ final class PolicyBuilderTest extends TestCase
         $raw['runtime']['stopDuringBackup'] = true;
         $raw['healthCheck']['phase'] = 'finally';
         $values = ['appContainer' => 'nextcloud-app-1'] + self::nextcloudInput()->values;
-        $input = (new SetupValuesValidator())->validate((new BlueprintValidator())->validate($raw), $values, []);
+        $input = (new SetupValuesValidator())->validate((new BlueprintValidator())->validate($raw), $values, [], ReadMode::Acl);
 
         $policy = (new PolicyBuilder())->build('nextcloud', $input);
 
@@ -434,13 +474,13 @@ final class PolicyBuilderTest extends TestCase
             'maxEntries' => ['data' => 3000000], 'defaultTimeoutSeconds' => 1200,
         ];
 
-        return (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), $values, $options);
+        return (new SetupValuesValidator())->validate(self::blueprint('nextcloud'), $values, $options, ReadMode::Acl);
     }
 
     /** @param array<string, mixed> $values */
     private static function input(string $template, array $values): SetupInput
     {
-        return (new SetupValuesValidator())->validate(self::blueprint($template), $values, []);
+        return (new SetupValuesValidator())->validate(self::blueprint($template), $values, [], ReadMode::Acl);
     }
 
     /** @return array<string, mixed> */

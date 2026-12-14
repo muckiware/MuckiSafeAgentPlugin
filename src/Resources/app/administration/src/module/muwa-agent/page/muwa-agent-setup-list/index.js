@@ -1,7 +1,7 @@
 import template from './muwa-agent-setup-list.html.twig';
 import './muwa-agent-setup-list.scss';
 import { setupErrorMessage, resolveBlobError } from '../../helper/setup-error';
-import { hasGrantReadFolder } from '../../helper/setup-prepare';
+import { hasFolder, hasGrantReadFolder, widensMode } from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 const { Mixin } = Shopware;
@@ -31,6 +31,10 @@ export default {
             isBusy: false,
             deleteSetup: null,
             prepareSetup: null,
+            preparePurpose: 'prepare',
+            conversionSetup: null,
+            gapSetup: null,
+            readAccess: {},
             deleteTemplate: null,
             duplicateSource: null,
             duplicateForm: { technicalName: '', label: '' },
@@ -43,11 +47,21 @@ export default {
             return this.acl.can('muwa_agent.editor');
         },
 
+        /** The conversion writes /host sources: editor plus system backup privilege (server: same ACL). */
+        canConvert() {
+            return this.acl.can('muwa_agent.editor') && this.acl.can('muwa_agent.system_backup');
+        },
+
+        isExecutor() {
+            return this.acl.can('muwa_agent.executor');
+        },
+
         setupColumns() {
             return [
                 { property: 'name', label: this.$t('muwa-agent.setup.nameLabel'), primary: true },
                 { property: 'templateId', label: this.$t('muwa-agent.setup.templateLabel'), sortable: false },
                 { property: 'agentHostId', label: this.$t('muwa-agent.setup.agentLabel'), sortable: false },
+                { property: 'readMode', label: this.$t('muwa-agent.setup.readMode.label'), sortable: false },
                 { property: 'updatedAt', label: this.$t('muwa-agent.setup.updatedLabel') },
             ];
         },
@@ -89,6 +103,7 @@ export default {
                 this.repositoryFactory.create('muwa_agent_setup').search(setupCriteria, Shopware.Context.api),
                 this.repositoryFactory.create('muwa_agent_setup_template').search(templateCriteria, Shopware.Context.api),
                 this.repositoryFactory.create('muwa_agent_host').search(new Criteria(1, 100), Shopware.Context.api),
+                this.loadReadAccess(),
             ]).then(([setups, templates, hosts]) => {
                 this.setups = Array.from(setups);
                 this.templates = Array.from(templates);
@@ -100,8 +115,81 @@ export default {
             });
         },
 
+        /** Derived read state (convertible, newest gap); the list still works without it. */
+        loadReadAccess() {
+            return this.muwaAgentSetupApiService.readAccess().then((result) => {
+                const entries = Array.isArray(result?.setups) ? result.setups : [];
+                this.readAccess = Object.fromEntries(entries.map((entry) => [entry.id, entry]));
+            }).catch(() => {
+                this.readAccess = {};
+            });
+        },
+
+        /** "Leserechte jetzt setzen" and "Lücken prüfen" (mode acl) need a folder with grantRead. */
         canPrepare(setup) {
-            return this.acl.can('muwa_agent.executor') && hasGrantReadFolder(setup);
+            return this.isExecutor && hasGrantReadFolder(setup);
+        },
+
+        /** Prepare job: acl grants the grantRead folders, capability checks every folder (also without grantRead). */
+        canCheckAccess(setup) {
+            return this.isExecutor && (this.isAcl(setup) ? hasGrantReadFolder(setup) : hasFolder(setup));
+        },
+
+        /** Revoke covers every folder in both modes (earlier grants), also without grantRead. */
+        canRevoke(setup) {
+            return this.isExecutor && hasFolder(setup);
+        },
+
+        readMode(setup) {
+            return setup.readMode === 'capability' ? 'capability' : 'acl';
+        },
+
+        isAcl(setup) {
+            return this.readMode(setup) === 'acl';
+        },
+
+        /** Warn badge: the acl.read step of a folder may widen the visible mode. */
+        isWidening(setup) {
+            return this.isAcl(setup) && widensMode(setup);
+        },
+
+        isConvertible(setup) {
+            return this.isAcl(setup) && this.readAccess[setup.id]?.convertible === true;
+        },
+
+        /** Saved before 0.9.0 and not yet protected: `bin/console muwa:agent:setup:protect`. */
+        isUnprotected(setup) {
+            return this.readAccess[setup.id]?.unprotected === true;
+        },
+
+        /** The bound agent lacks filesystem.acl.revoke (older than 0.9.0): backups fail until it is updated. */
+        isAgentOutdated(setup) {
+            return this.readAccess[setup.id]?.agentOutdated === true;
+        },
+
+        gap(setup) {
+            return this.isAcl(setup) ? (this.readAccess[setup.id]?.gap ?? null) : null;
+        },
+
+        gapDate(gap) {
+            return this.$d(new Date(gap.finishedAt), 'long');
+        },
+
+        onMaintenance(setup, purpose) {
+            this.preparePurpose = purpose;
+            this.prepareSetup = setup;
+        },
+
+        onCloseMaintenance() {
+            this.prepareSetup = null;
+            this.loadReadAccess();
+        },
+
+        /** After the conversion: offer "Leserechte zurücknehmen" (revoke preview first). */
+        onConversionRevoke(purpose) {
+            const setup = this.conversionSetup;
+            this.conversionSetup = null;
+            this.onMaintenance(setup, purpose);
         },
 
         templateLabel(setup) {

@@ -40,6 +40,70 @@
                         {{ agentName(item) }}
                     </template>
 
+                    <template #column-readMode="{ item }">
+                        <div class="muwa-agent-setup-list__badges">
+                            <sw-label
+                                :variant="isAcl(item) ? 'warning' : 'success'"
+                                appearance="pill"
+                                size="small"
+                                :title="isAcl(item) ? $t('muwa-agent.setup.readMode.aclHint') : $t('muwa-agent.setup.readMode.capabilityHint')"
+                            >
+                                {{ isAcl(item) ? $t('muwa-agent.setup.readMode.acl') : $t('muwa-agent.setup.readMode.capability') }}
+                            </sw-label>
+                            <sw-label
+                                v-if="isWidening(item)"
+                                variant="danger"
+                                appearance="pill"
+                                size="small"
+                                :title="$t('muwa-agent.setup.readMode.widensHint')"
+                            >
+                                {{ $t('muwa-agent.setup.readMode.widens') }}
+                            </sw-label>
+                            <sw-label
+                                v-if="isConvertible(item)"
+                                variant="info"
+                                appearance="pill"
+                                size="small"
+                            >
+                                {{ $t('muwa-agent.setup.readMode.convertible') }}
+                            </sw-label>
+                            <sw-label
+                                v-if="isUnprotected(item)"
+                                variant="danger"
+                                appearance="pill"
+                                size="small"
+                                :title="$t('muwa-agent.setup.readMode.unprotectedHint')"
+                            >
+                                {{ $t('muwa-agent.setup.readMode.unprotected') }}
+                            </sw-label>
+                            <sw-label
+                                v-if="isAgentOutdated(item)"
+                                variant="danger"
+                                appearance="pill"
+                                size="small"
+                                :title="$t('muwa-agent.setup.readMode.agentOutdatedHint')"
+                            >
+                                {{ $t('muwa-agent.setup.readMode.agentOutdated') }}
+                            </sw-label>
+                            <a
+                                v-if="gap(item)"
+                                href="#"
+                                class="muwa-agent-setup-list__gap"
+                                @click.prevent="gapSetup = item"
+                            >
+                                <sw-label
+                                    :variant="gap(item).skipped > 0 ? 'warning' : 'neutral'"
+                                    appearance="pill"
+                                    size="small"
+                                >
+                                    {{ gap(item).skipped > 0
+                                        ? $t('muwa-agent.setup.readMode.gapBadge', { count: gap(item).skipped, date: gapDate(gap(item)) })
+                                        : $t('muwa-agent.setup.readMode.gapNone', { date: gapDate(gap(item)) }) }}
+                                </sw-label>
+                            </a>
+                        </div>
+                    </template>
+
                     <template #column-updatedAt="{ item }">
                         {{ $d(new Date(item.updatedAt || item.createdAt), 'long') }}
                     </template>
@@ -55,10 +119,29 @@
                             {{ $t('muwa-agent.setup.yamlAction') }}
                         </sw-context-menu-item>
                         <sw-context-menu-item
-                            v-if="canPrepare(item)"
-                            @click="prepareSetup = item"
+                            v-if="canCheckAccess(item)"
+                            @click="onMaintenance(item, 'prepare')"
                         >
-                            {{ $t('muwa-agent.setup.prepare.action') }}
+                            {{ isAcl(item) ? $t('muwa-agent.setup.maintenance.grantNow') : $t('muwa-agent.setup.maintenance.checkAccess') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            v-if="canPrepare(item) && isAcl(item)"
+                            @click="onMaintenance(item, 'gapCheck')"
+                        >
+                            {{ $t('muwa-agent.setup.maintenance.gapCheck') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            v-if="canRevoke(item)"
+                            @click="onMaintenance(item, 'revokePreview')"
+                        >
+                            {{ $t('muwa-agent.setup.maintenance.revoke') }}
+                        </sw-context-menu-item>
+                        <sw-context-menu-item
+                            v-if="isAcl(item)"
+                            :disabled="!canConvert"
+                            @click="conversionSetup = item"
+                        >
+                            {{ $t('muwa-agent.setup.maintenance.convert') }}
                         </sw-context-menu-item>
                         <sw-context-menu-item
                             variant="danger"
@@ -151,9 +234,42 @@
         {% block muwa_agent_setup_list_prepare_modal %}
             <muwa-agent-setup-prepare-modal
                 v-if="prepareSetup"
+                :key="`${prepareSetup.id}-${preparePurpose}`"
                 :setup="prepareSetup"
-                @close="prepareSetup = null"
+                :purpose="preparePurpose"
+                @close="onCloseMaintenance"
             />
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_conversion_modal %}
+            <muwa-agent-setup-conversion-modal
+                v-if="conversionSetup"
+                :setup="conversionSetup"
+                @converted="loadAll"
+                @revoke="onConversionRevoke"
+                @close="conversionSetup = null"
+            />
+        {% endblock %}
+
+        {% block muwa_agent_setup_list_gap_modal %}
+            <sw-modal
+                v-if="gapSetup && gap(gapSetup)"
+                :title="$t('muwa-agent.setup.readMode.gapTitle', { name: gapSetup.name })"
+                variant="default"
+                @modal-close="gapSetup = null"
+            >
+                <p>{{ $t('muwa-agent.setup.readMode.gapIntro', { date: gapDate(gap(gapSetup)) }) }}</p>
+                <muwa-agent-setup-step-reports :reports="gap(gapSetup).reports" />
+
+                <template #modal-footer>
+                    <sw-button
+                        size="small"
+                        @click="gapSetup = null"
+                    >
+                        {{ $t('global.default.close') }}
+                    </sw-button>
+                </template>
+            </sw-modal>
         {% endblock %}
 
         {% block muwa_agent_setup_list_delete_setup_modal %}

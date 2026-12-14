@@ -26,6 +26,18 @@ Schritt-für-Schritt-Anleitung für `/etc` (Englisch): [setup-etc.md](setup-etc.
 Nur Systemsicherungen dürfen Backup-Pfade haben, die `/host` erreichen (auch `/` und relative
 Pfade). Andere Facility-Backups werden mit `MUWA_AGENT_HOST_SOURCE_FORBIDDEN` abgewiesen.
 
+## Abgrenzung: Setups im Lesemodus `capability`
+
+Seit 0.9.0 lesen auch die Einrichtungen (Mucki Agent > Setups) ihre Quellen per
+`CAP_DAC_READ_SEARCH` über `/host<pfad>`, wenn der Lesemodus `capability` gilt (gleicher Host,
+`/host` gemountet, Capability im Container). Das ist keine Systemsicherung: Die Einrichtung
+sichert Dienstdaten (Dumps, Container stoppen, Health-Check), die Systemsicherung `/etc`, `/var`
+und weitere Systempfade. Die Einrichtung darf ihre `/host`-Quellen in das gebundene Repository
+schreiben (die Sperre unten lässt nur diese Schreibwege der Einrichtung zu, andere Facility-
+Backups bleiben abgewiesen); dafür braucht, wer speichert, das Recht `muwa_agent.system_backup`.
+Override-Mounts je Dienst im MuckiSafe-Compose entfallen dann. Siehe README des Plugins,
+Abschnitt "Read modes".
+
 ## Schalter
 
 Ausschalten merkt sich je Sicherung Aktiv- und Zeitplan-Zustand, Einschalten stellt genau

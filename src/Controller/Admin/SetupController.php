@@ -22,16 +22,21 @@ use MuckiSafeAgentPlugin\Service\Setup\ActionBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\Blueprint\Blueprint;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\PhaseAction;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
+use MuckiSafeAgentPlugin\Service\Setup\ReadModeConversion;
 use MuckiSafeAgentPlugin\Service\Setup\SetupConfigurator;
 use MuckiSafeAgentPlugin\Service\Setup\SetupDraft;
 use MuckiSafeAgentPlugin\Service\Setup\SetupException;
 use MuckiSafeAgentPlugin\Service\Setup\SetupInput;
 use MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter;
+use MuckiSafeAgentPlugin\Service\Setup\SetupReadAccessOverview;
 
 /**
  * Thin admin API over the setup services: preview, save, delete, policy
- * download and the blueprint check behind the builder's live preview.
- * Reading setups stays on the generic DAL API; writes go exclusively through
+ * download, the read mode conversion (spec 5.9, needs the system backup
+ * privilege because it writes /host sources) and the blueprint check behind
+ * the builder's live preview.
+ * Reading setups stays on the generic DAL API (plus the derived read state); writes go exclusively through
  * these routes. Templates live in SetupTemplateController.
  */
 #[Route(defaults: ['_routeScope' => ['administration']])]
@@ -41,13 +46,16 @@ final class SetupController
 
     private const BASE = '/api/_action/muwa/agent/setup';
     private const STEP_LABEL_PREFIX = 'muwa-agent.setup.step.';
+    private const CONVERSION_ACL = ['muwa_agent.editor', 'muwa_agent.system_backup'];
 
     public function __construct(
         protected LoggerInterface $logger,
         private readonly SetupConfigurator $configurator,
         private readonly SetupPolicyExporter $policyExporter,
         private readonly BlueprintValidator $blueprintValidator,
-        private readonly ActionBuilder $actionBuilder
+        private readonly ActionBuilder $actionBuilder,
+        private readonly ReadModeConversion $conversion,
+        private readonly SetupReadAccessOverview $readAccess
     )
     {}
 
@@ -57,7 +65,8 @@ final class SetupController
         return $this->handle(function () use ($request): array {
             $result = $this->configurator->preview(SetupDraft::fromPayload($this->payload($request)));
 
-            return self::previewBody($result['preview']) + ['pathsChanged' => $result['pathsChanged']];
+            return self::previewBody($result['preview'])
+                + ['pathsChanged' => $result['pathsChanged'], 'readMode' => $result['readMode'], 'readModeDowngraded' => $result['readModeDowngraded']];
         });
     }
 
@@ -73,8 +82,20 @@ final class SetupController
                 'hookIds' => (object) $result['hookIds'],
                 'preview' => self::previewBody($result['preview']),
                 'pathsChanged' => $result['pathsChanged'],
+                'readMode' => $result['readMode'],
+                'readModeDowngraded' => $result['readModeDowngraded'],
             ];
         });
+    }
+
+    /**
+     * Read state per setup for the setup list (mode, `convertible`, newest
+     * read gap); the list itself is loaded through the DAL.
+     */
+    #[Route(path: self::BASE . '/read-access', name: 'api.action.muwa.agent.setup.read_access', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.viewer']], methods: ['GET'])]
+    public function readAccess(): Response
+    {
+        return $this->handle(fn (): array => ['setups' => $this->readAccess->setups()]);
     }
 
     #[Route(path: self::BASE . '/{id}', name: 'api.action.muwa.agent.setup.delete', defaults: [PlatformRequest::ATTRIBUTE_ACL => ['muwa_agent.editor']], methods: ['DELETE'])]
@@ -84,6 +105,29 @@ final class SetupController
             $this->configurator->delete($id, $context);
 
             return ['deleted' => true];
+        });
+    }
+
+    #[Route(path: self::BASE . '/{id}/conversion', name: 'api.action.muwa.agent.setup.conversion_preview', defaults: [PlatformRequest::ATTRIBUTE_ACL => self::CONVERSION_ACL], methods: ['GET'])]
+    public function conversionPreview(string $id): Response
+    {
+        return $this->handle(fn (): array => $this->conversion->preview($id));
+    }
+
+    #[Route(path: self::BASE . '/{id}/conversion', name: 'api.action.muwa.agent.setup.conversion', defaults: [PlatformRequest::ATTRIBUTE_ACL => self::CONVERSION_ACL], methods: ['POST'])]
+    public function convert(string $id, Request $request, Context $context): Response
+    {
+        return $this->handle(function () use ($id, $request, $context): array {
+            $result = $this->conversion->convert($id, $this->replaceEntryIds($this->payload($request)), $context);
+
+            return [
+                'id' => $result['id'],
+                'actionIds' => (object) $result['actionIds'],
+                'hookIds' => (object) $result['hookIds'],
+                'preview' => self::previewBody($result['preview']),
+                'pathsChanged' => $result['pathsChanged'],
+                'readMode' => $result['readMode'],
+            ];
         });
     }
 
@@ -111,6 +155,25 @@ final class SetupController
     }
 
     /**
+     * Body `{"replaceEntryIds": [...]}` (key optional): a list of entry ids.
+     *
+     * @param array<mixed> $payload
+     * @return list<string>
+     */
+    private function replaceEntryIds(array $payload): array
+    {
+        $ids = $payload['replaceEntryIds'] ?? [];
+        $valid = array_diff(array_keys($payload), ['replaceEntryIds']) === []
+            && is_array($ids) && array_is_list($ids)
+            && array_filter($ids, static fn (mixed $id): bool => !is_string($id) || preg_match('/^[0-9a-f]{32}$/D', $id) !== 1) === [];
+        if (!$valid) {
+            throw SetupException::invalidValues(['replaceEntryIds']);
+        }
+
+        return $ids;
+    }
+
+    /**
      * The step list only depends on the blueprint; ActionBuilder reads no host
      * values, so a synthetic input with a placeholder `keep` (never stored)
      * is enough to describe the steps.
@@ -119,7 +182,7 @@ final class SetupController
      */
     private function steps(Blueprint $blueprint): array
     {
-        $actions = $this->actionBuilder->build('preview', new SetupInput($blueprint, [], ['keep' => 1]));
+        $actions = $this->actionBuilder->build('preview', new SetupInput($blueprint, [], ['keep' => 1], ReadMode::Acl));
         $steps = [];
         foreach ($actions as $phase => $action) {
             $definition = json_decode($action->definition, true, 512, JSON_THROW_ON_ERROR);

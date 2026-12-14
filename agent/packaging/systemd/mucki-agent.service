@@ -62,8 +62,9 @@ SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 # chown/ACLs of published backups, reading foreign files, checking
 # readability as the backup principal (setfsuid/setfsgid), stopping the
-# action process groups.
-CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
+# action process groups. CAP_FSETID keeps the setgid bit of a directory of a
+# foreign group when filesystem.acl.read/revoke change its ACL or mode.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID CAP_SETUID CAP_SETGID CAP_KILL
 
 [Install]
 WantedBy=multi-user.target

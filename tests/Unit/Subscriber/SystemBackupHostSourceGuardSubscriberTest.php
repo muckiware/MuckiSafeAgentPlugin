@@ -53,7 +53,7 @@ final class SystemBackupHostSourceGuardSubscriberTest extends TestCase
         self::assertInstanceOf(WriteConstraintViolationException::class, $exception);
         $violation = $exception->getViolations()->get(0);
         self::assertSame(
-            'MUWA_AGENT_HOST_SOURCE_FORBIDDEN: Backup paths below /host are reserved for the system backup of MuckiSafe Agent.',
+            'MUWA_AGENT_HOST_SOURCE_FORBIDDEN: Backup paths below /host are reserved for the system backup or setups of MuckiSafe Agent.',
             $violation->getMessage()
         );
         self::assertSame('MUWA_AGENT_HOST_SOURCE_FORBIDDEN', $violation->getCode());

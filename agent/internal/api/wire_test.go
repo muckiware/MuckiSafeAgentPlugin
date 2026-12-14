@@ -2,6 +2,7 @@ package api
 
 import (
 	"os"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -38,7 +39,7 @@ func TestForWireKeepsAllowlistedCodes(t *testing.T) {
 		{Outcome: "timed_out", ResultCode: "deadline", Summary: "late"},
 		{Outcome: "ambiguous", ResultCode: "journal_started", Summary: "unknown"},
 	} {
-		if got := r.ForWire(); got != r {
+		if got := r.ForWire(); !reflect.DeepEqual(got, r) {
 			t.Errorf("%+v changed to %+v", r, got)
 		}
 	}
@@ -56,7 +57,7 @@ func TestForWireMapsAgentCodesPerOutcomeAndKeepsThemInTheSummary(t *testing.T) {
 		if got.ResultCode != c[1] || got.Summary != c[2] {
 			t.Errorf("%s: %+v", outcome, got)
 		}
-		if again := got.ForWire(); again != got {
+		if again := got.ForWire(); !reflect.DeepEqual(again, got) {
 			t.Errorf("%s: mapping is not idempotent: %+v", outcome, again)
 		}
 		if err := got.Validate(); err != nil {

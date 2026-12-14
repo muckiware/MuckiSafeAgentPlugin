@@ -27,7 +27,9 @@ final readonly class JobCompleteRequest
         public ?string $stdoutTail,
         public ?string $stderrTail,
         public ?string $stdoutEncoding,
-        public ?string $stderrEncoding
+        public ?string $stderrEncoding,
+        /** @var list<array<string, mixed>> */
+        public array $stepReports = []
     ) {
     }
 }

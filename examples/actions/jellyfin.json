@@ -9,12 +9,14 @@
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "jellyfin-data",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "jellyfin-config",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.assert-readable",

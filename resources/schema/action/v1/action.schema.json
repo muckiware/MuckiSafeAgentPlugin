@@ -19,6 +19,7 @@
           {"$ref": "#/$defs/dockerContainerExec"},
           {"$ref": "#/$defs/dockerContainerControl"},
           {"$ref": "#/$defs/filesystemAclRead"},
+          {"$ref": "#/$defs/filesystemAclRevoke"},
           {"$ref": "#/$defs/filesystemAssertReadable"},
           {"$ref": "#/$defs/fileWritePipeline"},
           {"$ref": "#/$defs/fileRetention"}
@@ -73,7 +74,20 @@
         "primitive": {"const": "filesystem.acl.read"},
         "pathAlias": {"$ref": "#/$defs/alias"},
         "principalAlias": {"$ref": "#/$defs/alias"},
-        "relativePath": {"$ref": "#/$defs/relativePath"}
+        "relativePath": {"$ref": "#/$defs/relativePath"},
+        "widenMode": {"type": "boolean"},
+        "dryRun": {"type": "boolean"}
+      }
+    },
+    "filesystemAclRevoke": {
+      "type": "object", "additionalProperties": false,
+      "required": ["primitive", "pathAlias", "principalAlias"],
+      "properties": {
+        "primitive": {"const": "filesystem.acl.revoke"},
+        "pathAlias": {"$ref": "#/$defs/alias"},
+        "principalAlias": {"$ref": "#/$defs/alias"},
+        "relativePath": {"$ref": "#/$defs/relativePath"},
+        "dryRun": {"type": "boolean"}
       }
     },
     "filesystemAssertReadable": {

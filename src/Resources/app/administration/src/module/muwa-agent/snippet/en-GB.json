@@ -178,8 +178,12 @@
       "agent_busy": "The agent is busy right now, please try again later.",
       "prepare_running": "A prepare job is already running for this setup.",
       "rollback_active": "The controlled rollback is active. Please try again later.",
-      "prepare_not_available": "This setup has no folder that needs read access.",
-      "prepare_job_not_found": "The prepare job no longer exists."
+      "prepare_job_not_found": "The prepare job no longer exists.",
+      "maintenance_not_available": "This maintenance job does not exist for this setup (no folder with read access or not in the matching read mode).",
+      "agent_outdated": "The agent is too old for this job. Please update the agent (needs filesystem.acl.revoke).",
+      "missing_privilege": "The “System backup” privilege is missing (host folders as backup sources).",
+      "conversion_not_possible": "The setup cannot be switched to capability. Missing conditions:",
+      "read_mode_downgrade": "Saving would switch the read mode back to ACL and remove the setup's /host sources from the repository. Please confirm this first."
     },
     "action": {
       "createButton": "Create action",
@@ -285,7 +289,9 @@
         "succeeded": "Succeeded",
         "failed": "Failed",
         "unknown": "Unknown"
-      }
+      },
+      "readGapLabel": "Gaps",
+      "readGapBadge": "Gaps: {count}"
     },
     "job": {
       "attemptLabel": "Attempt",
@@ -410,6 +416,12 @@
         "MUWA_MISSING_PRIVILEGE": "You lack permissions for Facility repositories.",
         "takeover": "Taking over the repository failed: {detail}",
         "generic": "The action failed: {detail}"
+      },
+      "readAccess": {
+        "unprotectedTitle": "Setups without update protection",
+        "unprotectedText": "{count} setups have not received the update protection yet and may report gaps. Run on the server:",
+        "capabilityWithoutTitle": "Setups in capability mode without capability",
+        "capabilityWithoutText": "These setups read with the capability, but the conditions are no longer met. Their backups fail until the conditions hold again or the setup is saved again (then ACL mode)."
       }
     },
     "setup": {
@@ -478,7 +490,11 @@
         "next": "Next",
         "back": "Back",
         "toHooks": "Continue to hooks",
-        "saveSuccess": "The setup has been saved."
+        "saveSuccess": "The setup has been saved.",
+        "widenModeTitle": "Visible permissions (ACL mode)",
+        "widenModeLabel": "“{folder}”: allow widening visible permissions",
+        "widenModeHint": "Off: objects whose visible permissions (group bits) would change through the read access are skipped and reported as gaps. On: the agent widens the permissions as up to version 0.8. Only effective in ACL mode.",
+        "widenModeInherited": "Update protection taken over: up to version 0.8 file permissions were widened, so all switches are on. Only turn them off if private files do not need to be backed up."
       },
       "values": {
         "sameHostLabel": "Agent and MuckiSafe run on the same host",
@@ -552,14 +568,17 @@
         "skip": "Skip",
         "finish": "Done",
         "saveSuccess": "The hooks have been created.",
-        "removeSuccess": "The hooks have been removed."
+        "removeSuccess": "The hooks have been removed.",
+        "capabilitySourcesHint": "Capability mode: the source folders are stored in the repository as /host paths. Binding for the first time, choosing another repository or changing source folders writes new /host paths and needs the System backup privilege. Renaming and options work without it.",
+        "capabilityPrivilegeMissing": "You lack the System backup privilege. You can rename this setup and change its options, but not bind hooks, choose another repository or change source folders."
       },
       "host": {
         "dumpDirectory": "1. Create the dump directory",
         "credentials": "2. Create the database credentials file (enter the password yourself) and mount it read-only into the DB container",
         "countEntries": "3. Count large folders and adjust maxEntries in the wizard if needed",
         "containerControl": "4. Check the agent version and the restart policy of the app container",
-        "install": "5. Install the policy",
+        "agentVersion": "5. Check the agent version (0.9.0 or later for read mode capability); update the plugin first, then the agent",
+        "install": "6. Install the policy",
         "sources": "These host directories must be sources of the Facility repository and reachable in the MuckiSafe container"
       },
       "builder": {
@@ -686,7 +705,91 @@
         "showOutput": "Show output",
         "pollFailed": "The job status could not be retrieved.",
         "pollRetrying": "The job status could not be retrieved recently. Retrying.",
-        "blockHint": "Then select the folder as backup path in the Facility repository."
+        "blockHint": "Then select the folder as backup path in the Facility repository.",
+        "checkTitle": "Check access: {name}",
+        "checkIntro": "The agent checks whether it can read the following folders with the capability. File permissions are not changed.",
+        "checkSuccess": "Access checked. The agent can read the folders.",
+        "gapCheckTitle": "Check gaps: {name}",
+        "gapCheckIntro": "Dry run: the agent computes the read access for the following folders, writes nothing and reports which objects would be skipped.",
+        "gapCheckSuccess": "Gap check finished. Nothing was changed.",
+        "revokeTitle": "Revoke read access: {name}",
+        "revokeIntro": "A dry run comes first. It shows which entries the agent would remove. Read access is only revoked after the confirmation.",
+        "revokePreviewStart": "Start preview",
+        "revokePreviewSuccess": "Preview finished. Nothing was changed.",
+        "revokeContinue": "Continue to revoke",
+        "revokeConfirmTitle": "Really revoke read access?",
+        "revokeConfirmText": "The agent removes all ACL entries for the reader UID below the folders of the setup. Entries set by hand for the same UID are removed as well. Objects whose visible mode changes fall back to their base permissions. In ACL mode the agent can no longer read until read access is set again.",
+        "revokeConfirmButton": "Revoke read access now",
+        "revokeSuccess": "Read access revoked.",
+        "reportTitle": "Report"
+      },
+      "readMode": {
+        "label": "Read mode",
+        "capability": "Capability",
+        "acl": "ACL (fallback)",
+        "capabilityHint": "The agent reads the folders with CAP_DAC_READ_SEARCH without changing file permissions on the host.",
+        "aclHint": "The agent sets ACL read permissions on the folders. Folders whose visible permissions would change are skipped.",
+        "widens": "Widens file permissions on the host",
+        "widensHint": "At least one folder may widen the visible permissions when read access is set. Better switch to capability or turn the switch off in the Options step.",
+        "convertible": "Can be switched to capability",
+        "gapBadge": "{count} gaps ({date})",
+        "gapNone": "No gaps ({date})",
+        "gapTitle": "Read gaps: {name}",
+        "gapIntro": "Report of the last run with a read access step on {date}. Skipped objects are not backed up.",
+        "downgraded": "The capability conditions are no longer met. The setup now runs in ACL mode.",
+        "reasons": {
+          "sameHost": "agent not confirmed to run on this host",
+          "hostMount": "/host is not mounted",
+          "capability": "CAP_DAC_READ_SEARCH missing in the container",
+          "noNewPrivileges": "NoNewPrivs is set"
+        },
+        "unprotected": "Update protection missing – run bin/console muwa:agent:setup:protect",
+        "unprotectedHint": "This setup was saved before 0.9.0 and is not protected yet. Without protection the agent silently skips private files. Run bin/console muwa:agent:setup:protect on the Shopware server.",
+        "agentOutdated": "Agent too old – backups fail until the agent is updated",
+        "agentOutdatedHint": "The bound agent does not report filesystem.acl.revoke (older than 0.9.0). It rejects the actions of this setup with action_rejected. Update the agent on the host."
+      },
+      "maintenance": {
+        "checkAccess": "Check access",
+        "grantNow": "Set read access now",
+        "gapCheck": "Check gaps",
+        "revoke": "Revoke read access",
+        "convert": "Switch to capability"
+      },
+      "report": {
+        "empty": "The agent did not send a report.",
+        "stepTitle": "Step {step}",
+        "dryRun": "dry run",
+        "visited": "Objects checked",
+        "readChanged": "Objects with new read access",
+        "gaps": "Skipped (gaps)",
+        "revokeChanged": "Objects with removed entry",
+        "modeChanged": "Objects with changed visible mode",
+        "foreignKept": "Objects with foreign entries kept",
+        "hardLinks": "Skipped (hard links)",
+        "gapPathsTitle": "Skipped paths (at most 50):",
+        "modePathsTitle": "Paths with changed visible mode (at most 50):"
+      },
+      "conversion": {
+        "title": "Switch to capability: {name}",
+        "intro": "The setup is rebuilt in capability mode: actions without ACL steps, policy with the capability check, new YAML. The source folders are written into the bound repository as /host paths.",
+        "notPossibleTitle": "Switching is not possible",
+        "notPossibleText": "These conditions are missing:",
+        "pathsTitle": "Existing backup paths of the repository",
+        "pathsEmpty": "The repository has no further backup paths.",
+        "pathsHint": "Checked paths are removed and replaced by the /host sources. Paths equal to a source folder of the setup (override mount) are preselected.",
+        "sourcesTitle": "New sources",
+        "policyOrderHint": "Order: first install the new policy on the host (agent with capability support), then revoke the old read access.",
+        "snapshotHint": "Snapshots: restic groups by host and paths. With /host paths a new snapshot group starts. The first run reads everything again; depending on the forget settings the old group is no longer pruned and has to be cleaned up once by hand.",
+        "overrideHint": "The override mount of the service for the source folders can be removed afterwards.",
+        "convertButton": "Switch",
+        "success": "The setup now runs in capability mode. Please download the new policy and install it on the host.",
+        "revokeOffer": "Afterwards revoke the read access set earlier."
+      },
+      "downgrade": {
+        "title": "Switch read mode back to ACL",
+        "intro": "The capability conditions are no longer met. Saving switches the setup to ACL mode and removes these /host sources from the Facility repository:",
+        "hint": "Afterwards check the backup paths and the override in the repository, otherwise the service data is missing from the backup.",
+        "confirm": "Switch back and save"
       }
     }
   },

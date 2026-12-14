@@ -24,6 +24,31 @@
                     {{ $t('muwa-agent.systemBackup.repositoryMountText') }}
                 </sw-alert>
 
+                <sw-alert
+                    v-if="state && readAccess.unprotectedCount > 0"
+                    variant="warning"
+                    :title="$t('muwa-agent.systemBackup.readAccess.unprotectedTitle')"
+                >
+                    {{ $t('muwa-agent.systemBackup.readAccess.unprotectedText', { count: readAccess.unprotectedCount }) }}
+                    <code>bin/console muwa:agent:setup:protect</code>
+                </sw-alert>
+
+                <sw-alert
+                    v-if="state && readAccess.capabilityWithout.length > 0"
+                    variant="warning"
+                    :title="$t('muwa-agent.systemBackup.readAccess.capabilityWithoutTitle')"
+                >
+                    {{ $t('muwa-agent.systemBackup.readAccess.capabilityWithoutText') }}
+                    <ul>
+                        <li
+                            v-for="entry in readAccess.capabilityWithout"
+                            :key="entry.id"
+                        >
+                            {{ entry.name }}: {{ entry.reasons }}
+                        </li>
+                    </ul>
+                </sw-alert>
+
                 <sw-switch-field
                     :value="enabled"
                     :label="$t('muwa-agent.systemBackup.toggleLabel')"

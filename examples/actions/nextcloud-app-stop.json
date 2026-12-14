@@ -24,12 +24,14 @@
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "nextcloud-data",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.acl.read",
       "pathAlias": "nextcloud-config",
-      "principalAlias": "muckisafe-backup"
+      "principalAlias": "muckisafe-backup",
+      "widenMode": true
     },
     {
       "primitive": "filesystem.assert-readable",

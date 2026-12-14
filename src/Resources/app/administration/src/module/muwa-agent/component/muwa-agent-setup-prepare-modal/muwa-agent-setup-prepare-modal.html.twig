@@ -2,12 +2,12 @@
     {# No tooltips inside this modal: in 6.7 mt-tooltip breaks the next render after the modal closes. #}
     <sw-modal
         class="muwa-agent-setup-prepare-modal"
-        :title="$t('muwa-agent.setup.prepare.title', { name: setup.name })"
+        :title="$t(texts.title, { name: setup.name })"
         variant="default"
         @modal-close="$emit('close')"
     >
         {% block muwa_agent_setup_prepare_modal_intro %}
-            <p>{{ $t('muwa-agent.setup.prepare.intro') }}</p>
+            <p>{{ $t(texts.intro) }}</p>
         {% endblock %}
 
         {% block muwa_agent_setup_prepare_modal_folders %}
@@ -65,7 +65,7 @@
                 v-if="outcome === 'success'"
                 variant="success"
             >
-                {{ $t('muwa-agent.setup.prepare.success') }}
+                {{ $t(texts.success) }}
             </sw-alert>
 
             <sw-alert
@@ -88,6 +88,23 @@
                 variant="error"
             >
                 {{ jobStatus.resultSummary || $t('muwa-agent.errors.operation_failed') }}
+            </sw-alert>
+        {% endblock %}
+
+        {% block muwa_agent_setup_prepare_modal_report %}
+            <template v-if="isFinished && reports.length > 0">
+                <h4>{{ $t('muwa-agent.setup.prepare.reportTitle') }}</h4>
+                <muwa-agent-setup-step-reports :reports="reports" />
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_setup_prepare_modal_revoke_confirm %}
+            <sw-alert
+                v-if="confirmRevoke"
+                variant="warning"
+                :title="$t('muwa-agent.setup.prepare.revokeConfirmTitle')"
+            >
+                {{ $t('muwa-agent.setup.prepare.revokeConfirmText') }}
             </sw-alert>
         {% endblock %}
 
@@ -121,13 +138,31 @@
                 {{ $t('global.default.close') }}
             </sw-button>
             <sw-button
+                v-if="canRequestRevoke"
+                size="small"
+                variant="danger"
+                @click="onRequestRevoke"
+            >
+                {{ $t('muwa-agent.setup.prepare.revokeContinue') }}
+            </sw-button>
+            <sw-button
+                v-else-if="confirmRevoke"
+                size="small"
+                variant="danger"
+                :disabled="!agentHostId || isStarting || !acl.can('muwa_agent.executor')"
+                @click="onConfirmRevoke"
+            >
+                {{ $t('muwa-agent.setup.prepare.revokeConfirmButton') }}
+            </sw-button>
+            <sw-button
+                v-else
                 size="small"
                 variant="primary"
                 :disabled="!canStart"
                 :is-loading="isStarting || isPolling"
                 @click="onStart"
             >
-                {{ $t('muwa-agent.setup.prepare.start') }}
+                {{ $t(texts.start) }}
             </sw-button>
         </template>
     </sw-modal>

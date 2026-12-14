@@ -199,19 +199,12 @@ func validateStep(step map[string]any, index int) error {
 			return err
 		}
 	case "filesystem.acl.read":
-		if err := exactFields(step, []string{"primitive", "pathAlias", "principalAlias"}, []string{"relativePath"}, path); err != nil {
+		if err := aclStep(step, path, "widenMode", "dryRun"); err != nil {
 			return err
 		}
-		if err := alias(step["pathAlias"], path+".pathAlias"); err != nil {
+	case "filesystem.acl.revoke":
+		if err := aclStep(step, path, "dryRun"); err != nil {
 			return err
-		}
-		if err := alias(step["principalAlias"], path+".principalAlias"); err != nil {
-			return err
-		}
-		if value, exists := step["relativePath"]; exists {
-			if err := relativePath(value, path+".relativePath"); err != nil {
-				return err
-			}
 		}
 	case "filesystem.assert-readable":
 		if err := exactFields(step, []string{"primitive", "checkAlias"}, nil, path); err != nil {
@@ -265,6 +258,42 @@ func alias(value any, path string) error {
 	text, ok := value.(string)
 	if !ok || len(text) > 64 || !aliasPattern.MatchString(text) {
 		return errors.New(path + " is not a canonical policy alias")
+	}
+	return nil
+}
+
+// aclStep is the shared shape of filesystem.acl.read and .revoke: a path
+// and a principal alias, an optional relativePath and the given optional
+// booleans.
+func aclStep(step map[string]any, path string, flags ...string) error {
+	optional := append([]string{"relativePath"}, flags...)
+	if err := exactFields(step, []string{"primitive", "pathAlias", "principalAlias"}, optional, path); err != nil {
+		return err
+	}
+	if err := alias(step["pathAlias"], path+".pathAlias"); err != nil {
+		return err
+	}
+	if err := alias(step["principalAlias"], path+".principalAlias"); err != nil {
+		return err
+	}
+	if value, exists := step["relativePath"]; exists {
+		if err := relativePath(value, path+".relativePath"); err != nil {
+			return err
+		}
+	}
+	for _, name := range flags {
+		if err := optionalBool(step, name, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// optionalBool accepts an absent field or a JSON boolean.
+func optionalBool(object map[string]any, name, path string) error {
+	value, exists := object[name]
+	if _, ok := value.(bool); exists && !ok {
+		return errors.New(path + "." + name + " must be a boolean")
 	}
 	return nil
 }

@@ -1,0 +1,40 @@
+{% block muwa_agent_setup_step_reports %}
+    <div class="muwa-agent-setup-step-reports">
+        <p v-if="rows.length === 0">{{ $t('muwa-agent.setup.report.empty') }}</p>
+        <div
+            v-for="row in rows"
+            :key="row.key"
+            class="muwa-agent-setup-step-reports__step"
+        >
+            <h4>
+                {{ $t('muwa-agent.setup.report.stepTitle', { step: row.step }) }}
+                <template v-if="row.dryRun"> – {{ $t('muwa-agent.setup.report.dryRun') }}</template>
+            </h4>
+            <ul>
+                <li>{{ $t('muwa-agent.setup.report.visited') }}: {{ row.visited }}</li>
+                <template v-if="row.isRevoke">
+                    <li>{{ $t('muwa-agent.setup.report.revokeChanged') }}: {{ row.changed }}</li>
+                    <li>{{ $t('muwa-agent.setup.report.modeChanged') }}: {{ row.modeChanged }}</li>
+                    <li>{{ $t('muwa-agent.setup.report.foreignKept') }}: {{ row.foreignKept }}</li>
+                    <li>{{ $t('muwa-agent.setup.report.hardLinks') }}: {{ row.skipped }}</li>
+                </template>
+                <template v-else>
+                    <li>{{ $t('muwa-agent.setup.report.readChanged') }}: {{ row.changed }}</li>
+                    <li>{{ $t('muwa-agent.setup.report.gaps') }}: {{ row.skipped }}</li>
+                    <li v-if="row.modeChanged > 0">{{ $t('muwa-agent.setup.report.modeChanged') }}: {{ row.modeChanged }}</li>
+                </template>
+            </ul>
+            <template v-if="row.paths.length > 0">
+                <p>{{ row.isRevoke ? $t('muwa-agent.setup.report.modePathsTitle') : $t('muwa-agent.setup.report.gapPathsTitle') }}</p>
+                <ul class="muwa-agent-setup-step-reports__paths">
+                    <li
+                        v-for="path in row.paths"
+                        :key="path"
+                    >
+                        <code>{{ path }}</code>
+                    </li>
+                </ul>
+            </template>
+        </div>
+    </div>
+{% endblock %}

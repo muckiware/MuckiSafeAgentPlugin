@@ -78,7 +78,7 @@ export function initialValues(blueprint, healthCheck, stored = {}) {
         principalUid: DEFAULT_PRINCIPAL_ID,
         principalGid: DEFAULT_PRINCIPAL_ID,
         sameHost: false,
-        ...clone(stored),
+        ...clone(stored ?? {}),
     };
     const storedFolders = stored?.folders && !Array.isArray(stored.folders) ? stored.folders : {};
     values.folders = {};
@@ -89,7 +89,21 @@ export function initialValues(blueprint, healthCheck, stored = {}) {
     return values;
 }
 
-export function initialOptions(blueprint, stored = {}) {
+/**
+ * A stored setup without a `widenMode` key was saved before 0.9 and has not
+ * received the update protection yet (same rule as ReadAccessUpgrade).
+ */
+export function lacksWidenMode(stored) {
+    return stored !== null && typeof stored === 'object' && !Array.isArray(stored) && !('widenMode' in stored);
+}
+
+/**
+ * Options of the wizard. `stored` is null for a new setup. For a stored setup
+ * without `widenMode` the update protection is taken over: every folder of
+ * the blueprint widens like up to 0.8 (as ReadAccessUpgrade would set it);
+ * otherwise saving would mark the setup as protected with all switches off.
+ */
+export function initialOptions(blueprint, stored = null) {
     const options = {
         keep: 10,
         maximumKeep: 10,
@@ -97,12 +111,16 @@ export function initialOptions(blueprint, stored = {}) {
         failOnError: true,
         defaultTimeoutSeconds: 600,
         maxTimeoutSeconds: 1800,
-        ...clone(stored),
+        ...clone(stored ?? {}),
     };
     const storedEntries = stored?.maxEntries && !Array.isArray(stored.maxEntries) ? stored.maxEntries : {};
+    const storedWiden = stored?.widenMode && !Array.isArray(stored.widenMode) ? stored.widenMode : {};
+    const inheritProtection = lacksWidenMode(stored);
     options.maxEntries = {};
+    options.widenMode = {};
     (blueprint?.folders ?? []).forEach((folder) => {
         options.maxEntries[folder.key] = storedEntries[folder.key] ?? DEFAULT_MAX_ENTRIES;
+        options.widenMode[folder.key] = inheritProtection || storedWiden[folder.key] === true;
     });
 
     return options;
@@ -128,13 +146,20 @@ export function draftValues(blueprint, values) {
     return draft;
 }
 
+/**
+ * `options` of the SetupDraft; maxEntries and widenMode (per folder opt-in
+ * "Sichtbare Rechte erweitern erlauben", only effective in mode acl) carry
+ * exactly the blueprint's folders.
+ */
 export function draftOptions(blueprint, options) {
     const maxEntries = {};
+    const widenMode = {};
     blueprint.folders.forEach((folder) => {
         maxEntries[folder.key] = options.maxEntries[folder.key] ?? DEFAULT_MAX_ENTRIES;
+        widenMode[folder.key] = options.widenMode?.[folder.key] === true;
     });
 
-    return { ...options, maxEntries };
+    return { ...options, maxEntries, widenMode };
 }
 
 /** Wizard step (index) that renders a server field; null when no step does. */

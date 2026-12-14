@@ -15,6 +15,7 @@ require_once dirname(__DIR__, 3) . '/src/Migration/Migration1796298149CreateSyst
 
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Migration\Migration1796298149CreateSystemBackup;
+use MuckiSafeAgentPlugin\tests\Integration\Migration\SetupTables;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
@@ -51,6 +52,7 @@ final class SystemBackupHostSourceGuardHttpTest extends TestCase
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
         (new Migration1796298149CreateSystemBackup())->update($this->connection);
+        SetupTables::restore($this->connection); // the guard reads muwa_agent_setup
 
         $this->repositoryId = Uuid::randomHex();
         $this->repository()->create([[
@@ -72,6 +74,7 @@ final class SystemBackupHostSourceGuardHttpTest extends TestCase
     {
         $this->connection->executeStatement('DELETE FROM `muwa_agent_system_backup` WHERE `backup_repository_id` = UNHEX(:id)', ['id' => $this->repositoryId]);
         $this->connection->executeStatement('DELETE FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $this->repositoryId]);
+        SetupTables::drop($this->connection); // back to the run state of tests/bootstrap.php
     }
 
     public function testHostSourceIsRejectedWithCodeInDetail(): void

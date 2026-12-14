@@ -54,6 +54,9 @@ type StepContext struct {
 	Stdout  io.Writer
 	Stderr  io.Writer
 	Gate    agent.StepGate
+	// Report adds a structured result for this step to the completion; it
+	// sets Step from Index and limits and redacts the paths.
+	Report func(api.StepReport)
 
 	processes *ProcessRunner
 }
@@ -102,29 +105,32 @@ func (e *Executor) Execute(ctx context.Context, job agent.Job, gate agent.StepGa
 		return e.fail("policy_unavailable", "No valid local policy is loaded.", nil, nil)
 	}
 	stdout, stderr := NewTail(TailLimit, e.Redactor), NewTail(TailLimit, e.Redactor)
+	var reports []api.StepReport
 	for index, step := range steps {
 		name, _ := step["primitive"].(string)
 		if err := gate(); err != nil {
-			return e.stepFailure(index, "stopped_before_start", fmt.Sprintf("Execution stopped before step %d (%s): %v.", index+1, name, err), stdout, stderr)
+			return e.stepFailure(index, "stopped_before_start", fmt.Sprintf("Execution stopped before step %d (%s): %v.", index+1, name, err), stdout, stderr, reports)
 		}
 		primitive, ok := e.Primitives[name]
 		if !ok {
-			return e.stepFailure(index, "primitive_unavailable", fmt.Sprintf("Step %d: primitive %s is not available on this agent.", index+1, name), stdout, stderr)
+			return e.stepFailure(index, "primitive_unavailable", fmt.Sprintf("Step %d: primitive %s is not available on this agent.", index+1, name), stdout, stderr, reports)
 		}
 		err := primitive.Run(ctx, StepContext{
 			Job: job, Index: index, Step: step, Started: started, Policy: snapshot,
 			Stdout: stdout, Stderr: stderr, Gate: gate, processes: e.Processes,
+			Report: func(report api.StepReport) { reports = append(reports, e.stepReport(index, report, reports)) },
 		})
 		if errors.Is(err, ErrNotTerminated) {
 			e.logger().Error("process of a step could not be terminated", "job", job.ID, "step", index+1)
 			return api.CompletionResult{Outcome: "ambiguous", ResultCode: "process_not_terminated",
-				Summary: fmt.Sprintf("Step %d (%s): the process did not terminate; the effect is unknown.", index+1, name)}
+				Summary:     fmt.Sprintf("Step %d (%s): the process did not terminate; the effect is unknown.", index+1, name),
+				StepReports: reports}
 		}
 		if err != nil {
-			return e.stepFailure(index, stepCode(err), fmt.Sprintf("step %d (%s) failed: %v", index+1, name, err), stdout, stderr)
+			return e.stepFailure(index, stepCode(err), fmt.Sprintf("step %d (%s) failed: %v", index+1, name, err), stdout, stderr, reports)
 		}
 	}
-	return api.CompletionResult{Outcome: "succeeded", ResultCode: "ok", Summary: fmt.Sprintf("%d steps completed.", len(steps))}
+	return api.CompletionResult{Outcome: "succeeded", ResultCode: "ok", Summary: fmt.Sprintf("%d steps completed.", len(steps)), StepReports: reports}
 }
 
 func verifiedSteps(job agent.Job) ([]map[string]any, error) {
@@ -151,11 +157,41 @@ func verifiedSteps(job agent.Job) ([]map[string]any, error) {
 // stepFailure follows plan 2.7: once a step ran, the code is partial_failure.
 // The step's own code then stays visible as "[code] " summary prefix, the
 // same form api.CompletionResult.ForWire uses for codes outside the allowlist.
-func (e *Executor) stepFailure(index int, code, summary string, stdout, stderr *Tail) api.CompletionResult {
+func (e *Executor) stepFailure(index int, code, summary string, stdout, stderr *Tail, reports []api.StepReport) api.CompletionResult {
 	if index > 0 {
-		return e.fail("partial_failure", "["+code+"] "+summary, stdout, stderr)
+		code, summary = "partial_failure", "["+code+"] "+summary
 	}
-	return e.fail(code, summary, stdout, stderr)
+	result := e.fail(code, summary, stdout, stderr)
+	result.StepReports = reports
+	return result
+}
+
+const (
+	maxReportPaths = 50
+	// maxTotalReportPaths keeps the completion body small: paths of all
+	// reports of a job together, counts stay complete.
+	maxTotalReportPaths = 200
+	maxPathRunes        = 1024
+)
+
+// stepReport numbers a report and keeps it within the wire limits (50 paths
+// per report, 200 over all reports so far); paths pass through the
+// redactor. The caller's slice stays untouched.
+func (e *Executor) stepReport(index int, report api.StepReport, earlier []api.StepReport) api.StepReport {
+	report.Step = index + 1
+	budget := maxTotalReportPaths
+	for _, previous := range earlier {
+		budget -= len(previous.Paths)
+	}
+	paths := report.Paths
+	if limit := max(0, min(maxReportPaths, budget)); len(paths) > limit {
+		paths = paths[:limit]
+	}
+	report.Paths = make([]string, len(paths))
+	for i, path := range paths {
+		report.Paths[i] = limitRunes(e.Redactor.String(path), maxPathRunes)
+	}
+	return report
 }
 
 func stepCode(err error) string {

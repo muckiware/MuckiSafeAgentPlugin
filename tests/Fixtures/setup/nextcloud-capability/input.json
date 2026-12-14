@@ -1,0 +1,19 @@
+{
+  "template": "nextcloud",
+  "readMode": "capability",
+  "shortName": "nccap",
+  "name": "Nextcloud (Capability)",
+  "values": {
+    "dbContainer": "nextcloud-db-1",
+    "database": "nextcloud",
+    "dumpPath": "/srv/nccap/db-dumps",
+    "healthUrl": "https://cloud.example.org/status.php",
+    "allowedIpRanges": ["203.0.113.10/32"],
+    "folders": {
+      "data": {"path": "/srv/nccap/data"},
+      "config": {"path": "/srv/nccap/html/config"}
+    },
+    "sameHost": true
+  },
+  "options": {"keep": 14, "maximumKeep": 14, "maximumBytes": 21474836480, "maxEntries": {"data": 3000000}, "defaultTimeoutSeconds": 1200, "widenMode": {"data": true}}
+}

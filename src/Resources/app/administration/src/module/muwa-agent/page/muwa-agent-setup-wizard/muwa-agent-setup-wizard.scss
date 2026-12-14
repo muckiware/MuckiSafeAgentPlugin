@@ -4,6 +4,22 @@
         margin-bottom: 32px;
     }
 
+    &__notice {
+        margin: 0 0 16px;
+        font-weight: 600;
+    }
+
+    &__read-mode {
+        margin: -16px 0 24px;
+        font-size: 13px;
+    }
+
+    &__section {
+        margin: 24px 0 12px;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
     &__hint {
         margin: -8px 0 20px;
         color: var(--color-darkgray-200, #52667a);

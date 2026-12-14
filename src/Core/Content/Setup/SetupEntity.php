@@ -25,6 +25,13 @@ final class SetupEntity extends Entity
     protected ?string $agentHostId = null;
     protected ?string $policyHash = null;
     protected ?string $prepareActionId = null;
+    protected string $readMode = 'acl';
+
+    /** @var array<mixed>|null */
+    protected ?array $backupPathIds = null;
+
+    /** @var array<mixed>|null */
+    protected ?array $maintenanceActionIds = null;
 
     /** @var array<mixed> */
     protected array $blueprint = [];
@@ -169,5 +176,39 @@ final class SetupEntity extends Entity
     public function setPrepareActionId(?string $prepareActionId): void
     {
         $this->prepareActionId = $prepareActionId;
+    }
+
+    public function getReadMode(): string
+    {
+        return $this->readMode;
+    }
+
+    public function setReadMode(string $readMode): void
+    {
+        $this->readMode = $readMode;
+    }
+
+    /** @return array<mixed>|null */
+    public function getBackupPathIds(): ?array
+    {
+        return $this->backupPathIds;
+    }
+
+    /** @param array<mixed>|null $backupPathIds */
+    public function setBackupPathIds(?array $backupPathIds): void
+    {
+        $this->backupPathIds = $backupPathIds;
+    }
+
+    /** @return array<mixed>|null */
+    public function getMaintenanceActionIds(): ?array
+    {
+        return $this->maintenanceActionIds;
+    }
+
+    /** @param array<mixed>|null $maintenanceActionIds */
+    public function setMaintenanceActionIds(?array $maintenanceActionIds): void
+    {
+        $this->maintenanceActionIds = $maintenanceActionIds;
     }
 }

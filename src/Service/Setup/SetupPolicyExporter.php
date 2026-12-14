@@ -17,6 +17,7 @@ use Doctrine\DBAL\Connection;
  * Regenerates the policy YAML of a stored setup (R15). The file is always
  * rendered with pathsChanged = true, so the host instructions in its header
  * describe the full install and are correct no matter what changed before.
+ * The stored read mode is used, so the file matches the saved policy hash.
  */
 final class SetupPolicyExporter
 {
@@ -32,7 +33,7 @@ final class SetupPolicyExporter
     public function export(string $id): array
     {
         $row = preg_match('/^[0-9a-f]{32}$/D', $id) !== 1 ? false : $this->connection->fetchAssociative(
-            'SELECT `name`, `short_name`, `blueprint`, `values`, `options` FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)',
+            'SELECT `name`, `short_name`, `blueprint`, `values`, `options`, `read_mode` FROM `muwa_agent_setup` WHERE `id` = UNHEX(:id)',
             ['id' => $id]
         );
         if ($row === false) {
@@ -41,7 +42,8 @@ final class SetupPolicyExporter
         $input = $this->valuesValidator->validate(
             $this->blueprintValidator->validate(self::decode($row['blueprint'])),
             self::decode($row['values']),
-            self::decode($row['options'])
+            self::decode($row['options']),
+            ReadMode::tryFrom((string) $row['read_mode']) ?? ReadMode::Acl
         );
         $shortName = (string) $row['short_name'];
         $generated = $this->preview->generate($shortName, (string) $row['name'], $input, new \DateTimeImmutable(), true);

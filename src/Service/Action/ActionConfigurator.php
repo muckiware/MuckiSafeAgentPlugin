@@ -38,7 +38,8 @@ final class ActionConfigurator
         'repositoryHooks' => 'SELECT 1 FROM `muwa_agent_repository_hook` WHERE `agent_action_id` = :id LIMIT 1',
         'jobs' => 'SELECT 1 FROM `muwa_agent_job` WHERE `agent_action_id` = :id LIMIT 1',
         'setups' => 'SELECT 1 FROM `muwa_agent_setup` WHERE `prepare_action_id` = :id '
-            . 'OR JSON_SEARCH(`action_ids`, \'one\', :hex) IS NOT NULL LIMIT 1',
+            . 'OR JSON_SEARCH(`action_ids`, \'one\', :hex) IS NOT NULL '
+            . 'OR JSON_SEARCH(`maintenance_action_ids`, \'one\', :hex) IS NOT NULL LIMIT 1',
     ];
 
     public function __construct(

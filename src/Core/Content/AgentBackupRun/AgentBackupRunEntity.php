@@ -27,6 +27,7 @@ final class AgentBackupRunEntity extends Entity
     protected ?\DateTimeInterface $finishedAt = null;
     protected ?string $primaryErrorCode = null;
     protected ?string $primaryErrorSummary = null;
+    protected ?int $readGapCount = null;
 
     public function getFacilityRepositoryId(): string
     {
@@ -106,5 +107,15 @@ final class AgentBackupRunEntity extends Entity
     public function setPrimaryErrorSummary(?string $primaryErrorSummary): void
     {
         $this->primaryErrorSummary = $primaryErrorSummary;
+    }
+
+    public function getReadGapCount(): ?int
+    {
+        return $this->readGapCount;
+    }
+
+    public function setReadGapCount(?int $readGapCount): void
+    {
+        $this->readGapCount = $readGapCount;
     }
 }

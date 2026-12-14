@@ -114,3 +114,64 @@ func TestSharedParameterFixtures(t *testing.T) {
 		})
 	}
 }
+
+func TestACLReadOptionalBooleans(t *testing.T) {
+	step := func(extra string) []byte {
+		return []byte(`{"version":1,"steps":[{"primitive":"filesystem.acl.read","pathAlias":"data","principalAlias":"backup"` + extra + `}]}`)
+	}
+	cases := []struct {
+		name  string
+		extra string
+		valid bool
+	}{
+		{"no flags", ``, true},
+		{"widenMode true", `,"widenMode":true`, true},
+		{"widenMode false", `,"widenMode":false`, true},
+		{"dryRun", `,"dryRun":true`, true},
+		{"both with relativePath", `,"relativePath":"sub","widenMode":true,"dryRun":false`, true},
+		{"widenMode string", `,"widenMode":"yes"`, false},
+		{"widenMode number", `,"widenMode":1`, false},
+		{"widenMode null", `,"widenMode":null`, false},
+		{"dryRun string", `,"dryRun":"true"`, false},
+		{"unknown field", `,"widen":true`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Decode(step(c.extra))
+			if (err == nil) != c.valid {
+				t.Fatalf("valid=%v, error=%v", c.valid, err)
+			}
+		})
+	}
+}
+
+func TestACLRevokeFields(t *testing.T) {
+	step := func(extra string) []byte {
+		return []byte(`{"version":1,"steps":[{"primitive":"filesystem.acl.revoke","pathAlias":"data","principalAlias":"backup"` + extra + `}]}`)
+	}
+	cases := []struct {
+		name  string
+		extra string
+		valid bool
+	}{
+		{"required only", ``, true},
+		{"relativePath and dryRun", `,"relativePath":"sub","dryRun":true`, true},
+		{"dryRun false", `,"dryRun":false`, true},
+		{"dryRun number", `,"dryRun":1`, false},
+		{"dryRun null", `,"dryRun":null`, false},
+		{"widenMode is acl.read only", `,"widenMode":true`, false},
+		{"unsafe relativePath", `,"relativePath":"../etc"`, false},
+		{"unknown field", `,"uid":33`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Decode(step(c.extra))
+			if (err == nil) != c.valid {
+				t.Fatalf("valid=%v, error=%v", c.valid, err)
+			}
+		})
+	}
+	if _, err := Decode([]byte(`{"version":1,"steps":[{"primitive":"filesystem.acl.revoke","pathAlias":"data"}]}`)); err == nil {
+		t.Fatal("a step without principalAlias was accepted")
+	}
+}

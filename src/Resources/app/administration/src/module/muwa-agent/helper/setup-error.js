@@ -23,8 +23,28 @@ export function setupErrorCode(exception) {
 export function setupErrorMessage(vm, exception) {
     const code = setupErrorCode(exception);
     const key = `muwa-agent.errors.${code}`;
+    const message = code && vm.$te(key) ? vm.$t(key) : vm.$t('muwa-agent.errors.operation_failed');
+    const reasons = setupErrorReasons(vm, exception);
 
-    return code && vm.$te(key) ? vm.$t(key) : vm.$t('muwa-agent.errors.operation_failed');
+    return reasons.length > 0 ? `${message} ${reasons.join(', ')}` : message;
+}
+
+/** Translated unmet conditions of conversion_not_possible (body {error, reasons}). */
+export function setupErrorReasons(vm, exception) {
+    const reasons = setupErrorData(exception).reasons;
+
+    return Array.isArray(reasons) ? readModeReasons(vm, reasons) : [];
+}
+
+/** Condition keys of the read mode resolver (sameHost, hostMount, ...) as labels. */
+export function readModeReasons(vm, reasons) {
+    return reasons
+        .filter((reason) => typeof reason === 'string')
+        .map((reason) => {
+            const key = `muwa-agent.setup.readMode.reasons.${reason}`;
+
+            return vm.$te(key) ? vm.$t(key) : reason;
+        });
 }
 
 /**

@@ -15,6 +15,7 @@ use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use MuckiSafeAgentPlugin\Service\Setup\HostInstructionsBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyBuilder;
 use MuckiSafeAgentPlugin\Service\Setup\PolicyYamlRenderer;
+use MuckiSafeAgentPlugin\Service\Setup\ReadMode;
 use MuckiSafeAgentPlugin\Service\Setup\SetupPreview;
 use MuckiSafeAgentPlugin\Service\Setup\SetupValuesValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,7 +30,9 @@ use PHPUnit\Framework\TestCase;
  * Besides one fixture per template there are variants: their input.json names
  * the "template" and "blueprintOverrides" merged into its blueprint, so a
  * wizard choice no built-in template makes (e.g. stopping a Docker app) is
- * frozen and cross-checked by the agent as well.
+ * frozen and cross-checked by the agent as well. An optional "readMode"
+ * (default acl) freezes the capability read mode, so the Go cross test proves
+ * the agent accepts `readCapability` in generated checks.
  */
 final class SetupSnapshotTest extends TestCase
 {
@@ -84,7 +87,7 @@ final class SetupSnapshotTest extends TestCase
 
         self::assertSame(array_keys(self::snapshots()), $fixtures);
         self::assertCount(6, self::templates());
-        self::assertSame(['nextcloud-docker-stop'], self::variants());
+        self::assertSame(['nextcloud-capability', 'nextcloud-docker-stop', 'nextcloud-widen-mode'], self::variants());
     }
 
     #[DataProvider('snapshots')]
@@ -127,7 +130,8 @@ final class SetupSnapshotTest extends TestCase
         $source = $fixture['template'] ?? $template;
         $data = json_decode((string) file_get_contents(self::TEMPLATES . '/' . $source . '.json'), true, 512, JSON_THROW_ON_ERROR);
         $blueprint = (new BlueprintValidator())->validate(array_replace_recursive($data['blueprint'], $fixture['blueprintOverrides'] ?? []));
-        $input = (new SetupValuesValidator())->validate($blueprint, $fixture['values'], $fixture['options']);
+        $readMode = ReadMode::from($fixture['readMode'] ?? ReadMode::Acl->value);
+        $input = (new SetupValuesValidator())->validate($blueprint, $fixture['values'], $fixture['options'], $readMode);
         $preview = new SetupPreview(new PolicyBuilder(), new PolicyYamlRenderer(), new ActionBuilder(), new HostInstructionsBuilder());
 
         return $preview->generate($fixture['shortName'], $fixture['name'], $input, $at, $pathsChanged);
@@ -193,7 +197,7 @@ final class SetupSnapshotTest extends TestCase
         return $file === 'policy.yaml' ? $template . '.yaml' : $template . '-' . $file;
     }
 
-    /** @return array{shortName: string, name: string, values: array<string, mixed>, options: array<string, mixed>, template?: string, blueprintOverrides?: array<string, mixed>} */
+    /** @return array{shortName: string, name: string, values: array<string, mixed>, options: array<string, mixed>, template?: string, blueprintOverrides?: array<string, mixed>, readMode?: string} */
     private function fixture(string $template): array
     {
         $raw = (string) file_get_contents(self::FIXTURES . '/' . $template . '/input.json');

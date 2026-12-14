@@ -59,6 +59,28 @@ export default class MuwaAgentSetupApiService extends ApiService {
         return this.post(`${this.getApiBasePath()}/${setupId}/prepare`, { agentHostId });
     }
 
+    /** Maintenance job of a setup: prepare, gapCheck, revokePreview or revoke. */
+    startMaintenance(setupId, purpose, agentHostId) {
+        return this.post(`${this.getApiBasePath()}/${setupId}/maintenance/${purpose}`, { agentHostId });
+    }
+
+    /** Read state per setup (mode, convertible, newest read gap) for the list. */
+    readAccess() {
+        return this.httpClient
+            .get(`${this.getApiBasePath()}/read-access`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
+    conversionPreview(setupId) {
+        return this.httpClient
+            .get(`${this.getApiBasePath()}/${setupId}/conversion`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
+    convert(setupId, replaceEntryIds) {
+        return this.post(`${this.getApiBasePath()}/${setupId}/conversion`, { replaceEntryIds });
+    }
+
     prepareStatus(jobId) {
         return this.httpClient
             .get(`${this.getApiBasePath()}/prepare-job/${jobId}`, { headers: this.getBasicHeaders() })
