@@ -329,6 +329,28 @@ final class ActionBuilderTest extends TestCase
         );
     }
 
+    public function testNoServiceControlOnlyGrantsAndChecksFolders(): void
+    {
+        $blueprint = (new BlueprintValidator())->validate([
+            'version' => 1,
+            'runtime' => ['kind' => 'none', 'stopDuringBackup' => false],
+            'database' => ['engine' => 'none'],
+            'folders' => [
+                ['key' => 'data', 'label' => 'Daten', 'recursive' => true, 'grantRead' => true, 'requiredRelativePaths' => [], 'largeTree' => false],
+            ],
+            'foldersExtendable' => false,
+        ]);
+        $input = (new SetupValuesValidator())->validate($blueprint, ['folders' => ['data' => ['path' => '/srv/data']]], [], ReadMode::Acl);
+
+        $actions = (new ActionBuilder())->build('files', $input);
+
+        self::assertSame(['pre'], array_keys($actions));
+        self::assertSame([
+            ['primitive' => 'filesystem.acl.read', 'pathAlias' => 'files-data', 'principalAlias' => 'files-reader'],
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'files-data-readable'],
+        ], $this->decode($actions['pre']->definition)['steps']);
+    }
+
     public function testIdempotencyClass(): void
     {
         $builder = new ActionBuilder();

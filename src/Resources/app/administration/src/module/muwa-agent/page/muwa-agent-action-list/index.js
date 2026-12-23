@@ -1,4 +1,5 @@
 import template from './muwa-agent-action-list.html.twig';
+import { isReadAccessAction } from '../../helper/action-read-access';
 
 const { Criteria } = Shopware.Data;
 const { Mixin } = Shopware;
@@ -29,6 +30,7 @@ export default {
             isLoading: false,
             isDeleting: false,
             deleteAction: null,
+            readAccessAction: null,
         };
     },
 
@@ -39,6 +41,11 @@ export default {
 
         canEdit() {
             return this.acl.can('muwa_agent.editor');
+        },
+
+        /** "Leserechte jetzt setzen" starts a prepare job: executors only (server: same ACL). */
+        canExecute() {
+            return this.acl.can('muwa_agent.executor');
         },
 
         columns() {
@@ -134,6 +141,18 @@ export default {
                 .map((usage) => this.$t(`muwa-agent.action.usages.${usage}`));
 
             return this.$t('muwa-agent.action.deleteInUse', { usages: usages.join(', ') });
+        },
+
+        /** Derived read access actions (`read-access-<id>`) get no read access entry of their own. */
+        isReadAccessAction(action) {
+            return isReadAccessAction(action);
+        },
+
+        /** The derived read access action may be new or changed: reload the list. */
+        onCloseReadAccess() {
+            this.readAccessAction = null;
+
+            return this.getList();
         },
 
         formatCapabilities(action) {

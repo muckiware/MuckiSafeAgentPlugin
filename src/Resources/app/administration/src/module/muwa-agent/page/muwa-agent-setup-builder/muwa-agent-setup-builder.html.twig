@@ -90,14 +90,21 @@
                                     />
                                     <p class="muwa-agent-setup-builder__hint">{{ $t('muwa-agent.setup.builder.unitHint') }}</p>
                                 </template>
+                                <p
+                                    v-if="!hasServiceControl"
+                                    class="muwa-agent-setup-builder__hint"
+                                >
+                                    {{ $t('muwa-agent.setup.builder.noneHint') }}
+                                </p>
                                 <sw-checkbox-field
+                                    v-if="hasServiceControl"
                                     v-model:value="state.stopDuringBackup"
                                     :label="isSystemd ? $t('muwa-agent.setup.builder.stopLabel') : $t('muwa-agent.setup.builder.stopContainerLabel')"
                                     :error="fieldError('runtime.stopDuringBackup')"
                                     :disabled="isReadOnly || (isSystemd && isSqlite)"
                                 />
                                 <p
-                                    v-if="!isSystemd"
+                                    v-if="hasServiceControl && !isSystemd"
                                     class="muwa-agent-setup-builder__hint muwa-agent-setup-builder__hint--after-checkbox"
                                 >
                                     {{ state.stopDuringBackup ? $t('muwa-agent.setup.builder.dockerStopHint') : $t('muwa-agent.setup.builder.dockerHint') }}
@@ -107,6 +114,7 @@
 
                         {% block muwa_agent_setup_builder_database %}
                             <sw-card
+                                v-if="hasServiceControl"
                                 position-identifier="muwaAgentSetupBuilderDatabase"
                                 :title="$t('muwa-agent.setup.builder.databaseTitle')"
                             >
@@ -171,6 +179,7 @@
 
                         {% block muwa_agent_setup_builder_command %}
                             <sw-card
+                                v-if="hasServiceControl"
                                 position-identifier="muwaAgentSetupBuilderCommand"
                                 :title="$t('muwa-agent.setup.builder.commandTitle')"
                             >

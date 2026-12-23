@@ -133,7 +133,12 @@
         "pending": "Waiting for first contact",
         "disabled": "Disabled",
         "revoked": "Revoked"
-      }
+      },
+      "deleteAction": "Delete",
+      "deleteConfirmTitle": "Delete agent",
+      "deleteConfirmText": "\"{name}\" will be deleted permanently, including all finished jobs of this agent. Setups bound to the agent lose their binding. Deleting cannot be undone.",
+      "deleteSuccess": "\"{name}\" has been deleted.",
+      "deleteRequiresRevoke": "Only revoked agents can be deleted."
     },
     "provision": {
       "title": "Provision agent",
@@ -183,7 +188,11 @@
       "agent_outdated": "The agent is too old for this job. Please update the agent (needs filesystem.acl.revoke).",
       "missing_privilege": "The “System backup” privilege is missing (host folders as backup sources).",
       "conversion_not_possible": "The setup cannot be switched to capability. Missing conditions:",
-      "read_mode_downgrade": "Saving would switch the read mode back to ACL and remove the setup's /host sources from the repository. Please confirm this first."
+      "read_mode_downgrade": "Saving would switch the read mode back to ACL and remove the setup's /host sources from the repository. Please confirm this first.",
+      "agent_not_found": "The agent no longer exists.",
+      "agent_not_revoked": "Only revoked agents can be deleted.",
+      "agent_has_hooks": "Repository hooks still target this agent. Please delete the hooks first.",
+      "agent_has_active_jobs": "The agent still has queued or running jobs. Please wait until they have finished."
     },
     "action": {
       "createButton": "Create action",
@@ -239,6 +248,23 @@
         "repositoryHooks": "repository hooks",
         "jobs": "jobs (execution history)",
         "setups": "setups"
+      },
+      "readAccess": {
+        "menu": "Set read access now",
+        "title": "Set read access: {label}",
+        "intro": "Grants read access (ACL) to the backup user once on the chosen agent, without starting a backup run. The entries are pre-filled from the action's filesystem.acl.read steps and can be changed.",
+        "noStepsHint": "The action contains no filesystem.acl.read steps. Please enter the path and principal alias from the host policy.",
+        "grantsTitle": "Read access",
+        "pathAliasLabel": "Path alias (paths)",
+        "principalAliasLabel": "Principal alias (principals)",
+        "relativePathLabel": "Relative path (optional)",
+        "relativePathPlaceholder": "e.g. uploads",
+        "widenModeLabel": "Widen visible mode (widenMode)",
+        "addGrant": "Add entry",
+        "removeGrant": "Remove",
+        "policyHint": "The aliases must be defined in the host policy (/etc/mucki-agent/policies/), otherwise the agent rejects the job.",
+        "success": "Read access has been granted.",
+        "again": "Run again"
       }
     },
     "hook": {
@@ -597,8 +623,10 @@
         "runtimeLabel": "The service runs as",
         "runtime": {
           "docker": "Docker container",
-          "systemd": "systemd service"
+          "systemd": "systemd service",
+          "none": "No service control (folders only)"
         },
+        "noneHint": "The agent controls no service and no container. It only grants read access to the folders and backs them up. Database dumps and container commands are not available.",
         "dockerHint": "Containers are not stopped. The wizard asks for the container names later.",
         "dockerStopHint": "The agent stops the container before the backup and starts it again afterwards. This needs agent version 0.7.0 or later. The wizard asks for the container names later.",
         "unitLabel": "Default unit",

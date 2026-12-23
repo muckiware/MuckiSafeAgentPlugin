@@ -12,14 +12,16 @@
 namespace MuckiSafeAgentPlugin\Service\Setup\Blueprint;
 
 /**
- * How the service runs. Only a systemd service can be stopped during the
- * backup (DSL v1 cannot stop a docker container).
+ * How the service runs: a systemd unit or a docker app container can be
+ * stopped during the backup. `none` has no service control at all; such a
+ * setup only backs up folders (no stop, no container command, no dump).
  */
 final class Runtime
 {
     public const KIND_DOCKER = 'docker';
     public const KIND_SYSTEMD = 'systemd';
-    public const KINDS = [self::KIND_DOCKER, self::KIND_SYSTEMD];
+    public const KIND_NONE = 'none';
+    public const KINDS = [self::KIND_DOCKER, self::KIND_SYSTEMD, self::KIND_NONE];
 
     public function __construct(
         public readonly string $kind,
@@ -31,6 +33,12 @@ final class Runtime
     public function isSystemd(): bool
     {
         return $this->kind === self::KIND_SYSTEMD;
+    }
+
+    /** No service control: folders only. */
+    public function isNone(): bool
+    {
+        return $this->kind === self::KIND_NONE;
     }
 
     /** The systemd unit is stopped in pre and started in finally. */

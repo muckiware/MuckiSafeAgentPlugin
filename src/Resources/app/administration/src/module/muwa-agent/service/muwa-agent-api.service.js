@@ -30,6 +30,13 @@ export default class MuwaAgentApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
+    /** Deletes a revoked agent together with its finished job history. */
+    deleteAgent(agentId) {
+        return this.httpClient
+            .delete(`${this.getApiBasePath()}/${agentId}`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
     saveAction(payload) {
         return this.httpClient
             .post(`${this.getApiBasePath()}/action`, payload, { headers: this.getBasicHeaders() })
@@ -39,6 +46,17 @@ export default class MuwaAgentApiService extends ApiService {
     deleteAction(actionId) {
         return this.httpClient
             .delete(`${this.getApiBasePath()}/action/${actionId}`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
+    /** "Leserechte jetzt setzen" of an action: prepare job with the given acl.read grants. */
+    startActionReadAccess(actionId, agentHostId, grants) {
+        return this.httpClient
+            .post(
+                `${this.getApiBasePath()}/action/${actionId}/read-access`,
+                { agentHostId, grants },
+                { headers: this.getBasicHeaders() },
+            )
             .then((response) => ApiService.handleResponse(response));
     }
 

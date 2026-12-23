@@ -76,6 +76,16 @@
                             {{ formatCapabilities(item) }}
                         </template>
 
+                        <template #more-actions="{ item }">
+                            <sw-context-menu-item
+                                v-if="!isReadAccessAction(item)"
+                                :disabled="!canExecute"
+                                @click="readAccessAction = item"
+                            >
+                                {{ $t('muwa-agent.action.readAccess.menu') }}
+                            </sw-context-menu-item>
+                        </template>
+
                         <template #delete-action="{ item }">
                             <sw-context-menu-item
                                 variant="danger"
@@ -123,6 +133,15 @@
                 :title="$t('muwa-agent.action.emptyState')"
                 :absolute="false"
                 icon="regular-code"
+            />
+        {% endblock %}
+
+        {% block muwa_agent_action_list_read_access_modal %}
+            <muwa-agent-action-read-access-modal
+                v-if="readAccessAction"
+                :key="readAccessAction.id"
+                :action="readAccessAction"
+                @close="onCloseReadAccess"
             />
         {% endblock %}
     </div>

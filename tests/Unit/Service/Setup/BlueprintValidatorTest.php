@@ -174,6 +174,43 @@ final class BlueprintValidatorTest extends TestCase
         self::assertSame($raw, $blueprint->toArray());
     }
 
+    public function testNoServiceControlAcceptsFoldersAndPostHealthCheck(): void
+    {
+        $raw = self::foldersOnlyBlueprint();
+
+        $blueprint = (new BlueprintValidator())->validate($raw);
+
+        self::assertTrue($blueprint->runtime->isNone());
+        self::assertFalse($blueprint->runtime->stopsService());
+        self::assertFalse($blueprint->runtime->stopsContainer());
+        self::assertSame($raw, $blueprint->toArray());
+    }
+
+    /** @param list<string> $fields */
+    #[DataProvider('invalidFoldersOnlyCases')]
+    public function testNoServiceControlRejectsServiceFeatures(\Closure $mutate, array $fields): void
+    {
+        $raw = self::foldersOnlyBlueprint();
+        $mutate($raw);
+
+        self::assertSame($fields, self::rejection($raw)->fields);
+    }
+
+    /** @return iterable<string, array{\Closure, list<string>}> */
+    public static function invalidFoldersOnlyCases(): iterable
+    {
+        yield 'stop' => [static function (array &$raw): void { $raw['runtime']['stopDuringBackup'] = true; }, ['runtime.stopDuringBackup']];
+        yield 'unit' => [static function (array &$raw): void { $raw['runtime']['defaultUnit'] = 'x.service'; }, ['runtime.defaultUnit']];
+        yield 'database' => [static function (array &$raw): void {
+            $raw['database'] = ['engine' => 'mariadb', 'dumpLocation' => ['kind' => 'own']];
+        }, ['database.engine']];
+        yield 'container command' => [static function (array &$raw): void {
+            $raw['containerCommand'] = ['argv' => ['/x.sh'], 'timeoutSeconds' => 60, 'outputFolderKey' => 'data', 'outputDirectory' => '.', 'outputSuffix' => '.BAK'];
+        }, ['containerCommand']];
+        yield 'finally health check' => [static function (array &$raw): void { $raw['healthCheck']['phase'] = 'finally'; }, ['healthCheck.phase']];
+        yield 'no folders' => [static function (array &$raw): void { $raw['folders'] = []; unset($raw['healthCheck']); }, ['blueprint']];
+    }
+
     /** @param list<string> $fields */
     #[DataProvider('invalidCases')]
     public function testRejectsInvalidValues(\Closure $mutate, array $fields): void
@@ -229,6 +266,21 @@ final class BlueprintValidatorTest extends TestCase
         }, ['containerCommand.outputSuffix']];
         yield 'notice empty' => [static function (array &$raw): void { $raw['notice'] = ''; }, ['notice']];
         yield 'extendable missing' => [static function (array &$raw): void { unset($raw['foldersExtendable']); }, ['foldersExtendable']];
+    }
+
+    /** @return array<string, mixed> */
+    private static function foldersOnlyBlueprint(): array
+    {
+        return [
+            'version' => 1,
+            'runtime' => ['kind' => 'none', 'stopDuringBackup' => false],
+            'database' => ['engine' => 'none'],
+            'folders' => [
+                ['key' => 'data', 'label' => 'Daten', 'recursive' => true, 'grantRead' => true, 'requiredRelativePaths' => [], 'largeTree' => false],
+            ],
+            'foldersExtendable' => true,
+            'healthCheck' => ['phase' => 'post', 'defaultPath' => '/', 'expectedStatuses' => [200]],
+        ];
     }
 
     /** @return array<string, mixed> */

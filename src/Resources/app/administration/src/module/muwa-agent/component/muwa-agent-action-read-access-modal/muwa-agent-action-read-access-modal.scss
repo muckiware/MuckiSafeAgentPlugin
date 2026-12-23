@@ -1,0 +1,19 @@
+.muwa-agent-action-read-access-modal {
+    &__grant {
+        margin-bottom: 12px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #d1d9e0;
+    }
+
+    // Path alias, principal alias and relative path side by side, the remove button aligned with the inputs.
+    &__row {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr auto;
+        gap: 12px;
+        align-items: center;
+    }
+
+    &__hint {
+        margin: 12px 0 20px;
+    }
+}
