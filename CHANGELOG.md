@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+- Action list: new context menu entry "Set read access now" for manually created actions (executor
+  privilege). The dialog is pre-filled with the action's `filesystem.acl.read` steps; grants (path
+  alias, principal alias, optional relative path, `widenMode`) can be changed, added or removed.
+  The aliases must exist in the host policy. The server stores the grants as derived action
+  `read-access-<action id>` (reused on every start) and runs it as a prepare job on the chosen
+  agent, like "Set read access now" of the setup wizard. New route
+  `POST /api/_action/muwa/agent/action/{id}/read-access`; the status is polled through the existing
+  prepare job route.
+
 ## [0.9.0]
 
 Plugin and agent 0.9.0 are released together. Update order: plugin update, `bin/console

@@ -30,6 +30,7 @@ Shopware.Component.register('muwa-agent-index', () => import('./page/muwa-agent-
 Shopware.Component.register('muwa-agent-host-list', () => import('./page/muwa-agent-host-list'));
 Shopware.Component.register('muwa-agent-action-list', () => import('./page/muwa-agent-action-list'));
 Shopware.Component.register('muwa-agent-action-detail', () => import('./page/muwa-agent-action-detail'));
+Shopware.Component.register('muwa-agent-action-read-access-modal', () => import('./component/muwa-agent-action-read-access-modal'));
 Shopware.Component.register('muwa-agent-hook-list', () => import('./page/muwa-agent-hook-list'));
 Shopware.Component.register('muwa-agent-hook-modal', () => import('./component/muwa-agent-hook-modal'));
 Shopware.Component.register('muwa-agent-run-list', () => import('./page/muwa-agent-run-list'));

@@ -402,6 +402,19 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\SetupPrepareExecutor"/>
             <tag name="controller.service_arguments"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\Action\ReadAccessDefinitionBuilder"/>
+        <service id="MuckiSafeAgentPlugin\Service\Action\ActionReadAccessExecutor" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Action\ActionConfigurator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Action\ReadAccessDefinitionBuilder"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Job\JobCreator"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Wakeup\WakeupWriter"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\ActionReadAccessController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Action\ActionReadAccessExecutor"/>
+            <tag name="controller.service_arguments"/>
+        </service>
         <service id="MuckiSafeAgentPlugin\Service\Setup\SetupPolicyExporter">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator"/>

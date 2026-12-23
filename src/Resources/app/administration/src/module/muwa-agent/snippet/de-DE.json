@@ -239,6 +239,23 @@
         "repositoryHooks": "Repository-Hooks",
         "jobs": "Jobs (Ausführungshistorie)",
         "setups": "Einrichtungen"
+      },
+      "readAccess": {
+        "menu": "Leserechte jetzt setzen",
+        "title": "Leserechte setzen: {label}",
+        "intro": "Setzt die Leserechte (ACL) für den Backup-Benutzer einmalig auf dem gewählten Agenten, ohne einen Backup-Lauf zu starten. Die Einträge sind aus den filesystem.acl.read-Schritten der Action vorbelegt und können angepasst werden.",
+        "noStepsHint": "Die Action enthält keine filesystem.acl.read-Schritte. Bitte Pfad- und Principal-Alias aus der Host-Policy eintragen.",
+        "grantsTitle": "Leserechte",
+        "pathAliasLabel": "Pfad-Alias (paths)",
+        "principalAliasLabel": "Principal-Alias (principals)",
+        "relativePathLabel": "Relativer Pfad (optional)",
+        "relativePathPlaceholder": "z. B. uploads",
+        "widenModeLabel": "Sichtbaren Modus erweitern (widenMode)",
+        "addGrant": "Eintrag hinzufügen",
+        "removeGrant": "Entfernen",
+        "policyHint": "Die Aliase müssen in der Policy des Hosts (/etc/mucki-agent/policies/) definiert sein, sonst lehnt der Agent den Job ab.",
+        "success": "Die Leserechte wurden gesetzt.",
+        "again": "Erneut ausführen"
       }
     },
     "hook": {

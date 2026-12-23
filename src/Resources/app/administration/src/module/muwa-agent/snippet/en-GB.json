@@ -239,6 +239,23 @@
         "repositoryHooks": "repository hooks",
         "jobs": "jobs (execution history)",
         "setups": "setups"
+      },
+      "readAccess": {
+        "menu": "Set read access now",
+        "title": "Set read access: {label}",
+        "intro": "Grants read access (ACL) to the backup user once on the chosen agent, without starting a backup run. The entries are pre-filled from the action's filesystem.acl.read steps and can be changed.",
+        "noStepsHint": "The action contains no filesystem.acl.read steps. Please enter the path and principal alias from the host policy.",
+        "grantsTitle": "Read access",
+        "pathAliasLabel": "Path alias (paths)",
+        "principalAliasLabel": "Principal alias (principals)",
+        "relativePathLabel": "Relative path (optional)",
+        "relativePathPlaceholder": "e.g. uploads",
+        "widenModeLabel": "Widen visible mode (widenMode)",
+        "addGrant": "Add entry",
+        "removeGrant": "Remove",
+        "policyHint": "The aliases must be defined in the host policy (/etc/mucki-agent/policies/), otherwise the agent rejects the job.",
+        "success": "Read access has been granted.",
+        "again": "Run again"
       }
     },
     "hook": {

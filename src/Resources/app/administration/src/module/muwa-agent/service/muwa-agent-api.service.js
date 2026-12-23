@@ -42,6 +42,17 @@ export default class MuwaAgentApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
+    /** "Leserechte jetzt setzen" of an action: prepare job with the given acl.read grants. */
+    startActionReadAccess(actionId, agentHostId, grants) {
+        return this.httpClient
+            .post(
+                `${this.getApiBasePath()}/action/${actionId}/read-access`,
+                { agentHostId, grants },
+                { headers: this.getBasicHeaders() },
+            )
+            .then((response) => ApiService.handleResponse(response));
+    }
+
     saveHook(payload) {
         return this.httpClient
             .post(`${this.getApiBasePath()}/repository-hook`, payload, { headers: this.getBasicHeaders() })
