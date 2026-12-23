@@ -30,6 +30,13 @@ export default class MuwaAgentApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
+    /** Deletes a revoked agent together with its finished job history. */
+    deleteAgent(agentId) {
+        return this.httpClient
+            .delete(`${this.getApiBasePath()}/${agentId}`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
     saveAction(payload) {
         return this.httpClient
             .post(`${this.getApiBasePath()}/action`, payload, { headers: this.getBasicHeaders() })

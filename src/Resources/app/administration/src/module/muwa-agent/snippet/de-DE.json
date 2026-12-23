@@ -133,7 +133,12 @@
         "pending": "Wartet auf erste Verbindung",
         "disabled": "Deaktiviert",
         "revoked": "Widerrufen"
-      }
+      },
+      "deleteAction": "Löschen",
+      "deleteConfirmTitle": "Agent löschen",
+      "deleteConfirmText": "„{name}“ wird endgültig gelöscht, einschließlich aller abgeschlossenen Jobs dieses Agenten. Einrichtungen, die an den Agenten gebunden sind, verlieren ihre Bindung. Das Löschen lässt sich nicht rückgängig machen.",
+      "deleteSuccess": "„{name}“ wurde gelöscht.",
+      "deleteRequiresRevoke": "Nur widerrufene Agenten können gelöscht werden."
     },
     "provision": {
       "title": "Agent provisionieren",
@@ -183,7 +188,11 @@
       "agent_outdated": "Der Agent ist zu alt für diesen Job. Bitte den Agent aktualisieren (benötigt filesystem.acl.revoke).",
       "missing_privilege": "Dafür fehlt das Recht „Systemsicherung“ (Host-Ordner als Backup-Quelle).",
       "conversion_not_possible": "Die Einrichtung kann nicht auf Capability umgestellt werden. Fehlende Bedingungen:",
-      "read_mode_downgrade": "Das Speichern würde den Lesemodus auf ACL zurückstellen und die /host-Quellen der Einrichtung aus dem Repository entfernen. Bitte bestätige das zuerst."
+      "read_mode_downgrade": "Das Speichern würde den Lesemodus auf ACL zurückstellen und die /host-Quellen der Einrichtung aus dem Repository entfernen. Bitte bestätige das zuerst.",
+      "agent_not_found": "Der Agent existiert nicht mehr.",
+      "agent_not_revoked": "Nur widerrufene Agenten können gelöscht werden.",
+      "agent_has_hooks": "Es sind noch Repository-Hooks auf diesen Agenten eingerichtet. Bitte zuerst die Hooks löschen.",
+      "agent_has_active_jobs": "Der Agent hat noch offene oder laufende Jobs. Bitte warten, bis sie abgeschlossen sind."
     },
     "action": {
       "createButton": "Action anlegen",
@@ -614,8 +623,10 @@
         "runtimeLabel": "Der Dienst läuft als",
         "runtime": {
           "docker": "Docker-Container",
-          "systemd": "systemd-Dienst"
+          "systemd": "systemd-Dienst",
+          "none": "Ohne Dienststeuerung (nur Verzeichnisse)"
         },
+        "noneHint": "Der Agent steuert keinen Dienst und keinen Container. Er setzt nur die Leserechte auf die Verzeichnisse und sichert sie. Datenbank-Dump und Container-Befehl sind dafür nicht verfügbar.",
         "dockerHint": "Container werden nicht gestoppt. Die Container-Namen trägt später der Assistent ein.",
         "dockerStopHint": "Der Agent stoppt den Container vor der Sicherung und startet ihn danach wieder. Dafür braucht er Version 0.7.0 oder neuer. Die Container-Namen trägt später der Assistent ein.",
         "unitLabel": "Vorgabe für die Unit",

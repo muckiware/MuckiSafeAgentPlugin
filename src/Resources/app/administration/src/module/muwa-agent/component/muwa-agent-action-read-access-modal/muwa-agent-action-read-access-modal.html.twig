@@ -1,0 +1,191 @@
+{% block muwa_agent_action_read_access_modal %}
+    {# No tooltips inside this modal: in 6.7 mt-tooltip breaks the next render after the modal closes. #}
+    <sw-modal
+        class="muwa-agent-action-read-access-modal"
+        :title="$t('muwa-agent.action.readAccess.title', { label: action.label })"
+        variant="large"
+        @modal-close="$emit('close')"
+    >
+        {% block muwa_agent_action_read_access_modal_intro %}
+            <p>{{ $t('muwa-agent.action.readAccess.intro') }}</p>
+            <p v-if="!prefilled">{{ $t('muwa-agent.action.readAccess.noStepsHint') }}</p>
+        {% endblock %}
+
+        {% block muwa_agent_action_read_access_modal_grants %}
+            <h4>{{ $t('muwa-agent.action.readAccess.grantsTitle') }}</h4>
+            <div
+                v-for="(grant, index) in grants"
+                :key="index"
+                class="muwa-agent-action-read-access-modal__grant"
+            >
+                <div class="muwa-agent-action-read-access-modal__row">
+                    <sw-text-field
+                        v-model:value="grant.pathAlias"
+                        :label="$t('muwa-agent.action.readAccess.pathAliasLabel')"
+                        :error="fieldError(index, 'pathAlias')"
+                        :disabled="isLocked"
+                        maxlength="64"
+                        required
+                    />
+                    <sw-text-field
+                        v-model:value="grant.principalAlias"
+                        :label="$t('muwa-agent.action.readAccess.principalAliasLabel')"
+                        :error="fieldError(index, 'principalAlias')"
+                        :disabled="isLocked"
+                        maxlength="64"
+                        required
+                    />
+                    <sw-text-field
+                        v-model:value="grant.relativePath"
+                        :label="$t('muwa-agent.action.readAccess.relativePathLabel')"
+                        :placeholder="$t('muwa-agent.action.readAccess.relativePathPlaceholder')"
+                        :error="fieldError(index, 'relativePath')"
+                        :disabled="isLocked"
+                    />
+                    <sw-button
+                        size="small"
+                        :disabled="isLocked || grants.length < 2"
+                        @click="onRemoveGrant(index)"
+                    >
+                        {{ $t('muwa-agent.action.readAccess.removeGrant') }}
+                    </sw-button>
+                </div>
+                <sw-checkbox-field
+                    v-model:value="grant.widenMode"
+                    :label="$t('muwa-agent.action.readAccess.widenModeLabel')"
+                    :disabled="isLocked"
+                />
+            </div>
+            <sw-button
+                size="small"
+                :disabled="isLocked"
+                @click="onAddGrant"
+            >
+                {{ $t('muwa-agent.action.readAccess.addGrant') }}
+            </sw-button>
+            <p class="muwa-agent-action-read-access-modal__hint">
+                {{ $t('muwa-agent.action.readAccess.policyHint') }}
+            </p>
+        {% endblock %}
+
+        {% block muwa_agent_action_read_access_modal_agent %}
+            <sw-single-select
+                v-model:value="agentHostId"
+                :options="hostOptions"
+                :label="$t('muwa-agent.hook.agentLabel')"
+                :disabled="isLocked"
+                required
+            />
+        {% endblock %}
+
+        {% block muwa_agent_action_read_access_modal_status %}
+            <sw-alert
+                v-if="startError"
+                variant="error"
+            >
+                {{ startErrorText }}
+            </sw-alert>
+
+            <sw-alert
+                v-if="pollFatal"
+                variant="error"
+            >
+                {{ pollFatalText }}
+            </sw-alert>
+
+            <sw-alert
+                v-if="pollWarning"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.prepare.pollRetrying') }}
+            </sw-alert>
+
+            <p v-if="isPolling">
+                {{ $t('muwa-agent.setup.prepare.running', { status: $t(`muwa-agent.job.statuses.${jobStatus.status}`) }) }}
+            </p>
+
+            <sw-alert
+                v-if="outcome === 'success'"
+                variant="success"
+            >
+                {{ $t('muwa-agent.action.readAccess.success') }}
+            </sw-alert>
+
+            <sw-alert
+                v-else-if="outcome === 'policy'"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.prepare.policyHint') }}
+                <template v-if="jobStatus.resultSummary"> {{ jobStatus.resultSummary }}</template>
+            </sw-alert>
+
+            <sw-alert
+                v-else-if="outcome === 'unreachable'"
+                variant="warning"
+            >
+                {{ $t('muwa-agent.setup.prepare.unreachable') }}
+            </sw-alert>
+
+            <sw-alert
+                v-else-if="outcome === 'failed'"
+                variant="error"
+            >
+                {{ jobStatus.resultSummary || $t('muwa-agent.errors.operation_failed') }}
+            </sw-alert>
+        {% endblock %}
+
+        {% block muwa_agent_action_read_access_modal_report %}
+            <template v-if="isFinished && reports.length > 0">
+                <h4>{{ $t('muwa-agent.setup.prepare.reportTitle') }}</h4>
+                <muwa-agent-setup-step-reports :reports="reports" />
+            </template>
+        {% endblock %}
+
+        {% block muwa_agent_action_read_access_modal_output %}
+            <template v-if="canShowOutputLink">
+                <a
+                    v-if="!output"
+                    href="#"
+                    @click.prevent="onShowOutput"
+                >
+                    {{ isLoadingOutput ? '…' : $t('muwa-agent.setup.prepare.showOutput') }}
+                </a>
+                <div v-else>
+                    <p v-if="output.error">{{ $t('muwa-agent.errors.operation_failed') }}</p>
+                    <template v-else>
+                        <div>stdout</div>
+                        <pre>{{ output.stdoutTail || $t('muwa-agent.job.noOutput') }}</pre>
+                        <div>stderr</div>
+                        <pre>{{ output.stderrTail || $t('muwa-agent.job.noOutput') }}</pre>
+                    </template>
+                </div>
+            </template>
+        {% endblock %}
+
+        <template #modal-footer>
+            <sw-button
+                size="small"
+                @click="$emit('close')"
+            >
+                {{ $t('global.default.close') }}
+            </sw-button>
+            <sw-button
+                v-if="isFinished"
+                size="small"
+                @click="onReset"
+            >
+                {{ $t('muwa-agent.action.readAccess.again') }}
+            </sw-button>
+            <sw-button
+                v-else
+                size="small"
+                variant="primary"
+                :disabled="!canStart"
+                :is-loading="isStarting || isPolling"
+                @click="onStart"
+            >
+                {{ $t('muwa-agent.setup.prepare.start') }}
+            </sw-button>
+        </template>
+    </sw-modal>
+{% endblock %}

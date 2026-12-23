@@ -4,11 +4,15 @@
  * SQLite is no engine: it becomes `engine: none` + systemd + stop (the
  * database file lies in a folder); with Docker it blocks saving. Stopping
  * works for both runtimes: systemd stops the unit, Docker the app container.
+ * Runtime `none` has no service control: only folders (and an optional
+ * post health check) go into the blueprint; the database and command state
+ * is kept so that switching back restores it.
  */
 export const RESERVED_FOLDER_KEYS = ['reader', 'db', 'app', 'db-dump', 'db-dumps', 'dumps', 'backup', 'health'];
 export const FOLDER_KEY_MAX_LENGTH = 12;
 export const ENGINES = ['none', 'mariadb', 'mysql', 'postgresql'];
 export const DB_CHOICES = [...ENGINES, 'sqlite'];
+export const RUNTIME_KINDS = ['docker', 'systemd', 'none'];
 
 const ALIAS = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const DEFAULT_REDIRECT_STATUS = '302';
@@ -60,6 +64,10 @@ export function emptyState() {
     };
 }
 
+export function hasServiceControl(state) {
+    return state.runtimeKind !== 'none';
+}
+
 export function isSqliteWithDocker(state) {
     return state.dbChoice === 'sqlite' && state.runtimeKind === 'docker';
 }
@@ -89,6 +97,9 @@ function folderToBlueprint(folder) {
 }
 
 function runtimeToBlueprint(state) {
+    if (!hasServiceControl(state)) {
+        return { kind: 'none', stopDuringBackup: false };
+    }
     const systemd = state.runtimeKind === 'systemd';
     const stop = state.stopDuringBackup || (systemd && state.dbChoice === 'sqlite');
     const runtime = { kind: state.runtimeKind, stopDuringBackup: stop };
@@ -101,7 +112,7 @@ function runtimeToBlueprint(state) {
 
 function databaseToBlueprint(state) {
     const engine = ENGINES.includes(state.dbChoice) ? state.dbChoice : 'none';
-    if (engine === 'none') {
+    if (engine === 'none' || !hasServiceControl(state)) {
         return { engine: 'none' };
     }
     const database = { engine };
@@ -146,7 +157,7 @@ export function buildBlueprint(state) {
         runtime: runtimeToBlueprint(state),
         database: databaseToBlueprint(state),
     };
-    if (state.useCommand) {
+    if (state.useCommand && hasServiceControl(state)) {
         blueprint.containerCommand = {
             argv: lines(state.argv),
             timeoutSeconds: Number(state.timeoutSeconds),

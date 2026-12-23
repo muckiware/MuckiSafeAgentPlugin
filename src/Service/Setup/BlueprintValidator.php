@@ -77,8 +77,11 @@ final class BlueprintValidator
         $kind = $reader->string($data, 'kind', 'runtime', static fn (string $value): bool => in_array($value, Runtime::KINDS, true));
         $stop = $reader->bool($data, 'stopDuringBackup', 'runtime');
         $unit = $reader->string($data, 'defaultUnit', 'runtime', PolicyRules::isUnit(...), false);
-        if ($kind === Runtime::KIND_DOCKER && array_key_exists('defaultUnit', $data)) {
+        if ($kind !== Runtime::KIND_SYSTEMD && array_key_exists('defaultUnit', $data)) {
             $reader->fail('runtime.defaultUnit');
+        }
+        if ($kind === Runtime::KIND_NONE && $stop === true) {
+            $reader->fail('runtime.stopDuringBackup');
         }
         if ($reader->errorCount() > $before || $kind === null || $stop === null) {
             return null;
@@ -354,6 +357,7 @@ final class BlueprintValidator
         if ($command !== null && $blueprint->folder($command->outputFolderKey) === null) {
             $fields[] = 'containerCommand.outputFolderKey';
         }
+        array_push($fields, ...$this->noRuntimeFields($blueprint));
         $doesSomething = $blueprint->database->hasDump() || $command !== null
             || $blueprint->folders !== [] || $blueprint->runtime->stopDuringBackup;
         if (!$doesSomething) {
@@ -362,6 +366,28 @@ final class BlueprintValidator
         if ($fields !== []) {
             throw SetupException::invalidBlueprint($fields);
         }
+    }
+
+    /**
+     * Without service control there is no container for a command or a
+     * dump: such a blueprint only backs up folders.
+     *
+     * @return list<string>
+     */
+    private function noRuntimeFields(Blueprint $blueprint): array
+    {
+        if (!$blueprint->runtime->isNone()) {
+            return [];
+        }
+        $fields = [];
+        if ($blueprint->database->engine !== Database::ENGINE_NONE) {
+            $fields[] = 'database.engine';
+        }
+        if ($blueprint->containerCommand !== null) {
+            $fields[] = 'containerCommand';
+        }
+
+        return $fields;
     }
 
     /** Same-origin absolute HTTP path (no `//`, backslash, fragment, whitespace or control character). */

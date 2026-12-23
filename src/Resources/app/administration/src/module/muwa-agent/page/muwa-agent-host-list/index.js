@@ -148,6 +148,12 @@ export default {
                 if (type === 'rotate') {
                     const result = await this.muwaAgentApiService.rotate(host.id);
                     this.issuedSecret = { ...result, keyId: host.keyId, name: host.name, mode: 'rotate' };
+                } else if (type === 'delete') {
+                    await this.muwaAgentApiService.deleteAgent(host.id);
+                    this.createNotificationSuccess({
+                        title: this.$t('global.default.success'),
+                        message: this.$t('muwa-agent.host.deleteSuccess', { name: host.name }),
+                    });
                 } else {
                     await this.muwaAgentApiService.revoke(host.id);
                     this.createNotificationSuccess({

@@ -71,6 +71,18 @@
                                 >
                                     {{ $t('muwa-agent.host.revokeAction') }}
                                 </sw-context-menu-item>
+                                <sw-context-menu-item
+                                    v-tooltip="{
+                                        message: $t('muwa-agent.host.deleteRequiresRevoke'),
+                                        disabled: !!item.revokedAt,
+                                        showOnDisabledElements: true
+                                    }"
+                                    variant="danger"
+                                    :disabled="!canProvision || !item.revokedAt"
+                                    @click="onRequestConfirmation('delete', item)"
+                                >
+                                    {{ $t('muwa-agent.host.deleteAction') }}
+                                </sw-context-menu-item>
                             </template>
                         {% endblock %}
                     </sw-entity-listing>
@@ -104,7 +116,7 @@
                     </sw-button>
                     <sw-button
                         size="small"
-                        :variant="confirmation.type === 'revoke' ? 'danger' : 'primary'"
+                        :variant="confirmation.type === 'rotate' ? 'primary' : 'danger'"
                         :is-loading="isConfirming"
                         @click="onConfirm"
                     >

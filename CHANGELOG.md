@@ -4,8 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.10.0]
 
+- Agent list: new context menu entry "Delete" for revoked agents (`muwa_agent.revoke` privilege).
+  Deleting removes the agent together with its finished job history; setups bound to the agent lose
+  their binding. Rejected while repository hooks still target the agent or jobs are queued or
+  running. New route `DELETE /api/_action/muwa/agent/{id}`.
 - Action list: new context menu entry "Set read access now" for manually created actions (executor
   privilege). The dialog is pre-filled with the action's `filesystem.acl.read` steps; grants (path
   alias, principal alias, optional relative path, `widenMode`) can be changed, added or removed.
@@ -14,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   agent, like "Set read access now" of the setup wizard. New route
   `POST /api/_action/muwa/agent/action/{id}/read-access`; the status is polled through the existing
   prepare job route.
+- Template builder: "1. Runs as?" gets a third option "No service control (folders only)"
+  (blueprint `runtime.kind: none`). Such a template only grants read access to its folders and
+  backs them up; the wizard asks for neither a unit nor a container name. The blueprint validator
+  rejects `stopDuringBackup: true`, `defaultUnit`, a database engine other than `none` and a
+  `containerCommand` for this runtime; a health check with phase `post` stays allowed. The builder
+  hides the stop option and the database and command cards for it.
 
 ## [0.9.0]
 

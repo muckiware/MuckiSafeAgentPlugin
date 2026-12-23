@@ -68,6 +68,10 @@ export default {
             return this.state.runtimeKind === 'systemd';
         },
 
+        hasServiceControl() {
+            return Builder.hasServiceControl(this.state);
+        },
+
         stopsDuringBackup() {
             return Builder.buildBlueprint(this.state).runtime.stopDuringBackup;
         },
@@ -77,11 +81,11 @@ export default {
         },
 
         sqliteBlocked() {
-            return Builder.isSqliteWithDocker(this.state);
+            return this.hasServiceControl && Builder.isSqliteWithDocker(this.state);
         },
 
         hasDatabase() {
-            return Builder.ENGINES.includes(this.state.dbChoice) && this.state.dbChoice !== 'none';
+            return this.hasServiceControl && Builder.ENGINES.includes(this.state.dbChoice) && this.state.dbChoice !== 'none';
         },
 
         blueprint() {
@@ -89,7 +93,7 @@ export default {
         },
 
         runtimeOptions() {
-            return ['docker', 'systemd'].map((value) => ({ value, label: this.$t(`muwa-agent.setup.builder.runtime.${value}`) }));
+            return Builder.RUNTIME_KINDS.map((value) => ({ value, label: this.$t(`muwa-agent.setup.builder.runtime.${value}`) }));
         },
 
         databaseOptions() {

@@ -41,6 +41,10 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\SecretWriteGuard"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\EncryptionKeyProvider"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\Secret\AgentDeleter" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\SecretWriteGuard"/>
+        </service>
         <service id="MuckiSafeAgentPlugin\Service\Secret\MasterKeyReencryptor" public="true">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\SecretCipher"/>
@@ -299,6 +303,11 @@
             <argument type="service" id="Psr\Log\LoggerInterface"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Job\JobCompleteRequestDecoder"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Job\JobCompletion"/>
+            <tag name="controller.service_arguments"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\AgentDeleteController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\AgentDeleter"/>
             <tag name="controller.service_arguments"/>
         </service>
         <service id="MuckiSafeAgentPlugin\Controller\Admin\AgentProvisionController" public="true">
