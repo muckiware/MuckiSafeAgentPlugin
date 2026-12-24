@@ -1,18 +1,24 @@
 import template from './muwa-agent-run-list.html.twig';
 import { statusVariant, formatDuration } from '../../helper/status';
 
+const { Mixin } = Shopware;
 const { Criteria } = Shopware.Data;
 
 /**
- * Read-only list of backup runs, newest first. A run opens a modal with its
- * jobs; failure tails there require the executor role.
+ * List of backup runs, newest first. A run opens a modal with its jobs;
+ * failure tails there require the executor role. Finished runs can be deleted
+ * (with their jobs) through the run route by the deleter role.
  */
 export default {
     template,
 
     compatConfig: Shopware.compatConfig,
 
-    inject: ['repositoryFactory'],
+    inject: ['repositoryFactory', 'acl', 'muwaAgentApiService'],
+
+    mixins: [
+        Mixin.getByName('notification'),
+    ],
 
     data() {
         return {
@@ -20,12 +26,18 @@ export default {
             repositoryNames: {},
             isLoading: false,
             selectedRun: null,
+            runToDelete: null,
+            isDeleting: false,
         };
     },
 
     computed: {
         runRepository() {
             return this.repositoryFactory.create('muwa_agent_backup_run');
+        },
+
+        canDelete() {
+            return this.acl.can('muwa_agent.deleter');
         },
 
         dateFilter() {
@@ -70,6 +82,49 @@ export default {
 
         repositoryName(run) {
             return this.repositoryNames[run.facilityRepositoryId] ?? this.$t('muwa-agent.hook.unknownReference');
+        },
+
+        isDeletable(run) {
+            return this.canDelete && run.status !== 'running';
+        },
+
+        onRequestDelete(run) {
+            this.runToDelete = run;
+        },
+
+        onCancelDelete() {
+            this.runToDelete = null;
+        },
+
+        async onConfirmDelete() {
+            const run = this.runToDelete;
+            this.isDeleting = true;
+
+            try {
+                await this.muwaAgentApiService.deleteRun(run.id);
+                this.createNotificationSuccess({
+                    title: this.$t('global.default.success'),
+                    message: this.$t('muwa-agent.run.deleteSuccess', { date: this.formatDate(run.startedAt) }),
+                });
+            } catch (exception) {
+                this.notifyApiError(exception);
+            } finally {
+                this.isDeleting = false;
+                this.runToDelete = null;
+            }
+
+            await this.getList();
+        },
+
+        notifyApiError(exception) {
+            const code = exception?.response?.data?.error;
+            const key = `muwa-agent.errors.${code}`;
+            const message = code && this.$te(key) ? this.$t(key) : this.$t('muwa-agent.errors.operation_failed');
+
+            this.createNotificationError({
+                title: this.$t('global.default.error'),
+                message,
+            });
         },
 
         statusVariant,

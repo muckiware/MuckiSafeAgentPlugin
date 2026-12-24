@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [0.10.0]
 
+- Runs & jobs list: new context menu entry "Delete" for finished runs (new role
+  `muwa_agent.deleter`, privilege `muwa_agent.run_delete`). Deleting removes the run together with
+  its jobs and their failure tails. Rejected while the run is still running or has queued or
+  running jobs. New route `DELETE /api/_action/muwa/agent/run/{id}`.
 - Agent list: new context menu entry "Delete" for revoked agents (`muwa_agent.revoke` privilege).
   Deleting removes the agent together with its finished job history; setups bound to the agent lose
   their binding. Rejected while repository hooks still target the agent or jobs are queued or

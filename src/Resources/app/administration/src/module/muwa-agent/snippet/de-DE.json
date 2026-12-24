@@ -192,7 +192,10 @@
       "agent_not_found": "Der Agent existiert nicht mehr.",
       "agent_not_revoked": "Nur widerrufene Agenten können gelöscht werden.",
       "agent_has_hooks": "Es sind noch Repository-Hooks auf diesen Agenten eingerichtet. Bitte zuerst die Hooks löschen.",
-      "agent_has_active_jobs": "Der Agent hat noch offene oder laufende Jobs. Bitte warten, bis sie abgeschlossen sind."
+      "agent_has_active_jobs": "Der Agent hat noch offene oder laufende Jobs. Bitte warten, bis sie abgeschlossen sind.",
+      "run_not_found": "Der Run existiert nicht mehr.",
+      "run_running": "Der Run läuft noch und kann nicht gelöscht werden.",
+      "run_has_active_jobs": "Der Run hat noch wartende oder laufende Jobs und kann nicht gelöscht werden."
     },
     "action": {
       "createButton": "Action anlegen",
@@ -317,7 +320,12 @@
         "unknown": "Unbekannt"
       },
       "readGapLabel": "Lücken",
-      "readGapBadge": "Lücken: {count}"
+      "readGapBadge": "Lücken: {count}",
+      "deleteAction": "Löschen",
+      "deleteConfirmTitle": "Run löschen",
+      "deleteConfirmText": "Der Run „{repository}“ vom {date} wird endgültig gelöscht, einschließlich aller zugehörigen Jobs und ihrer Fehlerausgaben. Das Löschen lässt sich nicht rückgängig machen.",
+      "deleteRunningHint": "Ein laufender Run kann nicht gelöscht werden.",
+      "deleteSuccess": "Der Run vom {date} wurde gelöscht."
     },
     "job": {
       "attemptLabel": "Versuch",

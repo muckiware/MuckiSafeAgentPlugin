@@ -192,7 +192,10 @@
       "agent_not_found": "The agent no longer exists.",
       "agent_not_revoked": "Only revoked agents can be deleted.",
       "agent_has_hooks": "Repository hooks still target this agent. Please delete the hooks first.",
-      "agent_has_active_jobs": "The agent still has queued or running jobs. Please wait until they have finished."
+      "agent_has_active_jobs": "The agent still has queued or running jobs. Please wait until they have finished.",
+      "run_not_found": "The run no longer exists.",
+      "run_running": "The run is still running and cannot be deleted.",
+      "run_has_active_jobs": "The run still has queued or running jobs and cannot be deleted."
     },
     "action": {
       "createButton": "Create action",
@@ -317,7 +320,12 @@
         "unknown": "Unknown"
       },
       "readGapLabel": "Gaps",
-      "readGapBadge": "Gaps: {count}"
+      "readGapBadge": "Gaps: {count}",
+      "deleteAction": "Delete",
+      "deleteConfirmTitle": "Delete run",
+      "deleteConfirmText": "The run \"{repository}\" from {date} is deleted permanently, including all of its jobs and their error output. Deleting cannot be undone.",
+      "deleteRunningHint": "A running run cannot be deleted.",
+      "deleteSuccess": "The run from {date} was deleted."
     },
     "job": {
       "attemptLabel": "Attempt",

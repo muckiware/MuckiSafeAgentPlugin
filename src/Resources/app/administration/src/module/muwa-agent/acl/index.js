@@ -5,6 +5,9 @@
  * the role bundles. Writes on agent entities are never granted through the
  * generic DAL; the server rejects them independently of these roles.
  *
+ * The deleter role may delete finished backup runs (with their jobs) from the
+ * "Runs & jobs" list through the dedicated run route.
+ *
  * The permission grid only offers viewer/editor/creator/deleter columns, so
  * provisioner, executor and rollback are additional permissions of the same key.
  */
@@ -29,6 +32,14 @@ Shopware.Service('privileges').addPrivilegeMappingEntry({
         },
         editor: {
             privileges: [],
+            dependencies: [
+                'muwa_agent.viewer',
+            ],
+        },
+        deleter: {
+            privileges: [
+                'muwa_agent.run_delete',
+            ],
             dependencies: [
                 'muwa_agent.viewer',
             ],

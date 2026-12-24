@@ -470,6 +470,7 @@ Facility-Repositories werden über die vorhandene Entity/API gelesen. Das Agent-
 
 - `muwa_agent.viewer`
 - `muwa_agent.editor`
+- `muwa_agent.deleter` (abgeschlossene Runs samt Jobs löschen)
 - `muwa_agent.provisioner`
 - `muwa_agent.executor`
 
