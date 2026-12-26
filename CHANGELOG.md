@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.1]
+
+- Setup wizard, step 6: in mode `capability` the button now reads "Check access" as in the setup
+  list. It said "Set read access now", although the job only checks the access and never changes
+  permissions on the host. The hint below no longer asks to select the folder by hand (the wizard
+  writes the sources itself), and the button is also shown for setups without a "grant read access"
+  folder, because the check covers every folder. Mode `acl` is unchanged.
+- Action list: the context menu entry "Set read access now" is no longer offered for actions of a
+  setup. They set or check read access through the jobs of the setup; the entry is meant for
+  manually created actions.
+- Action list: "No actions have been created yet" is no longer shown below a filled list.
+
 ## [0.10.0]
 
 - Runs & jobs list: new context menu entry "Delete" for finished runs (new role

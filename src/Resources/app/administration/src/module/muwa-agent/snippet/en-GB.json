@@ -742,6 +742,7 @@
         "pollFailed": "The job status could not be retrieved.",
         "pollRetrying": "The job status could not be retrieved recently. Retrying.",
         "blockHint": "Then select the folder as backup path in the Facility repository.",
+        "checkBlockHint": "The agent only checks whether it can read the folders. File permissions on the host are not changed.",
         "checkTitle": "Check access: {name}",
         "checkIntro": "The agent checks whether it can read the following folders with the capability. File permissions are not changed.",
         "checkSuccess": "Access checked. The agent can read the folders.",

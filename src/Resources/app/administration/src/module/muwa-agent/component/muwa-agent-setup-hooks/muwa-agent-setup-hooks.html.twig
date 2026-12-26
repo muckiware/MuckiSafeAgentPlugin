@@ -9,9 +9,11 @@
                     size="small"
                     @click="showPrepare = true"
                 >
-                    {{ $t('muwa-agent.setup.prepare.action') }}
+                    {{ isCapability ? $t('muwa-agent.setup.maintenance.checkAccess') : $t('muwa-agent.setup.prepare.action') }}
                 </sw-button>
-                <p class="muwa-agent-setup-hooks__hint">{{ $t('muwa-agent.setup.prepare.blockHint') }}</p>
+                <p class="muwa-agent-setup-hooks__hint">
+                    {{ isCapability ? $t('muwa-agent.setup.prepare.checkBlockHint') : $t('muwa-agent.setup.prepare.blockHint') }}
+                </p>
             </div>
             <muwa-agent-setup-prepare-modal
                 v-if="showPrepare"

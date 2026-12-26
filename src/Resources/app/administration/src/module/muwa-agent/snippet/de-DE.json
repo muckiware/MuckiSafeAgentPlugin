@@ -742,6 +742,7 @@
         "pollFailed": "Der Status des Jobs konnte nicht abgefragt werden.",
         "pollRetrying": "Der Status des Jobs konnte zuletzt nicht abgefragt werden. Es wird weiter versucht.",
         "blockHint": "Danach den Ordner im Facility-Repository als Backup-Pfad auswählen.",
+        "checkBlockHint": "Der Agent prüft nur, ob er die Ordner lesen kann. Dateirechte auf dem Host werden nicht geändert.",
         "checkTitle": "Zugriff prüfen: {name}",
         "checkIntro": "Der Agent prüft, ob er die folgenden Ordner mit der Capability lesen kann. Dateirechte werden nicht geändert.",
         "checkSuccess": "Zugriff geprüft. Der Agent kann die Ordner lesen.",

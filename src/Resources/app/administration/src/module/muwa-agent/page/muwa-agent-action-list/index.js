@@ -1,5 +1,6 @@
 import template from './muwa-agent-action-list.html.twig';
 import { isReadAccessAction } from '../../helper/action-read-access';
+import { managesAction } from '../../helper/managed-action';
 
 const { Criteria } = Shopware.Data;
 const { Mixin } = Shopware;
@@ -27,6 +28,7 @@ export default {
     data() {
         return {
             actions: null,
+            setups: [],
             isLoading: false,
             isDeleting: false,
             deleteAction: null,
@@ -99,11 +101,29 @@ export default {
             const criteria = new Criteria(1, 100);
             criteria.addSorting(Criteria.sort('label', 'ASC'));
 
-            return this.repository.search(criteria, Shopware.Context.api).then((result) => {
-                this.actions = result;
+            return Promise.all([
+                this.repository.search(criteria, Shopware.Context.api),
+                this.loadSetups(),
+            ]).then(([actions, setups]) => {
+                this.setups = setups;
+                this.actions = actions;
             }).finally(() => {
                 this.isLoading = false;
             });
+        },
+
+        /** Without the setups the list still works; it only cannot tell which actions they own. */
+        loadSetups() {
+            return this.repositoryFactory
+                .create('muwa_agent_setup')
+                .search(new Criteria(1, 500), Shopware.Context.api)
+                .then((result) => Array.from(result))
+                .catch(() => []);
+        },
+
+        /** Only for manually created actions, not for derived ones (`read-access-<id>`): setups set or check read access through their own jobs. */
+        canOfferReadAccess(action) {
+            return !isReadAccessAction(action) && !this.setups.some((setup) => managesAction(setup, action.id));
         },
 
         onConfirmDelete() {
@@ -141,11 +161,6 @@ export default {
                 .map((usage) => this.$t(`muwa-agent.action.usages.${usage}`));
 
             return this.$t('muwa-agent.action.deleteInUse', { usages: usages.join(', ') });
-        },
-
-        /** Derived read access actions (`read-access-<id>`) get no read access entry of their own. */
-        isReadAccessAction(action) {
-            return isReadAccessAction(action);
         },
 
         /** The derived read access action may be new or changed: reload the list. */
