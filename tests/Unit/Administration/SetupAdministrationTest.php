@@ -134,6 +134,31 @@ final class SetupAdministrationTest extends TestCase
         self::assertMatchesRegularExpression("/prepare job[^\\n]*\\n\\s+executor: \\{/", $this->read(self::MODULE . 'acl/index.js'));
     }
 
+    /** Mode capability only checks the access: wizard step 6 must not promise to set read access. */
+    public function testHooksStepOffersTheAccessCheckInModeCapability(): void
+    {
+        $component = self::MODULE . 'component/muwa-agent-setup-hooks/';
+        $script = $this->read($component . 'index.js');
+        $template = $this->read($component . 'muwa-agent-setup-hooks.html.twig');
+
+        self::assertStringContainsString(
+            '{{ isCapability ? $t(\'muwa-agent.setup.maintenance.checkAccess\') : $t(\'muwa-agent.setup.prepare.action\') }}',
+            $template
+        );
+        self::assertStringContainsString(
+            '{{ isCapability ? $t(\'muwa-agent.setup.prepare.checkBlockHint\') : $t(\'muwa-agent.setup.prepare.blockHint\') }}',
+            $template
+        );
+        self::assertStringContainsString(
+            'this.isCapability ? hasFolder(this.prepareSetup) : hasGrantReadFolder(this.prepareSetup)',
+            $script
+        );
+        foreach (['de-DE', 'en-GB'] as $locale) {
+            $snippets = json_decode($this->read(self::MODULE . 'snippet/' . $locale . '.json'), true, 512, JSON_THROW_ON_ERROR);
+            self::assertNotEmpty($snippets['muwa-agent']['setup']['prepare']['checkBlockHint'] ?? null, $locale);
+        }
+    }
+
     public function testPrepareModalMapsHints(): void
     {
         $script = $this->read(self::MODULE . self::PREPARE_MODAL . 'index.js');

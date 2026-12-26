@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.1]
+
+- Setup wizard, step 6: in mode `capability` the button now reads "Check access" as in the setup
+  list. It said "Set read access now", although the job only checks the access and never changes
+  permissions on the host. The hint below no longer asks to select the folder by hand (the wizard
+  writes the sources itself), and the button is also shown for setups without a "grant read access"
+  folder, because the check covers every folder. Mode `acl` is unchanged.
+
 ## [0.10.0]
 
 - Runs & jobs list: new context menu entry "Delete" for finished runs (new role
