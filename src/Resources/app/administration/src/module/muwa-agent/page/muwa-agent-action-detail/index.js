@@ -1,5 +1,6 @@
 import template from './muwa-agent-action-detail.html.twig';
 import './muwa-agent-action-detail.scss';
+import { managesAction } from '../../helper/managed-action';
 
 const { Mixin } = Shopware;
 const { Criteria } = Shopware.Data;
@@ -152,11 +153,7 @@ export default {
                 const setups = await this.repositoryFactory
                     .create('muwa_agent_setup')
                     .search(new Criteria(1, 500), Shopware.Context.api);
-                this.managingSetup = setups.find((setup) => (
-                    Object.values(setup.actionIds || {}).includes(this.actionId)
-                    || setup.prepareActionId === this.actionId
-                    || Object.values(setup.maintenanceActionIds || {}).includes(this.actionId)
-                )) || null;
+                this.managingSetup = setups.find((setup) => managesAction(setup, this.actionId)) || null;
             } catch {
                 this.managingSetup = null;
             }

@@ -78,7 +78,7 @@
 
                         <template #more-actions="{ item }">
                             <sw-context-menu-item
-                                v-if="!isReadAccessAction(item)"
+                                v-if="canOfferReadAccess(item)"
                                 :disabled="!canExecute"
                                 @click="readAccessAction = item"
                             >

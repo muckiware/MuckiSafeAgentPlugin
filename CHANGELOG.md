@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   permissions on the host. The hint below no longer asks to select the folder by hand (the wizard
   writes the sources itself), and the button is also shown for setups without a "grant read access"
   folder, because the check covers every folder. Mode `acl` is unchanged.
+- Action list: the context menu entry "Set read access now" is no longer offered for actions of a
+  setup. They set or check read access through the jobs of the setup; the entry is meant for
+  manually created actions.
 
 ## [0.10.0]
 

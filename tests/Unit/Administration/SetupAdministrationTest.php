@@ -408,7 +408,8 @@ final class SetupAdministrationTest extends TestCase
     {
         $script = $this->read(self::MODULE . 'page/muwa-agent-action-detail/index.js');
 
-        self::assertStringContainsString('maintenanceActionIds', $script);
+        self::assertStringContainsString('managesAction(setup, this.actionId)', $script);
+        self::assertStringContainsString('setup?.maintenanceActionIds', $this->read(self::MODULE . 'helper/managed-action.js'));
     }
 
     public function testSystemBackupPageWarnsAboutReadAccess(): void
@@ -472,8 +473,8 @@ final class SetupAdministrationTest extends TestCase
         $template = $this->read(self::MODULE . 'page/muwa-agent-action-detail/muwa-agent-action-detail.html.twig');
 
         self::assertStringContainsString("create('muwa_agent_setup')", $script);
-        self::assertStringContainsString('actionIds', $script);
-        self::assertStringContainsString('setup.prepareActionId === this.actionId', $script);
+        self::assertStringContainsString('managesAction(setup, this.actionId)', $script);
+        self::assertStringContainsString('setup?.prepareActionId === actionId', $this->read(self::MODULE . 'helper/managed-action.js'));
         self::assertStringContainsString('managingSetup', $template);
         self::assertStringContainsString('muwa.agent.setup.wizard', $template);
         self::assertStringContainsString("\$t('muwa-agent.setup.managedBy'", $template);
