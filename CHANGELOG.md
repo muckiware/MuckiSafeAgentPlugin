@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Action list: the context menu entry "Set read access now" is no longer offered for actions of a
   setup. They set or check read access through the jobs of the setup; the entry is meant for
   manually created actions.
+- Action list: "No actions have been created yet" is no longer shown below a filled list.
 
 ## [0.10.0]
 
