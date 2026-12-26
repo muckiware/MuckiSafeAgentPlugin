@@ -65,11 +65,25 @@
                             <span v-else>–</span>
                         </template>
 
-                        <template #actions="{ item }">
-                            <sw-context-menu-item @click="selectedRun = item">
-                                {{ $t('muwa-agent.run.showJobs') }}
-                            </sw-context-menu-item>
-                        </template>
+                        {% block muwa_agent_run_list_grid_actions %}
+                            <template #actions="{ item }">
+                                <sw-context-menu-item @click="selectedRun = item">
+                                    {{ $t('muwa-agent.run.showJobs') }}
+                                </sw-context-menu-item>
+                                <sw-context-menu-item
+                                    v-tooltip="{
+                                        message: canDelete ? $t('muwa-agent.run.deleteRunningHint') : $t('sw-privileges.tooltip.warning'),
+                                        disabled: isDeletable(item),
+                                        showOnDisabledElements: true
+                                    }"
+                                    variant="danger"
+                                    :disabled="!isDeletable(item)"
+                                    @click="onRequestDelete(item)"
+                                >
+                                    {{ $t('muwa-agent.run.deleteAction') }}
+                                </sw-context-menu-item>
+                            </template>
+                        {% endblock %}
                     </sw-entity-listing>
                 </template>
             </sw-card>
@@ -80,6 +94,35 @@
                 :absolute="false"
                 icon="regular-history"
             />
+        {% endblock %}
+
+        {% block muwa_agent_run_list_delete_modal %}
+            <sw-modal
+                v-if="runToDelete"
+                :title="$t('muwa-agent.run.deleteConfirmTitle')"
+                variant="small"
+                @modal-close="onCancelDelete"
+            >
+                <p>{{ $t('muwa-agent.run.deleteConfirmText', { repository: repositoryName(runToDelete), date: formatDate(runToDelete.startedAt) }) }}</p>
+
+                <template #modal-footer>
+                    <sw-button
+                        size="small"
+                        :disabled="isDeleting"
+                        @click="onCancelDelete"
+                    >
+                        {{ $t('global.default.cancel') }}
+                    </sw-button>
+                    <sw-button
+                        size="small"
+                        variant="danger"
+                        :is-loading="isDeleting"
+                        @click="onConfirmDelete"
+                    >
+                        {{ $t('muwa-agent.run.deleteAction') }}
+                    </sw-button>
+                </template>
+            </sw-modal>
         {% endblock %}
 
         {% block muwa_agent_run_list_modal %}

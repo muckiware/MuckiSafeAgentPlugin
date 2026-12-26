@@ -1,7 +1,7 @@
 import template from './muwa-agent-setup-hooks.html.twig';
 import './muwa-agent-setup-hooks.scss';
 import { setupErrorCode, setupErrorFields } from '../../helper/setup-error';
-import { hasGrantReadFolder } from '../../helper/setup-prepare';
+import { hasFolder, hasGrantReadFolder } from '../../helper/setup-prepare';
 
 const { Criteria } = Shopware.Data;
 
@@ -84,8 +84,13 @@ export default {
             return [...new Set(required)].filter((capability) => !available.includes(capability));
         },
 
+        /** Setting read access needs a grantRead folder; the check in mode capability covers every folder. */
         canPrepare() {
-            return this.acl.can('muwa_agent.executor') && Boolean(this.prepareSetup?.id) && hasGrantReadFolder(this.prepareSetup);
+            if (!this.acl.can('muwa_agent.executor') || !this.prepareSetup?.id) {
+                return false;
+            }
+
+            return this.isCapability ? hasFolder(this.prepareSetup) : hasGrantReadFolder(this.prepareSetup);
         },
 
         /** Mode capability: saving the hooks writes the /host sources, which needs the system backup privilege. */

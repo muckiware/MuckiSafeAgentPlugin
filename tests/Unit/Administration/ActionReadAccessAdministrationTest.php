@@ -35,9 +35,33 @@ final class ActionReadAccessAdministrationTest extends TestCase
 
         self::assertStringContainsString('#more-actions="{ item }"', $template);
         self::assertStringContainsString(':disabled="!canExecute"', $template);
-        self::assertStringContainsString('v-if="!isReadAccessAction(item)"', $template);
+        self::assertStringContainsString('v-if="canOfferReadAccess(item)"', $template);
         self::assertStringContainsString('<muwa-agent-action-read-access-modal', $template);
         self::assertStringContainsString("this.acl.can('muwa_agent.executor')", $script);
+    }
+
+    /** Actions of a setup have their own maintenance jobs; in mode capability an ACL grant would even be wrong. */
+    public function testListHidesReadAccessForDerivedAndSetupActions(): void
+    {
+        $script = $this->read(self::LIST . 'index.js');
+
+        self::assertStringContainsString("import { managesAction } from '../../helper/managed-action';", $script);
+        self::assertMatchesRegularExpression(
+            '/canOfferReadAccess\(action\) \{\s*return !isReadAccessAction\(action\) && !this\.setups\.some\(\(setup\) => managesAction\(setup, action\.id\)\);/',
+            $script
+        );
+        self::assertStringContainsString("create('muwa_agent_setup')", $script);
+    }
+
+    public function testListAndDetailShareTheRuleForSetupActions(): void
+    {
+        $helper = $this->read(self::MODULE . 'helper/managed-action.js');
+        $detail = $this->read(self::MODULE . 'page/muwa-agent-action-detail/index.js');
+
+        foreach (['actionIds', 'prepareActionId', 'maintenanceActionIds'] as $field) {
+            self::assertStringContainsString('setup?.' . $field, $helper, $field);
+        }
+        self::assertStringContainsString('managesAction(setup, this.actionId)', $detail);
     }
 
     public function testModalIsRegisteredAndPollsThePrepareJobRoute(): void

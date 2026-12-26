@@ -60,6 +60,12 @@ The block is switched on and off globally in the plugin configuration
 top-level navigation entries of `plugin` modules; an `sw-admin-menu`
 override hides the block when the switch is off.
 
+Finished runs can be deleted from the Runs & jobs list through the context
+menu entry "Delete" (role `muwa_agent.deleter`, privilege
+`muwa_agent.run_delete`, route `DELETE /api/_action/muwa/agent/run/{id}`).
+The run's jobs are deleted with it. Running runs and runs with queued or
+running jobs are rejected.
+
 The lists in the tabs Agents, Actions, Repository hooks and Runs & jobs sit
 in cards that use the full width of the content area; long cell texts wrap
 instead of widening the page.

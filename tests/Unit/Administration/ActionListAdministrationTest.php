@@ -39,6 +39,14 @@ final class ActionListAdministrationTest extends TestCase
         self::assertStringContainsString("'action_in_use'", $script);
     }
 
+    /** The empty state is the alternative to the list card, not to the delete dialog. */
+    public function testEmptyStateIsTheAlternativeToTheList(): void
+    {
+        $template = $this->read(self::PAGE . 'muwa-agent-action-list.html.twig');
+
+        self::assertMatchesRegularExpression('/<\/sw-card>\s*<sw-empty-state\s+v-else-if="actions && !isLoading"/', $template);
+    }
+
     public function testApiServiceCallsTheDeleteRoute(): void
     {
         $service = $this->read(self::MODULE . 'service/muwa-agent-api.service.js');

@@ -78,7 +78,7 @@
 
                         <template #more-actions="{ item }">
                             <sw-context-menu-item
-                                v-if="!isReadAccessAction(item)"
+                                v-if="canOfferReadAccess(item)"
                                 :disabled="!canExecute"
                                 @click="readAccessAction = item"
                             >
@@ -98,6 +98,13 @@
                     </sw-entity-listing>
                 </template>
             </sw-card>
+
+            <sw-empty-state
+                v-else-if="actions && !isLoading"
+                :title="$t('muwa-agent.action.emptyState')"
+                :absolute="false"
+                icon="regular-code"
+            />
 
             <sw-modal
                 v-if="deleteAction"
@@ -127,13 +134,6 @@
                     </sw-button>
                 </template>
             </sw-modal>
-
-            <sw-empty-state
-                v-else-if="actions && !isLoading"
-                :title="$t('muwa-agent.action.emptyState')"
-                :absolute="false"
-                icon="regular-code"
-            />
         {% endblock %}
 
         {% block muwa_agent_action_list_read_access_modal %}

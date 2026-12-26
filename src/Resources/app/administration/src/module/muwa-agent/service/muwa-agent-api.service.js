@@ -72,6 +72,13 @@ export default class MuwaAgentApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
+    /** Deletes a finished backup run together with its jobs. */
+    deleteRun(runId) {
+        return this.httpClient
+            .delete(`${this.getApiBasePath()}/run/${runId}`, { headers: this.getBasicHeaders() })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
     jobOutput(jobId) {
         return this.httpClient
             .get(`${this.getApiBasePath()}/job/${jobId}/output`, { headers: this.getBasicHeaders() })

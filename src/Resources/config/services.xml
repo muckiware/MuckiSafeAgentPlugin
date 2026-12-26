@@ -310,6 +310,14 @@
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\AgentDeleter"/>
             <tag name="controller.service_arguments"/>
         </service>
+        <service id="MuckiSafeAgentPlugin\Service\Hook\BackupRunDeleter" public="true">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+        <service id="MuckiSafeAgentPlugin\Controller\Admin\BackupRunDeleteController" public="true">
+            <argument type="service" id="Psr\Log\LoggerInterface"/>
+            <argument type="service" id="MuckiSafeAgentPlugin\Service\Hook\BackupRunDeleter"/>
+            <tag name="controller.service_arguments"/>
+        </service>
         <service id="MuckiSafeAgentPlugin\Controller\Admin\AgentProvisionController" public="true">
             <argument type="service" id="Psr\Log\LoggerInterface"/>
             <argument type="service" id="MuckiSafeAgentPlugin\Service\Secret\AgentProvisioner"/>
