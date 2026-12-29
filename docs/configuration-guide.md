@@ -23,6 +23,13 @@ Read it together with the shipped examples:
   directory (the Nextcloud example of section 6);
 * `examples/actions/*.json`: the matching actions.
 
+> **Read access in the examples:** the examples and section 6 grant read access with ACLs
+> (`filesystem.acl.read`); the Paperless-ngx example only checks it. If agent and MuckiSafe run on
+> the same host, prefer the setup wizard: it uses the read mode `capability` (agent 0.9.0 or later)
+> when the host meets the conditions. restic then reads with `CAP_DAC_READ_SEARCH`, and no
+> permissions on the host change. See "Read modes" in `README.md`; the policy key
+> `readCapability` is described in section 3.6.
+
 The normative references remain `docs/action-dsl-v1.md`,
 `resources/schema/action/v1/action.schema.json` and
 `agent/internal/primitives/sections.go`. If this guide and the code ever

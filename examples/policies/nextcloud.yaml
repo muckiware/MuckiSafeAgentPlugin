@@ -12,6 +12,11 @@
 # To disable the project, rename the file (e.g. nextcloud.yaml.disabled) and
 # reload the agent. Rerun install.sh after adding paths or destinations.
 # Walkthrough: docs/configuration-guide.md, section 6.
+#
+# This example grants read access with ACLs (filesystem.acl.read). If agent and
+# MuckiSafe run on the same host, prefer the setup wizard (Mucki Agent >
+# Setups): in read mode `capability` (agent 0.9.0 or later) it changes no
+# permissions on the host. See README.md, "Read modes".
 version: 1
 
 containers:
