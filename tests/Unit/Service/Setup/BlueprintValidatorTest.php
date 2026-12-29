@@ -20,12 +20,12 @@ final class BlueprintValidatorTest extends TestCase
 {
     private const TEMPLATE_DIRECTORY = __DIR__ . '/../../../../src/Resources/setup-templates';
 
-    public function testAllSixBuiltInTemplatesExist(): void
+    public function testAllBuiltInTemplatesExist(): void
     {
         $names = array_map(static fn (string $file): string => basename($file, '.json'), self::templateFiles());
         sort($names);
 
-        self::assertSame(['bitwarden', 'database-folders', 'immich', 'jellyfin', 'nextcloud', 'paperless-ngx'], $names);
+        self::assertSame(['bitwarden', 'database-folders', 'immich', 'jellyfin', 'nextcloud', 'paperless-ngx', 'timemachine'], $names);
     }
 
     #[DataProvider('builtInTemplates')]

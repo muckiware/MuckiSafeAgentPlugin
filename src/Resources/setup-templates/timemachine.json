@@ -1,0 +1,28 @@
+{
+  "label": "Time Machine",
+  "description": "Time-Machine-Ziel aus dem MuckiSafe-Stack (docker-compose.timemachine.yml). Der Samba-Container wird während der Sicherung gestoppt und danach wieder gestartet. Container: meist muckisafe-timemachine-1. Ordner: der Host-Pfad aus TIME_MACHINE_PATH.",
+  "blueprint": {
+    "version": 1,
+    "runtime": {
+      "kind": "docker",
+      "stopDuringBackup": true
+    },
+    "database": {
+      "engine": "none"
+    },
+    "folders": [
+      {
+        "key": "backups",
+        "label": "Time-Machine-Sicherungen",
+        "recursive": true,
+        "grantRead": true,
+        "requiredRelativePaths": [
+          "."
+        ],
+        "largeTree": false
+      }
+    ],
+    "foldersExtendable": false,
+    "notice": "Bestätige, dass Agent und MuckiSafe auf demselben Host laufen. Nur dann liest restic die Ordner ohne ACLs; mit ACLs bleiben sie unvollständig, weil Samba sie auf 0700 setzt. Trage den Ordner nicht zusätzlich unter Systemsicherung ein. Plane die Sicherung nachts: Solange der Container gestoppt ist, können die Macs nicht sichern, und ein laufendes Mac-Backup wird abgebrochen."
+  }
+}

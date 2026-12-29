@@ -14,12 +14,14 @@ namespace MuckiSafeAgentPlugin\tests\Integration\Migration;
 require_once dirname(__DIR__, 3) . '/src/Migration/Migration1795132800CreateAgentSchema.php';
 require_once dirname(__DIR__, 3) . '/src/Migration/Migration1796400000CreateSetup.php';
 require_once dirname(__DIR__, 3) . '/src/Migration/Migration1796400100SeedSetupTemplates.php';
+require_once dirname(__DIR__, 3) . '/src/Migration/Migration1798502400AddTimeMachineSetupTemplate.php';
 
 
 use Doctrine\DBAL\Connection;
 use MuckiSafeAgentPlugin\Migration\Migration1795132800CreateAgentSchema;
 use MuckiSafeAgentPlugin\Migration\Migration1796400000CreateSetup;
 use MuckiSafeAgentPlugin\Migration\Migration1796400100SeedSetupTemplates;
+use MuckiSafeAgentPlugin\Migration\Migration1798502400AddTimeMachineSetupTemplate;
 use MuckiSafeAgentPlugin\Service\Setup\BlueprintValidator;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
@@ -29,7 +31,7 @@ final class SeedSetupTemplatesTest extends TestCase
     use KernelTestBehaviour;
 
     private const TABLE = 'muwa_agent_setup_template';
-    private const NAMES = ['bitwarden', 'database-folders', 'immich', 'jellyfin', 'nextcloud', 'paperless-ngx'];
+    private const NAMES = ['bitwarden', 'database-folders', 'immich', 'jellyfin', 'nextcloud', 'paperless-ngx', 'timemachine'];
 
     private Connection $connection;
 
@@ -48,7 +50,7 @@ final class SeedSetupTemplatesTest extends TestCase
         $this->dropTables();
     }
 
-    public function testSeedsSixBuiltInsAndKeepsUserTemplates(): void
+    public function testSeedsBuiltInsAndKeepsUserTemplates(): void
     {
         $this->insertTemplate('my-own', 'Mine', 0, '{"keep":"me"}');
         $this->insertTemplate('nextcloud', 'Hacked', 1, '{"old":true}');
@@ -58,7 +60,7 @@ final class SeedSetupTemplatesTest extends TestCase
 
         $builtIn = $this->connection->fetchFirstColumn('SELECT `technical_name` FROM `' . self::TABLE . '` WHERE `built_in` = 1 ORDER BY `technical_name`');
         self::assertSame(self::NAMES, $builtIn);
-        self::assertSame(7, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `' . self::TABLE . '`'));
+        self::assertSame(8, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `' . self::TABLE . '`'));
 
         $own = $this->connection->fetchAssociative('SELECT * FROM `' . self::TABLE . '` WHERE `technical_name` = \'my-own\'');
         self::assertIsArray($own);
@@ -105,6 +107,30 @@ final class SeedSetupTemplatesTest extends TestCase
         self::assertSame($before['created_at'], $after['created_at']);
         self::assertSame('Jellyfin', $after['label']);
         self::assertNotNull($after['updated_at']);
+    }
+
+    public function testUpdateAddsTimeMachineOnce(): void
+    {
+        (new Migration1796400100SeedSetupTemplates())->update($this->connection);
+        $this->connection->delete(self::TABLE, ['technical_name' => 'timemachine']);
+
+        (new Migration1798502400AddTimeMachineSetupTemplate())->update($this->connection);
+        (new Migration1798502400AddTimeMachineSetupTemplate())->update($this->connection);
+
+        $rows = $this->connection->fetchFirstColumn('SELECT `built_in` FROM `' . self::TABLE . '` WHERE `technical_name` = \'timemachine\'');
+        self::assertSame([1], array_map('intval', $rows));
+    }
+
+    public function testUpdateKeepsAnOwnTimeMachineTemplate(): void
+    {
+        $this->insertTemplate('timemachine', 'Mine', 0, '{"keep":"me"}');
+
+        (new Migration1798502400AddTimeMachineSetupTemplate())->update($this->connection);
+
+        $row = $this->connection->fetchAssociative('SELECT `label`, `built_in` FROM `' . self::TABLE . '` WHERE `technical_name` = \'timemachine\'');
+        self::assertIsArray($row);
+        self::assertSame('Mine', $row['label']);
+        self::assertSame(0, (int) $row['built_in']);
     }
 
     private function insertTemplate(string $name, string $label, int $builtIn, string $blueprint): void

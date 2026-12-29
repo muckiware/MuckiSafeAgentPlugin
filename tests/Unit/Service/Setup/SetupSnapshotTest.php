@@ -86,7 +86,7 @@ final class SetupSnapshotTest extends TestCase
         sort($fixtures);
 
         self::assertSame(array_keys(self::snapshots()), $fixtures);
-        self::assertCount(6, self::templates());
+        self::assertCount(7, self::templates());
         self::assertSame(['nextcloud-capability', 'nextcloud-docker-stop', 'nextcloud-widen-mode'], self::variants());
     }
 

@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "docker.container.control",
+            "containerAlias": "timemachine-app",
+            "operation": "stop"
+        },
+        {
+            "primitive": "filesystem.assert-readable",
+            "checkAlias": "timemachine-backups-readable"
+        }
+    ]
+}
