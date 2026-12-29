@@ -436,7 +436,29 @@ final class PolicyBuilderTest extends TestCase
             'bitwarden' => $builder->build('vault', self::input('bitwarden', self::bitwardenValues())),
             'jellyfin' => $builder->build('jellyfin', self::input('jellyfin', self::jellyfinValues())),
             'database-folders' => $builder->build('app', self::input('database-folders', self::databaseFoldersValues())),
+            'timemachine' => $builder->build('timemachine', self::input('timemachine', self::timeMachineValues())),
         ];
+    }
+
+    public function testTimeMachineChecksOnlyTheRootFolder(): void
+    {
+        $input = (new SetupValuesValidator())->validate(self::blueprint('timemachine'), self::timeMachineValues(), [], ReadMode::Capability);
+
+        $policy = (new PolicyBuilder())->build('timemachine', $input);
+
+        self::assertSame(['timemachine-app'], array_keys($policy['containers']));
+        self::assertSame(['.'], $policy['checks']['timemachine-backups-readable']['relativePaths']);
+        self::assertArrayNotHasKey('recursive', $policy['checks']['timemachine-backups-readable']);
+    }
+
+    public function testTimeMachineNeedsTheContainerName(): void
+    {
+        try {
+            self::input('timemachine', ['folders' => ['backups' => ['path' => '/mnt/backup/timemachine']]]);
+            self::fail('Expected SetupException');
+        } catch (SetupException $exception) {
+            self::assertSame(['values.appContainer'], $exception->fields);
+        }
     }
 
     public function testDockerStopReleasesOnlyTheAppContainerForControl(): void
@@ -533,6 +555,12 @@ final class PolicyBuilderTest extends TestCase
     private static function bitwardenValues(): array
     {
         return ['appContainer' => 'bitwarden-mssql', 'folders' => ['install' => ['path' => '/opt/bitwarden']]];
+    }
+
+    /** @return array<string, mixed> */
+    private static function timeMachineValues(): array
+    {
+        return ['appContainer' => 'muckisafe-timemachine-1', 'folders' => ['backups' => ['path' => '/mnt/backup/timemachine']]];
     }
 
     /** @return array<string, mixed> */
