@@ -399,7 +399,7 @@ agent with the version from `composer.json`:
 
 | Tag | Workflow | Release assets |
 |---|---|---|
-| `vX.Y.Z` | `plugin-release.yml` | `MuckiSafeAgentPlugin-vX.Y.Z.zip` (+ `.sha256`), Packagist, MuckiSafe dispatch |
+| `vX.Y.Z` | `plugin-release.yml` | `MuckiSafeAgentPlugin-vX.Y.Z.zip` (+ `.sha256`), Packagist |
 | `agent-vX.Y.Z` | `agent-release.yml` | `mucki-agent-X.Y.Z-linux.tar.gz` (+ `.sha256`): static amd64/arm64 binaries, `install.sh`, `uninstall.sh`, systemd unit, example config and policy |
 
 Both are started by `create-release.yml`. An agent release can also be
