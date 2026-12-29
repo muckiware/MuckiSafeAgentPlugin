@@ -94,7 +94,8 @@ Version `v0.11.0`. Agent ab 0.9.0 (Modus `capability`), ab 0.7.0 im Modus `acl`.
 - Ein laufendes Mac-Backup wird durch den Stopp abgebrochen. Das Image ist dann in sich gleich alt,
   aber auf dem Stand einer unterbrochenen Verbindung.
 - Nach dem Umbenennen des Compose-Projekts stimmt der Containername nicht mehr; der Agent meldet das
-  mit `container_stop_failed`, und die Sicherung startet nicht.
+  mit `container_stop_failed`. Mit „Fail backup on error“ (im Assistenten voreingestellt) startet die Sicherung dann
+  nicht.
 
 ## Vor der Veröffentlichung
 
