@@ -453,9 +453,12 @@ final class PolicyBuilderTest extends TestCase
 
     public function testTimeMachineNeedsTheContainerName(): void
     {
-        $this->expectException(SetupException::class);
-
-        self::input('timemachine', ['folders' => ['backups' => ['path' => '/mnt/backup/timemachine']]]);
+        try {
+            self::input('timemachine', ['folders' => ['backups' => ['path' => '/mnt/backup/timemachine']]]);
+            self::fail('Expected SetupException');
+        } catch (SetupException $exception) {
+            self::assertSame(['values.appContainer'], $exception->fields);
+        }
     }
 
     public function testDockerStopReleasesOnlyTheAppContainerForControl(): void

@@ -127,9 +127,10 @@ final class SeedSetupTemplatesTest extends TestCase
 
         (new Migration1798502400AddTimeMachineSetupTemplate())->update($this->connection);
 
-        $row = $this->connection->fetchAssociative('SELECT `label`, `built_in` FROM `' . self::TABLE . '` WHERE `technical_name` = \'timemachine\'');
+        $row = $this->connection->fetchAssociative('SELECT `label`, `built_in`, `blueprint` FROM `' . self::TABLE . '` WHERE `technical_name` = \'timemachine\'');
         self::assertIsArray($row);
         self::assertSame('Mine', $row['label']);
+        self::assertSame(['keep' => 'me'], json_decode((string) $row['blueprint'], true));
         self::assertSame(0, (int) $row['built_in']);
     }
 

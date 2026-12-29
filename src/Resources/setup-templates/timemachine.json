@@ -1,6 +1,6 @@
 {
   "label": "Time Machine",
-  "description": "Time-Machine-Ziel aus dem MuckiSafe-Stack (docker-compose.timemachine.yml). Der Samba-Container wird während der Sicherung gestoppt und danach wieder gestartet. Container: meist muckisafe-timemachine-1. Ordner: der Host-Pfad aus TIME_MACHINE_PATH.",
+  "description": "Time-Machine-Ziel aus dem MuckiSafe-Stack (docker-compose.timemachine.yml). Der Samba-Container wird während der Sicherung gestoppt und danach wieder gestartet. Container: meist muckisafe-timemachine-1. Ordner: der absolute Host-Pfad von TIME_MACHINE_PATH, ohne Anpassung der Ordner timemachine-data im Stack-Verzeichnis. Wichtig: Im Schritt „Host-Werte“ „Agent und MuckiSafe laufen auf demselben Host“ ankreuzen, sonst bleibt die Sicherung unvollständig.",
   "blueprint": {
     "version": 1,
     "runtime": {
