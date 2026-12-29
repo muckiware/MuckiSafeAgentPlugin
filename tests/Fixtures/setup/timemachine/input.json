@@ -1,0 +1,13 @@
+{
+  "readMode": "capability",
+  "shortName": "timemachine",
+  "name": "Time Machine",
+  "values": {
+    "appContainer": "muckisafe-timemachine-1",
+    "folders": {
+      "backups": {"path": "/mnt/backup/timemachine"}
+    },
+    "sameHost": true
+  },
+  "options": {"keep": 10, "maximumKeep": 10, "maximumBytes": 21474836480, "defaultTimeoutSeconds": 600}
+}

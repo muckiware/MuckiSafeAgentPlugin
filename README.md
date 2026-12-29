@@ -102,8 +102,8 @@ Details, ownership and mode rules: `docs/configuration-guide.md`
 
 The tab **Mucki Agent > Setups** sets up the host-agent preparation of a service (database dump,
 readable folders, stopped service or app container, health check) without writing YAML or JSON by hand. Pick a
-template (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx, database folders) or build your
-own in the builder, answer the questions for your host and let the wizard generate:
+template (Nextcloud, Bitwarden, Immich, Jellyfin, Paperless-ngx, Time Machine, database folders) or
+build your own in the builder, answer the questions for your host and let the wizard generate:
 
 * the host **policy YAML** (`<short name>.yaml` for `/etc/mucki-agent/policies/`), shown as a
   preview and downloadable;
@@ -135,6 +135,14 @@ Rules to know:
   0.7.0 or later: update the agent first, a hook on an older agent is refused
   (`capability_missing`). The host commands show how to check the container's restart policy;
   `always` would restart it during the backup when the Docker daemon restarts.
+* **Time Machine.** The template backs up the Time Machine target of the MuckiSafe stack
+  (`docker-compose.timemachine.yml`). Enter only the Samba container `timemachine` (usually
+  `muckisafe-timemachine-1`), never `app`, `scheduler` or `db`: stopping one of those aborts the
+  backup itself. Use read mode `capability` (agent on the same host as MuckiSafe, agent 0.9.0 or
+  later): Samba resets the user folders to `0700` on every start, so ACLs do not hold there and
+  the backup would stay incomplete. Do not add the folder as a host system backup as well. Schedule
+  the backup at night: the Macs cannot back up while the container is stopped, and a running Mac
+  backup is aborted.
 * **Host commands.** The result step lists the commands to run on the host (dump directory,
   credentials file, count entries, agent version and restart policy, install, sources). After the first setup or after changed paths
   or destinations, rerun `install.sh` (it regenerates the systemd drop-in with the writable
@@ -359,7 +367,7 @@ Shopware instance. The harness provisions it reproducibly:
 
 ```bash
 tests/Integration/run-shopware.sh --shopware v6.6.10.32 --mysql 8.0
-tests/Integration/run-shopware.sh --shopware v6.7.16.1 --mysql 8.4
+tests/Integration/run-shopware.sh --shopware v6.7.17.1 --mysql 8.4
 ```
 
 It starts MySQL 8.0/8.4, checks out `shopware/production` at the supported
@@ -399,7 +407,7 @@ agent with the version from `composer.json`:
 
 | Tag | Workflow | Release assets |
 |---|---|---|
-| `vX.Y.Z` | `plugin-release.yml` | `MuckiSafeAgentPlugin-vX.Y.Z.zip` (+ `.sha256`), Packagist, MuckiSafe dispatch |
+| `vX.Y.Z` | `plugin-release.yml` | `MuckiSafeAgentPlugin-vX.Y.Z.zip` (+ `.sha256`), Packagist |
 | `agent-vX.Y.Z` | `agent-release.yml` | `mucki-agent-X.Y.Z-linux.tar.gz` (+ `.sha256`): static amd64/arm64 binaries, `install.sh`, `uninstall.sh`, systemd unit, example config and policy |
 
 Both are started by `create-release.yml`. An agent release can also be

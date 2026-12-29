@@ -199,7 +199,7 @@ jobs:
           fi
 
   # A release created with GITHUB_TOKEN does not fire the "release" event, so
-  # plugin-release.yml (plugin ZIP, Packagist, MuckiSafe dispatch) is called
+  # plugin-release.yml (plugin ZIP, Packagist) is called
   # directly. Runs on every release attempt (including re-runs), so a failed
   # step can be retried.
   plugin:

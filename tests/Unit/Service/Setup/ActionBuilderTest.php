@@ -44,7 +44,7 @@ final class ActionBuilderTest extends TestCase
     public static function templates(): iterable
     {
         foreach (['nextcloud' => 'nextcloud', 'immich' => 'immich', 'paperless-ngx' => 'paperless', 'bitwarden' => 'bitwarden',
-                     'jellyfin' => 'jellyfin', 'database-folders' => 'app'] as $template => $shortName) {
+                     'jellyfin' => 'jellyfin', 'database-folders' => 'app', 'timemachine' => 'timemachine'] as $template => $shortName) {
             yield $template => [$template, $shortName];
         }
     }
@@ -329,6 +329,30 @@ final class ActionBuilderTest extends TestCase
         );
     }
 
+    public function testTimeMachineStopsAndStartsOnlyTheSambaContainer(): void
+    {
+        $actions = (new ActionBuilder())->build('timemachine', self::capabilityInput('timemachine'));
+
+        self::assertSame(['pre', 'finally'], array_keys($actions));
+        self::assertSame([
+            ['primitive' => 'docker.container.control', 'containerAlias' => 'timemachine-app', 'operation' => 'stop'],
+            ['primitive' => 'filesystem.assert-readable', 'checkAlias' => 'timemachine-backups-readable'],
+        ], $this->decode($actions['pre']->definition)['steps']);
+        self::assertSame([
+            ['primitive' => 'docker.container.control', 'containerAlias' => 'timemachine-app', 'operation' => 'start'],
+        ], $this->decode($actions['finally']->definition)['steps']);
+    }
+
+    public function testTimeMachineReportsGapsInAclMode(): void
+    {
+        $actions = (new ActionBuilder())->build('timemachine', self::input('timemachine'));
+
+        self::assertSame(
+            ['docker.container.control', 'filesystem.acl.read', 'filesystem.assert-readable'],
+            array_column($this->decode($actions['pre']->definition)['steps'], 'primitive')
+        );
+    }
+
     public function testNoServiceControlOnlyGrantsAndChecksFolders(): void
     {
         $blueprint = (new BlueprintValidator())->validate([
@@ -455,6 +479,10 @@ final class ActionBuilderTest extends TestCase
                 'unit' => 'jellyfin.service', 'healthUrl' => 'http://127.0.0.1:8096/System/Info/Public',
                 'allowedIpRanges' => ['127.0.0.0/8'],
                 'folders' => ['data' => ['path' => '/var/lib/jellyfin'], 'config' => ['path' => '/etc/jellyfin']],
+            ],
+            'timemachine' => [
+                'appContainer' => 'muckisafe-timemachine-1',
+                'folders' => ['backups' => ['path' => '/mnt/backup/timemachine']],
             ],
             default => [
                 'dbContainer' => 'app-db', 'database' => 'app', 'dumpPath' => '/srv/dumps',

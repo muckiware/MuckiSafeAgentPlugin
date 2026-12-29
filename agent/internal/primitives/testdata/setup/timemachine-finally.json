@@ -1,0 +1,10 @@
+{
+    "version": 1,
+    "steps": [
+        {
+            "primitive": "docker.container.control",
+            "containerAlias": "timemachine-app",
+            "operation": "start"
+        }
+    ]
+}

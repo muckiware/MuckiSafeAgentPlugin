@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.11.0]
+
+- Setup wizard: new built-in template "Time Machine" for the Time Machine target of the MuckiSafe
+  stack (`docker-compose.timemachine.yml`). The `pre` action stops the Samba container and checks
+  the backup folder, the `finally` action starts the container again, so restic never reads a disk
+  image while a Mac writes to it. Needs agent 0.9.0 or later in mode `capability` (recommended) and
+  0.7.0 or later in mode `acl`; unreadable files are reported as gaps from agent 0.9.0 on.
+- New migration `Migration1798502400AddTimeMachineSetupTemplate` adds the template to existing
+  installations and refreshes the other built-in templates. An own template with the technical name
+  `timemachine` stays untouched; the built-in one is then not added.
+
 ## [0.10.1]
 
 - Setup wizard, step 6: in mode `capability` the button now reads "Check access" as in the setup

@@ -28,7 +28,7 @@
 #
 # Usage (matrix values from the implementation plan):
 #   tests/Integration/run-shopware.sh --shopware v6.6.10.32 --mysql 8.0
-#   tests/Integration/run-shopware.sh --shopware v6.7.16.1 --mysql 8.4
+#   tests/Integration/run-shopware.sh --shopware v6.7.17.1 --mysql 8.4
 #
 # Execution environments:
 #   * native:  php + composer on PATH (CI runner) → inner phase runs locally
@@ -39,7 +39,7 @@
 #
 set -euo pipefail
 
-readonly DEFAULT_SHOPWARE_TAG="v6.7.16.1"
+readonly DEFAULT_SHOPWARE_TAG="v6.7.17.1"
 readonly DEFAULT_MYSQL_VERSION="8.4"
 readonly DEFAULT_WORKSPACE="/tmp/muwa-integration"
 readonly MYSQL_PORT_80="3380"
