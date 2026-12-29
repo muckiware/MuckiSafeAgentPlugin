@@ -6,6 +6,11 @@
 # The policy is the only source of host paths, units, containers, argv, URLs
 # and ids. Actions sent by the control plane contain nothing but the aliases
 # defined here. Adjust the values to the host before use.
+#
+# This example grants read access with ACLs (filesystem.acl.read). If agent and
+# MuckiSafe run on the same host, prefer the setup wizard (Mucki Agent >
+# Setups): in read mode `capability` (agent 0.9.0 or later) it changes no
+# permissions on the host. See README.md, "Read modes".
 version: 1
 
 services:
