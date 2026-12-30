@@ -14,6 +14,7 @@ namespace MuckiSafeAgentPlugin\tests\Integration\Service\SystemBackup;
 require_once dirname(__DIR__, 4) . '/src/Migration/Migration1796298149CreateSystemBackup.php';
 
 use Doctrine\DBAL\Connection;
+use MuckiSafeAgentPlugin\Exception\SystemBackupException;
 use MuckiSafeAgentPlugin\Migration\Migration1796298149CreateSystemBackup;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupProvisioner;
 use MuckiSafeAgentPlugin\Service\SystemBackup\SystemBackupSetupRequest;
@@ -90,5 +91,23 @@ final class SystemBackupProvisionerLinkTest extends TestCase
 
         self::assertFalse($this->connection->fetchOne('SELECT 1 FROM `muwa_agent_system_backup` WHERE `id` = UNHEX(:id)', ['id' => $id]));
         self::assertSame('1', (string) $this->connection->fetchOne('SELECT 1 FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $this->repositoryId]));
+    }
+
+    public function testLinkToRemoteRepositoryIsRejected(): void
+    {
+        $this->connection->executeStatement("UPDATE `muwa_backup_repository` SET `location_type` = 'sftp' WHERE `id` = UNHEX(:id)", ['id' => $this->repositoryId]);
+        $provisioner = self::getContainer()->get(SystemBackupProvisioner::class);
+        self::assertInstanceOf(SystemBackupProvisioner::class, $provisioner);
+
+        try {
+            $provisioner->setup(
+                new SystemBackupSetupRequest('link', 'custom', $this->hostPath, null, null, null, null, $this->repositoryId),
+                true
+            );
+            self::fail('Expected the link to a remote repository to be rejected.');
+        } catch (SystemBackupException $exception) {
+            self::assertSame(SystemBackupException::LINK_REMOTE_REPOSITORY, $exception->getErrorCode());
+        }
+        self::assertFalse($this->connection->fetchOne('SELECT 1 FROM `muwa_agent_system_backup` WHERE `host_path` = :path', ['path' => $this->hostPath]));
     }
 }

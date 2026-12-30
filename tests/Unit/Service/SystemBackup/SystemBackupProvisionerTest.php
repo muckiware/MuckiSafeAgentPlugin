@@ -69,6 +69,7 @@ final class SystemBackupProvisionerTest extends TestCase
     private array $systemBackupUpdates = [];
 
     private bool $facilityRepositoryExists = true;
+    private bool $facilityRepositoryRemote = false;
 
     private ?\Throwable $takeoverFailure = null;
 
@@ -203,6 +204,15 @@ final class SystemBackupProvisionerTest extends TestCase
         $row = $this->systemBackupCreates[0]['payload'][0];
         self::assertSame($linkId, $row['backupRepositoryId']);
         self::assertFalse($row['provisioned']);
+    }
+
+    public function testLinkRejectsRemoteRepository(): void
+    {
+        $this->facilityRepositoryRemote = true;
+        $request = new SystemBackupSetupRequest('link', 'etc', '/etc', null, null, null, null, Uuid::randomHex());
+
+        $this->assertErrorCode(SystemBackupException::LINK_REMOTE_REPOSITORY, fn () => $this->provisioner()->setup($request, true));
+        self::assertSame([], $this->systemBackupCreates);
     }
 
     public function testLinkRejectsUnknownRepository(): void
@@ -486,6 +496,7 @@ final class SystemBackupProvisionerTest extends TestCase
 
             return $this->facilityRepositoryExists;
         });
+        $facility->method('isRemoteRepository')->willReturnCallback(fn (): bool => $this->facilityRepositoryRemote);
         $facility->method('removeBackupRepository')->willReturnCallback(function (): void {
             $this->calls[] = 'removeBackupRepository';
         });

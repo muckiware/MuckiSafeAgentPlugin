@@ -30,6 +30,8 @@ final class SystemBackupException extends \RuntimeException
     public const NOT_FOUND = 'MUWA_AGENT_SYSTEM_BACKUP_NOT_FOUND';
     public const NOT_PROVISIONED = 'MUWA_AGENT_SYSTEM_BACKUP_NOT_PROVISIONED';
     public const REPOSITORY_MISSING = 'MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_MISSING';
+    /** A system backup reads /host; it needs a repository in a local folder, not SFTP or S3. */
+    public const LINK_REMOTE_REPOSITORY = 'MUWA_AGENT_SYSTEM_BACKUP_LINK_REMOTE_REPOSITORY';
     public const HOST_NOT_MOUNTED = 'MUWA_AGENT_SYSTEM_BACKUP_HOST_NOT_MOUNTED';
 
     public function __construct(

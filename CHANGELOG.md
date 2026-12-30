@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.12.0]
+
+- Requires `muckiware/facility-plugin` >= 0.15.0 (external repository locations SFTP and S3).
+- `/host` source guard: for repositories with `location_type` `sftp` or `s3` the repository path is a
+  remote path or bucket prefix and may start with `/host`. The location comes from the payload, on
+  updates without `location_type` from the stored row; unknown values count as local. Restore and
+  dump paths below `/host` stay forbidden for every location.
+- System backup, mode "link": a Facility repository on an SFTP server or in an S3 bucket is rejected
+  with the new error code `MUWA_AGENT_SYSTEM_BACKUP_LINK_REMOTE_REPOSITORY`; the link dropdown in the
+  administration lists only local repositories.
+
 ## [0.11.0]
 
 - Setup wizard: new built-in template "Time Machine" for the Time Machine target of the MuckiSafe

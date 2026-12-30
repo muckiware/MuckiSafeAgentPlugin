@@ -125,6 +125,8 @@ export default {
         async loadFacilityRepositories() {
             const criteria = new Criteria(1, 500);
             criteria.addSorting(Criteria.sort('name', 'ASC'));
+            // System backups read /host, so only repositories in a local folder can be linked (not SFTP/S3).
+            criteria.addFilter(Criteria.equals('locationType', 'local'));
             try {
                 const result = await this.repositoryFactory.create('muwa_backup_repository').search(criteria);
                 this.facilityRepositories = Array.from(result);

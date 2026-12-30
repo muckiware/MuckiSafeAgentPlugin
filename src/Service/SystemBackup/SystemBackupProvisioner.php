@@ -77,6 +77,9 @@ final class SystemBackupProvisioner
             if (!$this->facilityRepositories->exists($repositoryId)) {
                 throw new SystemBackupException(SystemBackupException::LINK_NOT_FOUND, 'The selected backup repository does not exist.');
             }
+            if ($this->facilityRepositories->isRemoteRepository($repositoryId)) {
+                throw new SystemBackupException(SystemBackupException::LINK_REMOTE_REPOSITORY, 'System backups need a repository in a local folder; a repository on an SFTP server or in an S3 bucket cannot be linked.');
+            }
 
             return $this->storeSystemBackup($request->setKey, $hostPath, $repositoryId, false);
         }

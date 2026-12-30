@@ -48,11 +48,16 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
     private const REPOSITORY_ENTITY = 'muwa_backup_repository';
     private const SETUP_TABLE = 'muwa_agent_setup';
 
+    private const REPOSITORY_PATH_FIELD = 'repository_path';
+    private const LOCATION_FIELD = 'location_type';
+    /** muwa_backup_repository.location_type values whose repository_path is not a local folder */
+    private const REMOTE_LOCATIONS = ['sftp', 's3'];
+
     /** storage name => property path */
     private const PATH_FIELDS = [
         'db_dump_path' => '/dbDumpPath',
         'restore_path' => '/restorePath',
-        'repository_path' => '/repositoryPath',
+        self::REPOSITORY_PATH_FIELD => '/repositoryPath',
     ];
 
     public function __construct(private readonly Connection $connection)
@@ -143,12 +148,39 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
         $payload = $command->getPayload();
         $forbidden = [];
         foreach (self::PATH_FIELDS as $field => $propertyPath) {
-            if (\array_key_exists($field, $payload) && self::pathFieldReachesHost($payload[$field])) {
-                $forbidden[] = $propertyPath;
+            if (!\array_key_exists($field, $payload) || !self::pathFieldReachesHost($payload[$field])) {
+                continue;
             }
+            // On sftp/s3 repositories repository_path is a remote path or bucket prefix, not a folder of this host.
+            if ($field === self::REPOSITORY_PATH_FIELD && $this->isRemoteLocation($command)) {
+                continue;
+            }
+            $forbidden[] = $propertyPath;
         }
 
         return $forbidden;
+    }
+
+    /**
+     * Location of the written repository: the payload wins, an update without
+     * location_type reads the stored value, an insert without it is local.
+     * Anything but exactly sftp or s3 counts as local (fail closed).
+     */
+    private function isRemoteLocation(WriteCommand $command): bool
+    {
+        $payload = $command->getPayload();
+        if (\array_key_exists(self::LOCATION_FIELD, $payload)) {
+            $location = $payload[self::LOCATION_FIELD];
+        } elseif ($command instanceof UpdateCommand && $this->repositoryId($command) !== '') {
+            $location = $this->connection->fetchOne(
+                'SELECT `' . self::LOCATION_FIELD . '` FROM `' . self::REPOSITORY_ENTITY . '` WHERE `id` = :id',
+                ['id' => $this->repositoryId($command)]
+            );
+        } else {
+            return false;
+        }
+
+        return \is_string($location) && \in_array($location, self::REMOTE_LOCATIONS, true);
     }
 
     /**

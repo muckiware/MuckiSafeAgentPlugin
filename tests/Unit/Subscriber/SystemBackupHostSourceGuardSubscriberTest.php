@@ -286,6 +286,97 @@ final class SystemBackupHostSourceGuardSubscriberTest extends TestCase
         self::assertFalse(SystemBackupWriteContext::isMarked(Context::createDefaultContext()));
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function remoteLocations(): iterable
+    {
+        yield 'sftp' => ['sftp'];
+        yield 's3' => ['s3'];
+    }
+
+    #[DataProvider('remoteLocations')]
+    public function testRemoteInsertMayUseHostLikeRepositoryPath(string $location): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => $location, 'repository_path' => '/host/backups'], true);
+
+        $this->subscriber([], 0)->onPreWriteValidation($event);
+
+        self::assertCount(0, $event->getExceptions()->getExceptions());
+    }
+
+    public function testLocalInsertStillRejectsHostRepositoryPath(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => 'local', 'repository_path' => '/host/backups'], true);
+
+        $this->subscriber([], 0)->onPreWriteValidation($event);
+
+        self::assertCount(1, $event->getExceptions()->getExceptions());
+    }
+
+    public function testInsertWithoutLocationIsLocal(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['repository_path' => '/host/backups'], true);
+
+        $this->subscriber([], 0)->onPreWriteValidation($event);
+
+        self::assertCount(1, $event->getExceptions()->getExceptions());
+    }
+
+    public function testUnknownLocationFailsClosed(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => 'ftp', 'repository_path' => '/host/backups'], true);
+
+        $this->subscriber([], 0)->onPreWriteValidation($event);
+
+        self::assertCount(1, $event->getExceptions()->getExceptions());
+    }
+
+    #[DataProvider('remoteLocations')]
+    public function testUpdateReadsStoredLocationWhenPayloadHasNone(string $location): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['repository_path' => '/host/backups']);
+
+        $this->subscriber([], 0, $location)->onPreWriteValidation($event);
+
+        self::assertCount(0, $event->getExceptions()->getExceptions());
+    }
+
+    public function testUpdateOfLocalRepositoryStillRejectsHostRepositoryPath(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['repository_path' => '/host/backups']);
+
+        $this->subscriber([], 0, 'local')->onPreWriteValidation($event);
+
+        self::assertCount(1, $event->getExceptions()->getExceptions());
+    }
+
+    public function testPayloadLocationWinsOverStoredLocation(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => 'local', 'repository_path' => '/host/backups']);
+
+        $this->subscriber([], 0, 'sftp')->onPreWriteValidation($event);
+
+        self::assertCount(1, $event->getExceptions()->getExceptions());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function remoteLocationsWithOtherPathFields(): iterable
+    {
+        foreach (['sftp', 's3'] as $location) {
+            yield $location . ' restore_path' => [$location, 'restore_path'];
+            yield $location . ' db_dump_path' => [$location, 'db_dump_path'];
+        }
+    }
+
+    #[DataProvider('remoteLocationsWithOtherPathFields')]
+    public function testRestoreAndDumpPathStayForbiddenForRemoteLocations(string $location, string $field): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => $location, $field => '/host/etc'], true);
+
+        $this->subscriber([], 0)->onPreWriteValidation($event);
+
+        self::assertCount(1, $event->getExceptions()->getExceptions());
+    }
+
     /** @param list<string>|null $paths */
     private function event(Context $context, ?array $paths, bool $insert = false): PreWriteValidationEvent
     {
@@ -328,9 +419,10 @@ final class SystemBackupHostSourceGuardSubscriberTest extends TestCase
     }
 
     /** @param list<string> $linkedIds */
-    private function subscriber(array $linkedIds, ?int $expectedQueries = null): SystemBackupHostSourceGuardSubscriber
+    private function subscriber(array $linkedIds, ?int $expectedQueries = null, ?string $storedLocation = null): SystemBackupHostSourceGuardSubscriber
     {
         $connection = $this->createMock(Connection::class);
+        $connection->method('fetchOne')->willReturn($storedLocation ?? false);
         $connection->expects($expectedQueries === null ? self::any() : self::exactly($expectedQueries))
             ->method('fetchFirstColumn')
             ->willReturn($linkedIds);
