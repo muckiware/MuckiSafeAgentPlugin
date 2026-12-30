@@ -438,6 +438,7 @@
         "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_UNDER_HOST": "The repository path must not be located under /host.",
         "MUWA_AGENT_SYSTEM_BACKUP_PASSWORD_MISMATCH": "The passwords do not match.",
         "MUWA_AGENT_SYSTEM_BACKUP_LINK_NOT_FOUND": "The selected Facility repository does not exist.",
+        "MUWA_AGENT_SYSTEM_BACKUP_LINK_REMOTE_REPOSITORY": "A repository on an SFTP server or in an S3 bucket cannot be linked; system backups need a repository in a local folder.",
         "MUWA_AGENT_SYSTEM_BACKUP_HOST_NOT_MOUNTED": "/host is not mounted in this container.",
         "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED": "The Facility repository could not be created: {detail}",
         "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED_NO_DETAIL": "The Facility repository could not be created.",

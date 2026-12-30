@@ -438,6 +438,7 @@
         "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_UNDER_HOST": "Der Repository-Pfad darf nicht unter /host liegen.",
         "MUWA_AGENT_SYSTEM_BACKUP_PASSWORD_MISMATCH": "Die Passwörter stimmen nicht überein.",
         "MUWA_AGENT_SYSTEM_BACKUP_LINK_NOT_FOUND": "Das gewählte Facility-Repository existiert nicht.",
+        "MUWA_AGENT_SYSTEM_BACKUP_LINK_REMOTE_REPOSITORY": "Ein Repository auf einem SFTP-Server oder in einem S3-Bucket kann nicht verknüpft werden; Systemsicherungen brauchen ein Repository in einem lokalen Ordner.",
         "MUWA_AGENT_SYSTEM_BACKUP_HOST_NOT_MOUNTED": "/host ist in diesem Container nicht eingehängt.",
         "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED": "Das Facility-Repository konnte nicht angelegt werden: {detail}",
         "MUWA_AGENT_SYSTEM_BACKUP_REPOSITORY_CREATE_FAILED_NO_DETAIL": "Das Facility-Repository konnte nicht angelegt werden.",

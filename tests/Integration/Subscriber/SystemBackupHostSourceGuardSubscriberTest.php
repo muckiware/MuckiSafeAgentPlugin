@@ -112,6 +112,46 @@ final class SystemBackupHostSourceGuardSubscriberTest extends TestCase
         $this->assertHostSourceRejected(['backupPaths' => [self::entry('/var/www/html/files', 0, true), self::entry('/host/srv/a', 1)]]);
     }
 
+    public function testStoredSftpRepositoryMayUseHostLikeRepositoryPath(): void
+    {
+        $this->insertRepository([self::entry('/var/www/html/files', 0, true)]);
+        $this->connection->executeStatement("UPDATE `muwa_backup_repository` SET `location_type` = 'sftp' WHERE `id` = UNHEX(:id)", ['id' => $this->repositoryId]);
+
+        $this->update(['repositoryPath' => '/host/backups'], Context::createDefaultContext()->scope(Context::SYSTEM_SCOPE, static fn (Context $c): Context => $c));
+
+        self::assertSame('/host/backups', $this->connection->fetchOne('SELECT `repository_path` FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $this->repositoryId]));
+    }
+
+    public function testSwitchingStoredHostSftpRepositoryToLocalIsRejected(): void
+    {
+        $this->insertRepository([self::entry('/var/www/html/files', 0, true)]);
+        $this->connection->executeStatement("UPDATE `muwa_backup_repository` SET `location_type` = 'sftp', `repository_path` = '/host/backups' WHERE `id` = UNHEX(:id)", ['id' => $this->repositoryId]);
+        $system = Context::createDefaultContext()->scope(Context::SYSTEM_SCOPE, static fn (Context $c): Context => $c);
+
+        try {
+            $this->update(['locationType' => 'local'], $system);
+            self::fail('Expected the switch to local over a /host path to be rejected.');
+        } catch (WriteException $exception) {
+            self::assertStringContainsString(SystemBackupHostSourceGuardSubscriber::PATH_FIELD_VIOLATION_MESSAGE, $this->messages($exception));
+        }
+        self::assertSame('sftp', $this->connection->fetchOne('SELECT `location_type` FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $this->repositoryId]));
+
+        $this->update(['locationType' => 's3'], $system);
+        self::assertSame('s3', $this->connection->fetchOne('SELECT `location_type` FROM `muwa_backup_repository` WHERE `id` = UNHEX(:id)', ['id' => $this->repositoryId]));
+    }
+
+    public function testStoredLocalRepositoryStillRejectsHostRepositoryPath(): void
+    {
+        $this->insertRepository([self::entry('/var/www/html/files', 0, true)]);
+
+        try {
+            $this->update(['repositoryPath' => '/host/backups'], Context::createDefaultContext());
+            self::fail('Expected the repository path below /host to be rejected.');
+        } catch (WriteException $exception) {
+            self::assertStringContainsString(SystemBackupHostSourceGuardSubscriber::PATH_FIELD_VIOLATION_MESSAGE, $this->messages($exception));
+        }
+    }
+
     public function testRestorePathUnderHostStillRejectedWithSetupMarker(): void
     {
         $this->insertRepository([self::entry('/var/www/html/files', 0, true)]);
