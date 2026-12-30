@@ -157,8 +157,35 @@ final class SystemBackupHostSourceGuardSubscriber implements EventSubscriberInte
             }
             $forbidden[] = $propertyPath;
         }
+        if ($this->switchesToLocalOverHostPath($command)) {
+            $forbidden[] = self::PATH_FIELDS[self::REPOSITORY_PATH_FIELD];
+        }
 
         return $forbidden;
+    }
+
+    /**
+     * An update that sets a non-remote location_type without a new
+     * repository_path turns the stored path into a local one: judge it again.
+     */
+    private function switchesToLocalOverHostPath(WriteCommand $command): bool
+    {
+        $payload = $command->getPayload();
+        if (!$command instanceof UpdateCommand || !\array_key_exists(self::LOCATION_FIELD, $payload) || \array_key_exists(self::REPOSITORY_PATH_FIELD, $payload)) {
+            return false;
+        }
+        if (\is_string($payload[self::LOCATION_FIELD]) && \in_array($payload[self::LOCATION_FIELD], self::REMOTE_LOCATIONS, true)) {
+            return false;
+        }
+        if ($this->repositoryId($command) === '') {
+            return false;
+        }
+        $stored = $this->connection->fetchOne(
+            'SELECT `' . self::REPOSITORY_PATH_FIELD . '` FROM `' . self::REPOSITORY_ENTITY . '` WHERE `id` = :id',
+            ['id' => $this->repositoryId($command)]
+        );
+
+        return self::pathFieldReachesHost($stored === false ? null : $stored);
     }
 
     /**

@@ -358,6 +358,35 @@ final class SystemBackupHostSourceGuardSubscriberTest extends TestCase
         self::assertCount(1, $event->getExceptions()->getExceptions());
     }
 
+    public function testSwitchToLocalOverStoredHostPathIsRejected(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => 'local']);
+
+        $this->subscriber([], 0, 'sftp', '/host/backups')->onPreWriteValidation($event);
+
+        $exception = $event->getExceptions()->getExceptions()[0] ?? null;
+        self::assertInstanceOf(WriteConstraintViolationException::class, $exception);
+        self::assertSame('/repositoryPath', $exception->getViolations()->get(0)->getPropertyPath());
+    }
+
+    public function testSwitchToS3KeepsStoredHostPathAllowed(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => 's3']);
+
+        $this->subscriber([], 0, 'sftp', '/host/backups')->onPreWriteValidation($event);
+
+        self::assertCount(0, $event->getExceptions()->getExceptions());
+    }
+
+    public function testSwitchToLocalOverHarmlessStoredPathIsAllowed(): void
+    {
+        $event = $this->build(Context::createDefaultContext(), ['location_type' => 'local']);
+
+        $this->subscriber([], 0, 'sftp', '/var/backups/x')->onPreWriteValidation($event);
+
+        self::assertCount(0, $event->getExceptions()->getExceptions());
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function remoteLocationsWithOtherPathFields(): iterable
     {
@@ -419,10 +448,12 @@ final class SystemBackupHostSourceGuardSubscriberTest extends TestCase
     }
 
     /** @param list<string> $linkedIds */
-    private function subscriber(array $linkedIds, ?int $expectedQueries = null, ?string $storedLocation = null): SystemBackupHostSourceGuardSubscriber
+    private function subscriber(array $linkedIds, ?int $expectedQueries = null, ?string $storedLocation = null, ?string $storedPath = null): SystemBackupHostSourceGuardSubscriber
     {
         $connection = $this->createMock(Connection::class);
-        $connection->method('fetchOne')->willReturn($storedLocation ?? false);
+        $connection->method('fetchOne')->willReturnCallback(
+            static fn (string $sql) => str_contains($sql, '`repository_path`') ? ($storedPath ?? false) : ($storedLocation ?? false)
+        );
         $connection->expects($expectedQueries === null ? self::any() : self::exactly($expectedQueries))
             ->method('fetchFirstColumn')
             ->willReturn($linkedIds);

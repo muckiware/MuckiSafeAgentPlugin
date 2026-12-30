@@ -22,7 +22,7 @@ never need a Go toolchain.
 
 | Requirement | Enforced by |
 |---|---|
-| Plugin activation requires an installed, **active** `MuckiFacilityPlugin` >= `0.15.0` (the neutral `BackupFinishedEvent`, backup exclude patterns and the fix for starting backups of repositories without exclude patterns) | Shopware requirement validation on the composer requirement `muckiware/facility-plugin: >=0.15.0 <1.0` **plus** the `FacilityDependencyGuard` inside `MuckiSafeAgentPlugin::activate()` |
+| Plugin activation requires an installed, **active** `MuckiFacilityPlugin` >= `0.15.0` (external repository locations SFTP and S3: `location_type`, remote repository paths) | Shopware requirement validation on the composer requirement `muckiware/facility-plugin: >=0.15.0 <1.0` **plus** the `FacilityDependencyGuard` inside `MuckiSafeAgentPlugin::activate()` |
 | Facility must not be removed while this plugin is installed | Composer dependency graph (`composer remove muckiware/facility-plugin` fails) |
 | Facility must be deactivated/uninstalled **after** this plugin | Shopware refuses deactivation/uninstallation of Facility while this plugin is active (`FRAMEWORK__PLUGIN_HAS_DEPENDANTS`) |
 
